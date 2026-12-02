@@ -20,6 +20,7 @@
     <ProjectReference Include="..\BadCut.Project\BadCut.Project.csproj" />
     <ProjectReference Include="..\BadCut.Media\BadCut.Media.csproj" />
     <ProjectReference Include="..\BadCut.Export\BadCut.Export.csproj" />
+    <ProjectReference Include="..\BadCut.Decode\BadCut.Decode.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- WinForms is referenced for Screen only; keep its types out of global usings to avoid WPF name clashes. -->

@@ -19,7 +19,7 @@ Why on the PC: this needs a real GPU (D3D11, hardware decode), a real sound card
 
 | Topic | Leaning | Check |
 |---|---|---|
-| FFmpeg in-process bindings | `FFmpeg.AutoGen` (LGPL wrapper, generated) pinned to the **same major** as the shipped DLLs | Latest AutoGen major vs. available Windows shared builds (BtbN / gyan). Bindings and DLLs must match exactly. |
+| FFmpeg in-process bindings | **Decided 2026-12-02:** `FFmpeg.AutoGen` **9.0.1.1** (now **MIT**, not LGPL) + BtbN **n9.1 shared** (avcodec-63, avformat-63, avutil-61, swscale-10). `build/get-ffmpeg.ps1 -Major 9` pins the DLL major. | Bump both together, never one alone. |
 | D3D11 from C# | `Vortice.Windows` (MIT) | Current version, .NET 8 support |
 | Showing D3D11 in WPF | Start with `D3DImage` + D3D11→D3D9Ex shared surface (no airspace problems, overlays keep working). Fallback: `HwndHost` swap chain (faster, but WPF can't draw over it) | Measure frame time at 1080p60 and 4K on Tom's GPU |
 | Audio out | WASAPI shared mode via `NAudio` (MIT) | Latency + reported device position for the clock |
@@ -27,7 +27,10 @@ Why on the PC: this needs a real GPU (D3D11, hardware decode), a real sound card
 
 ## Build order (each step ends with something visible and a test)
 
-1. **Native decode, CPU, one clip.** Open a file with libavformat, decode with libavcodec, accurate seek
+1. ✅ **Done 2026-12-02 (`BadCut.Decode.VideoDecoder`).** Pixel-identical to the CLI on all fixtures and Tom's OBS
+   MP4/MKV + Nerah clips; random access == sequential; 1080p60 CPU decode+BGRA 75–84 fps; random seek median 30–55 ms
+   (worst ~100 ms, a 43-min MKV included). Rule: the frame at t is the last with pts ≤ t, t from the container start.
+   **Native decode, CPU, one clip.** Open a file with libavformat, decode with libavcodec, accurate seek
    (keyframe → decode forward → exact frame), PTS → flicks. *Test:* frame N via native decode == frame N via the CLI
    exporter (pixel diff), on OBS MKV, phone VFR MP4, 29.97 fps, ProRes alpha.
 2. **Frame cache + decode workers.** Bounded queues, one decoder per active clip, generation IDs so a scrub cancels

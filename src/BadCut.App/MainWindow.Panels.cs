@@ -319,7 +319,11 @@ public partial class MainWindow
         sb.AppendLine($"Logs: {App.LogDir}");
         sb.AppendLine();
         sb.AppendLine("ACCELERATION STATUS (actual, not hoped-for)");
-        sb.AppendLine("  Decode:      CPU via FFmpeg (hardware decode arrives with the native media engine, Milestone 2)");
+        sb.AppendLine("  Decode:      CPU via the FFmpeg CLI for preview and export");
+        sb.AppendLine(Decode.NativeFfmpeg.TryInitialize()
+            ? $"               native in-process decoder ready (M2 step 1): {Decode.NativeFfmpeg.Status}; not driving the preview yet (step 4)"
+            : $"               native in-process decoder unavailable: {Decode.NativeFfmpeg.Status}");
+        sb.AppendLine("               hardware decode (D3D11VA/NVDEC) is M2 step 6");
         sb.AppendLine("  Compositing: CPU via FFmpeg filter graph (D3D11 compositor is Milestone 2/3)");
         sb.AppendLine("  Preview:     exact-frame CPU render while paused; prerendered proxy for playback");
         if (_s.Tools != null)

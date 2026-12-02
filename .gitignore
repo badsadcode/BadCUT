@@ -5,3 +5,5 @@ obj/
 TestResults/
 artifacts/
 *.badcut.autosave
+# Local FFmpeg shared build for development (build/get-ffmpeg.ps1 -Destination .ffmpeg)
+.ffmpeg/

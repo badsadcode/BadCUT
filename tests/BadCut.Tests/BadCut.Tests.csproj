@@ -19,5 +19,6 @@
     <ProjectReference Include="..\..\src\BadCut.Media\BadCut.Media.csproj" />
     <ProjectReference Include="..\..\src\BadCut.Export\BadCut.Export.csproj" />
     <ProjectReference Include="..\..\src\BadCut.Audio\BadCut.Audio.csproj" />
+    <ProjectReference Include="..\..\src\BadCut.Decode\BadCut.Decode.csproj" />
   </ItemGroup>
 </Project>

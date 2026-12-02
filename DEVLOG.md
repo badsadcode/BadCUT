@@ -87,3 +87,24 @@ takes away. Result: −14.0 LUFS, −1.3 dBTP, peaks limited by up to 3.6 dB, co
 **Gotchas caught by tests:** FFmpeg's `alimiter` auto-levels by default (undoing the normalization) and does not
 compensate its lookahead by default (audio ~1.5 ms late). Both are set explicitly, and a test fails if either flips.
 
+## #7 — 2026-12-02 · "Milestone 2, step 1: frames, in-process"
+
+**Built:** `BadCut.Decode`. BadCUT now opens video with FFmpeg's libraries inside its own process (FFmpeg.AutoGen 9 +
+the FFmpeg 9.1 shared build) and fetches any frame by time: seek to the keyframe before it, decode forward, return
+the last frame at or before t. Nearby forward requests just keep decoding (that's playback). Timestamps come out as
+exact flicks. The FFmpeg download script now really pins the major (bindings and DLLs must match), and a dev
+checkout finds `.ffmpeg/` on its own.
+
+**Proved:** pixel-IDENTICAL to the FFmpeg CLI (not "close": max difference 0) on 60 fps MP4, 29.97 MKV, phone VFR,
+ProRes 4444 alpha, and on Tom's OBS recordings and Nerah clips; random seeks return exactly what straight-through
+decoding returns (mutation-checked); 1/60 s frames are exact flicks. 15 new tests, 137 total.
+
+**Numbers on Tom's PC (CPU only):** 1080p60 decode + BGRA 75–84 fps; random seek 30–55 ms median, ~100 ms worst,
+including a 43-minute MKV. Real time for one stream, but with little headroom for two, which is why GPU colour
+conversion (step 3) and hardware decode (step 6) matter.
+
+**Licence note:** loading GPL FFmpeg DLLs in-process raises the stakes of the open "BadCUT licence / GPL vs LGPL
+FFmpeg" decision before any public release (THIRD-PARTY-NOTICES).
+
+**Next:** step 2, the frame cache and decode workers.
+

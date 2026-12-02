@@ -16,7 +16,7 @@ Honest status. ✅ done · 🟡 partial/interim · ⬜ not started.
 ✅ Vegas-style looping past media end, speed zigzag indicator, Ctrl/Shift multi-select, middle-mouse pan
 
 ## Milestone 2 — real-time engine
-⬜ Native FFmpeg (libav*) demux/decode via maintained bindings, D3D11VA/NVDEC hardware decode with per-stage CPU fallback
+🟡 Native FFmpeg (libav*) demux/decode via FFmpeg.AutoGen 9 — **CPU decode + frame-accurate seek done** (step 1; pixel-identical to the CLI); D3D11VA/NVDEC hardware decode with per-stage CPU fallback still to do (step 6)
 ⬜ Frame cache with generation IDs, bounded async queues, accurate seek (keyframe → decode forward), B-frame handling
 ⬜ D3D11 compositor + D3DImage/shared-surface preview; device-loss handling
 ⬜ WASAPI playback with audio-driven clock, drift correction; live peak meters (the BS.1770 meter in BadCut.Audio already streams — it just needs live samples)
@@ -41,5 +41,5 @@ Honest status. ✅ done · 🟡 partial/interim · ⬜ not started.
 
 ## Distribution checklist (before any public release)
 ⬜ Choose BadCUT's own licence (currently "all rights reserved")
-⬜ Decide GPL vs LGPL FFmpeg build and fulfil its obligations (see THIRD-PARTY-NOTICES.md)
+⬜ Decide GPL vs LGPL FFmpeg build and fulfil its obligations (see THIRD-PARTY-NOTICES.md). **More pressing since M2:** the FFmpeg DLLs are now loaded in-process for decoding
 ⬜ Code signing, installer (optional — the zip already works)

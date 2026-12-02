@@ -33,6 +33,7 @@ public sealed class FfmpegTools
         dirs.Add(AppContext.BaseDirectory);
         var envDir = Environment.GetEnvironmentVariable("BADCUT_FFMPEG_DIR");
         if (!string.IsNullOrEmpty(envDir)) dirs.Insert(0, envDir);
+        if (FindDevFolder() is string dev) dirs.Add(dev);
         dirs.AddRange((Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries));
         foreach (var d in dirs)
         {
@@ -47,6 +48,22 @@ public sealed class FfmpegTools
                 }
             }
             catch { /* invalid PATH entry */ }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Development checkout: the ".ffmpeg" folder at the repository root (build/get-ffmpeg.ps1 -Destination .ffmpeg),
+    /// found by walking up from the running binary (bin/Debug/... of the app or the tests). It holds the shared
+    /// build, so the CLI tools and native decoding (BadCut.Decode) use the very same FFmpeg. Null outside a checkout.
+    /// </summary>
+    public static string? FindDevFolder()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        for (int i = 0; i < 8 && dir != null; i++, dir = dir.Parent)
+        {
+            string candidate = Path.Combine(dir.FullName, ".ffmpeg");
+            if (Directory.Exists(candidate) && File.Exists(Path.Combine(dir.FullName, "BadCut.sln"))) return candidate;
         }
         return null;
     }

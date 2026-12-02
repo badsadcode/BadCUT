@@ -5,7 +5,11 @@
 Release zips include an unmodified **GPL** build of FFmpeg from <https://github.com/BtbN/FFmpeg-Builds>
 (the exact download URL is in `ffmpeg/FFMPEG-SOURCE.txt`, the licence text in `ffmpeg/FFMPEG-LICENSE.txt`).
 
-* BadCUT runs FFmpeg as **separate executables** (`ffmpeg.exe`, `ffprobe.exe`); it does not link FFmpeg into its own code.
+* BadCUT runs FFmpeg as **separate executables** (`ffmpeg.exe`, `ffprobe.exe`) for probing and export, **and** (since
+  Milestone 2) loads FFmpeg's **shared libraries** (`avcodec-63.dll` etc.) into its own process for real-time decoding
+  (`BadCut.Decode`, via FFmpeg.AutoGen). Loading a **GPL** FFmpeg build in-process means a distributed BadCUT is a
+  combined work for GPL purposes. That makes the licensing decision below more pressing: either release BadCUT under a
+  GPL-compatible licence, or load an **LGPL** FFmpeg build for in-process decoding (decoding needs no GPL parts).
 * FFmpeg source code is available from <https://ffmpeg.org> and the build scripts from the BtbN repository above.
 * The GPL build includes x264/x265 (GPL). Shipping it is fine alongside BadCUT, but **before any public/commercial
   distribution** decide between (a) keeping the GPL build and honouring the GPL source-offer obligations for it, or
@@ -24,4 +28,6 @@ aevalsrc, anoisesrc) at build time. They contain no third-party content and are 
 
 ## NuGet packages
 
-Tests only: xUnit (Apache-2.0), Microsoft.NET.Test.Sdk (MIT). The application itself has no NuGet dependencies.
+* **FFmpeg.AutoGen** 9.0.1.1 (MIT, © Ruslan Balanukhin): generated C# bindings to the FFmpeg libraries, used by
+  `BadCut.Decode`. Its major version must match the FFmpeg DLLs' (FFmpeg 9 → avcodec-63).
+* Tests only: xUnit (Apache-2.0), Microsoft.NET.Test.Sdk (MIT).

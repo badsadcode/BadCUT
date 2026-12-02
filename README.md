@@ -37,12 +37,12 @@ FFmpeg and a sample project (`Samples/Northern Frontier (Demo).badcut`) are incl
 
 ## Build & run
 
-Requirements: Windows 10/11 x64, [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0), FFmpeg (`ffmpeg.exe` + `ffprobe.exe`).
+Requirements: Windows 10/11 x64, a .NET SDK that builds .NET 8 (8.0 or newer), and the FFmpeg **9.x shared** build (DLLs + `ffmpeg.exe`/`ffprobe.exe`). In-process decoding needs the DLLs; a static FFmpeg on PATH only covers probing and export.
 
 ```powershell
 git clone https://github.com/badsadcode/BadCUT
 cd BadCUT
-./build/get-ffmpeg.ps1 -Destination src/BadCut.App/bin/Debug/net8.0-windows/win-x64/ffmpeg   # or put FFmpeg on PATH
+./build/get-ffmpeg.ps1 -Destination .ffmpeg     # pinned FFmpeg 9 shared build; the app and tests find .ffmpeg/ in a checkout
 dotnet run --project src/BadCut.App
 ```
 
@@ -66,6 +66,7 @@ dotnet run --project tools/BadCut.SampleGen -- ./Samples --render
 src/BadCut.Core       time (rational/flicks), domain model, JSON format, undo/redo   — no UI, no FFmpeg
 src/BadCut.Timeline   edit operations, snapping, deterministic timeline evaluation
 src/BadCut.Project    save/load/migrate, backups, autosave/recovery, relink, collect
+src/BadCut.Decode     in-process decoding (FFmpeg libs via FFmpeg.AutoGen): frame-accurate seek, exact flick timestamps — M2 engine
 src/BadCut.Audio      loudness meter (BS.1770-4 / EBU R128 / true peak) — pure DSP, reused by the future real-time meters
 src/BadCut.Media      FFmpeg location, probing, thumbnail/waveform cache, encoder detection
 src/BadCut.Export     filter-graph compiler, export runner + queue, frame renderer, presets

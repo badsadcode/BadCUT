@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Bindings major MUST match the FFmpeg DLLs (build/get-ffmpeg.ps1 -Major 9): 9.x expects avcodec-63, avformat-63,
+         avutil-61, swscale-10. MIT-licensed wrapper; see THIRD-PARTY-NOTICES. -->
+    <PackageReference Include="FFmpeg.AutoGen" Version="9.0.1.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\BadCut.Core\BadCut.Core.csproj" />
+    <ProjectReference Include="..\BadCut.Media\BadCut.Media.csproj" />
+  </ItemGroup>
+</Project>
