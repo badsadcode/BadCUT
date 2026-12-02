@@ -24,6 +24,7 @@ public partial class MainWindow : Window
     private readonly EditorSession _s;
     private readonly AssetService _assets;
     private readonly PreviewController _preview;
+    private readonly TrimmerController _trimmer;
     private readonly CommandRegistry _commands = new();
     private readonly DispatcherTimer _autosaveTimer = new();
     private RenderQueue? _queue;
@@ -36,6 +37,7 @@ public partial class MainWindow : Window
         _s = new EditorSession(_settings);
         _assets = new AssetService(_s, Dispatcher);
         _preview = new PreviewController(_s) { QualityDivisor = _settings.PreviewQuality };
+        _trimmer = new TrimmerController(_s);
 
         LeftCol.Width = new GridLength(_settings.LeftPanelWidth);
         RightCol.Width = new GridLength(_settings.RightPanelWidth);
@@ -67,6 +69,7 @@ public partial class MainWindow : Window
         BuildTransitionsPanel();
         BuildMixer();
         WirePlayback();
+        WireTrimmer();
         WireTimelineScrolling();
 
         _s.ProjectChanged += OnProjectChanged;
@@ -74,7 +77,7 @@ public partial class MainWindow : Window
         _s.PlayheadChanged += OnPlayheadChanged;
         PreviewKeyDown += OnPreviewKeyDown;
         Closing += OnClosing;
-        Closed += (_, _) => { _live?.Dispose(); _preview.Dispose(); };   // stop audio, the GPU render thread, decode workers
+        Closed += (_, _) => { _live?.Dispose(); _trimmer.Dispose(); _preview.Dispose(); };   // stop audio, the GPU render thread, decode workers
 
         if (_s.Tools != null)
         {

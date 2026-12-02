@@ -22,6 +22,7 @@ FFmpeg and a sample project (`Samples/Northern Frontier (Demo).badcut`) are incl
 |---|---|
 | Projects | New / open / save / save-as, versioned `.badcut` JSON, **atomic saves** + 3 rotating backups, autosave + crash recovery, relative paths (move the folder, it still opens), relink missing media, collect-media archive |
 | Media | Import via FFmpeg probe (MP4/MOV/MKV/AVI/WebM, H.264/HEVC/AV1/ProRes/DNxHR…, WAV/FLAC/MP3/AAC, PNG/JPEG/TIFF/EXR), container vs codec shown separately, **multi-track audio** (OBS mix/game/mic streams each land on their own linked audio track), VFR detection, alpha, HDR flagged, bins/search/tags/favorites/unused/missing, cached thumbnails + waveforms |
+| Trimmer | Vegas-style: double-click a file (or right-click a clip › Open in Trimmer) to watch and hear it in its own tab, mark **In/Out** (I/O) on its waveform strip, then **A** puts just that part at the playhead (all its audio streams, linked), or drag the picture onto the timeline. Marks are remembered per file for the session; what the Trimmer shows is what lands on the timeline |
 | Timeline | Multiple video/audio tracks, mute/solo/lock/hide/height, drag from bin or Explorer, linked A/V, Ctrl/Shift multi-select, Vegas-style looping past media end (with notches), speed zigzag, middle-mouse pan, split (S), trim, ripple (with scope + locked-track protection), roll, slip, slide, move across tracks, snapping, copy/paste/duplicate, markers, named regions, loop range, zoom around cursor |
 | Fades & crossfades | Fade handles on clip corners, overlap = crossfade (video dissolve / equal-power audio), opacity & gain lines you drag directly on the clip |
 | Speed | 0.05×–20×, Ctrl-drag edge to stretch, reverse, pitch-preserving audio |
@@ -33,7 +34,7 @@ FFmpeg and a sample project (`Samples/Northern Frontier (Demo).badcut`) are incl
 | Preview | **Real-time playback**: the sound card's clock drives the playhead and the GPU draws each frame (60 fps, video within ~1 frame of the audio clock), no prerender. Paused and scrubbing: GPU frames, matched to export within ~1 level. Titles included: each is drawn once by the exporter's own text renderer, then moved, faded and composited on the GPU |
 | UI | Dark graphite theme, command palette (Ctrl+Shift+P), Vegas-style shortcuts (customisable JSON), context menus, pop-out preview window (move/resize anywhere, remembered) and full-screen preview on a 2nd monitor |
 
-**Not yet (and not faked):** real-time GPU compositor & hardware decode, real-time audio engine & live meters, scopes, the BadFX effect library (blur, LUT, VHS…), masks/keying, nested sequences, proxies, transcription, subtitles. See [docs/ROADMAP.md](docs/ROADMAP.md).
+**Not yet (and not faked):** hardware decode, live meters, scopes, the BadFX effect library (blur, LUT, VHS…), masks/keying, nested sequences, proxies, transcription, subtitles. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Build & run
 

@@ -7,7 +7,7 @@ Honest status. ✅ done · 🟡 partial/interim · ⬜ not started.
 Keep the Vegas feel, fix what drives Vegas users away (GPU support tied to buying new versions, crashes), borrow good
 ideas elsewhere, and stay friendly to beginners and modest PCs (a friend editing in Blender's sequencer is a target user).
 
-**Next, in order:** ~~titles on the GPU~~ ✅ (every timeline plays live) · Trimmer window (preview a file, mark in/out,
+**Next, in order:** ~~titles on the GPU~~ ✅ (every timeline plays live) · ~~Trimmer~~ ✅ (preview a file, mark in/out,
 drag the part in) · NoorVox voice import (idea only: agree a versioned file interchange first, NoorVox's formats will
 change) · auto-ducking (music dips under voice) · offline auto-captions (whisper.cpp) · first Vegas-style effects
 (per clip and per track: blur, sharpen, LUT, vignette, glow, shake). Remaining M2 steps fit in between as needed.

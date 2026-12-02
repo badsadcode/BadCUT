@@ -332,6 +332,12 @@ public partial class MainWindow
         if (clip != null)
         {
             foreach (var id in new[] { "edit.split", "edit.cut", "edit.copy", "edit.duplicate", "edit.delete", "edit.rippledelete" }) Add(id);
+            if (clip.Kind == ClipKind.Media && _s.Project.FindMedia(clip.MediaId) is { } clipMedia && clipMedia.Kind != MediaKind.Image)
+            {
+                var trim = new MenuItem { Header = "Open in Trimmer" };
+                trim.Click += (_, _) => OpenInTrimmer(clipMedia, new TrimRange(clip.SourceIn, clip.SourceIn + clip.SourceLength));
+                menu.Items.Add(trim);
+            }
             menu.Items.Add(new Separator());
             Add("edit.reverse");
             var speed = new MenuItem { Header = "Playback rate" };
@@ -412,6 +418,7 @@ public partial class MainWindow
             else return;
         }
         if (Keyboard.FocusedElement is ComboBox or ComboBoxItem && e.Key is Key.Up or Key.Down or Key.Enter) return;
+        if (TrimmerActive && TrimmerPanel.HandleKey(e.Key, Keyboard.Modifiers)) { e.Handled = true; return; }
         var cmd = _commands.Match(e);
         if (cmd == null) return;
         if (cmd.CanExecute?.Invoke() ?? true) cmd.Execute();

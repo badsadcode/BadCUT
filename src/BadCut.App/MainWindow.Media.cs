@@ -46,7 +46,10 @@ public partial class MainWindow
             var ids = string.Join(";", MediaList.SelectedItems.Cast<MediaItem>().Select(m => m.Asset.Id));
             DragDrop.DoDragDrop(MediaList, new DataObject("BadCut.Media", ids), DragDropEffects.Copy);
         };
-        MediaList.MouseDoubleClick += (_, _) => AddSelectedMediaAtPlayhead();
+        MediaList.MouseDoubleClick += (_, _) =>       // Vegas: double-click opens the file in the Trimmer
+        {
+            if (MediaList.SelectedItem is MediaItem { Asset: var a }) OpenInTrimmer(a);
+        };
         MediaList.Drop += async (_, e) =>
         {
             if (e.Data.GetData(DataFormats.FileDrop) is string[] files) await ImportFilesAsync(files);
@@ -58,11 +61,14 @@ public partial class MainWindow
         Timeline.DropRequested += async (data, t, track) =>
         {
             List<MediaAsset> assets = [];
+            TrimRange? range = null;
             if (data.GetData("BadCut.Media") is string ids)
                 assets = ids.Split(';').Select(x => _s.Project.FindMedia(Guid.Parse(x))).OfType<MediaAsset>().ToList();
             else if (data.GetData(DataFormats.FileDrop) is string[] files)
                 assets = await ImportFilesAsync(files);
-            if (assets.Count > 0) PlaceMedia(assets, t, track);
+            if (data.GetData("BadCut.TrimRange") is string r && r.Split(';') is [var a, var b])    // dragged from the Trimmer
+                range = new TrimRange(long.Parse(a), long.Parse(b));
+            if (assets.Count > 0) PlaceMedia(assets, t, track, range);
         };
     }
 
@@ -76,6 +82,7 @@ public partial class MainWindow
             mi.Click += (_, _) => a();
             menu.Items.Add(mi);
         }
+        Add("Open in Trimmer", () => OpenInTrimmer(sel[0]), sel.Count == 1);
         Add("Add to timeline at playhead", AddSelectedMediaAtPlayhead, sel.Count > 0);
         Add(sel.All(m => m.Favorite) && sel.Count > 0 ? "Remove from favorites" : "Add to favorites", () =>
         {
@@ -208,7 +215,7 @@ public partial class MainWindow
     }
 
     /// <summary>Places media one after another starting at <paramref name="t"/>. Video goes to the drop track (or V1), its audio streams to A1, A2, …</summary>
-    private void PlaceMedia(List<MediaAsset> assets, long t, Track? dropTrack)
+    private void PlaceMedia(List<MediaAsset> assets, long t, Track? dropTrack, TrimRange? range = null)
     {
         Guid? dropId = dropTrack?.Id;
         List<Clip> created = [];
@@ -228,7 +235,7 @@ public partial class MainWindow
                 }
                 // One audio track per stream (OBS-style recordings carry mix/game/mic as separate streams).
                 var au = EditOps.AudioTracksFor(seq, drop?.Kind == TrackKind.Audio ? drop : null, media);
-                var clips = EditOps.PlaceMediaAllStreams(p, seq, media, cursor, v, au);
+                var clips = EditOps.PlaceMediaAllStreams(p, seq, media, cursor, v, au, range: range);
                 created.AddRange(clips);
                 if (clips.Count > 0) cursor = clips.Max(c => c.End);
             }

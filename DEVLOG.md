@@ -216,3 +216,19 @@ edges, checked side by side). In the app (Nerah + two titles, RTX 3080): 600 of 
 
 **Fixed on the way:** the first try re-uploaded the 8 MB title image every frame and dropped 23 of 477 frames.
 Titles now stay on the GPU while they're in use (up to 8, least recently used goes first).
+
+## #15 — 2026-12-02 · "Just the good bit"
+
+**Built:** the Trimmer, Vegas-style, second item of the agreed plan. A tab next to Preview: double-click a file (or
+right-click a clip › Open in Trimmer, which brings the clip's own range as the marks), play and scrub it on a strip
+with its waveform, mark In/Out with I/O, then A puts just that part at the playhead (every audio stream, linked) and
+moves the playhead to its end, ready for the next bit. Or drag the picture onto the timeline. Marks are remembered
+per file for the session.
+
+**How:** no second playback engine. The Trimmer builds a tiny scratch project (the file alone at 0, at its own size
+and frame rate) and plays it with the same GPU compositor and audio engine as the main preview, so what it shows is
+what lands on the timeline; a test proves it frame by frame (hash-identical). It has its own GPU renderer so it never
+fights the main preview for frames.
+
+**Changed:** double-clicking media now opens it in the Trimmer (as in Vegas) instead of adding it at the playhead;
+"Add to timeline at playhead" is still on the right-click menu, and dragging from the list works as before.

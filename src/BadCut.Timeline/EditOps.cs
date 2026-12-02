@@ -55,25 +55,34 @@ public static class EditOps
     /// Creates clip(s) for a media asset at <paramref name="start"/>: a video clip plus one audio clip per
     /// audio stream, stream i going to <paramref name="audioTracks"/>[i] (streams without a track are
     /// skipped, as are locked tracks). Everything created is linked. Returns all created clips.
+    /// <paramref name="range"/> (source flicks, from the Trimmer) places only that part of the file.
     /// </summary>
-    public static List<Clip> PlaceMediaAllStreams(Project p, Sequence seq, MediaAsset media, long start, Track? videoTrack, IReadOnlyList<Track> audioTracks, long? stillDuration = null)
+    public static List<Clip> PlaceMediaAllStreams(Project p, Sequence seq, MediaAsset media, long start, Track? videoTrack, IReadOnlyList<Track> audioTracks,
+        long? stillDuration = null, TrimRange? range = null)
     {
         var created = new List<Clip>();
         long fd = p.FrameDuration;
         start = Math.Max(0, FrameRates.SnapToFrame(start, p.Settings.FrameRate));
+        long sourceIn = 0;
         long dur = media.Kind == MediaKind.Image
             ? stillDuration ?? Flicks.PerSecond * 5
             : FrameRates.SnapToFrame(media.Duration, p.Settings.FrameRate);
+        if (range is { } r && media.Kind != MediaKind.Image)
+        {
+            var c = r.Clamp(media.Duration);
+            sourceIn = c.In;
+            dur = FrameRates.SnapToFrame(c.Length, p.Settings.FrameRate);
+        }
         if (dur < fd) dur = fd;
 
         if (media.Kind != MediaKind.Audio && videoTrack != null && !videoTrack.Locked)
-            created.Add(AddClip(seq, videoTrack, new Clip { MediaId = media.Id, Name = media.Name, Start = start, Duration = dur }));
+            created.Add(AddClip(seq, videoTrack, new Clip { MediaId = media.Id, Name = media.Name, Start = start, Duration = dur, SourceIn = sourceIn }));
         int streams = media.AudioStreamCount;
         for (int i = 0; i < streams && i < audioTracks.Count; i++)
         {
             if (audioTracks[i].Locked) continue;
             string name = streams > 1 ? $"{media.Name} · {media.AudioStreamLabel(i)}" : media.Name;
-            created.Add(AddClip(seq, audioTracks[i], new Clip { MediaId = media.Id, AudioStream = i, Name = name, Start = start, Duration = dur }));
+            created.Add(AddClip(seq, audioTracks[i], new Clip { MediaId = media.Id, AudioStream = i, Name = name, Start = start, Duration = dur, SourceIn = sourceIn }));
         }
         if (created.Count > 1)
         {

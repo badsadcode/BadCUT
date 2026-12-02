@@ -34,6 +34,19 @@ Customise in `%APPDATA%\BadCUT\keybindings.json` (Tools › Customize keyboard s
 | Pop out the preview into its own window (move, resize; double-click for full screen there) | Shift+F11 |
 | Help: shortcuts | F1 |
 
+## Trimmer tab
+
+Double-click a file in the Media list (or right-click a clip › Open in Trimmer). While the Trimmer tab is open these
+keys work on the Trimmer, not the timeline:
+
+| Action | Keys |
+|---|---|
+| Play / stop | Space (also L / K) |
+| Mark In / Out at the cursor | I / O |
+| Add the marked part at the timeline's playhead | A |
+| Previous / next frame · back 1 s | ← / → · J |
+| Start / end of the file | Home / End |
+
 ## Mouse
 
 | Gesture | Does |
