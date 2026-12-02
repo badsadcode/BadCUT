@@ -99,6 +99,20 @@ public static class EditOps
         return result;
     }
 
+    /// <summary>
+    /// Audio tracks for every stream of <paramref name="media"/> (see the count overload). For a multi-stream
+    /// recording, each EMPTY target track (new or existing) is renamed after its stream ("Mic", "Audio 2"…);
+    /// tracks that already hold clips keep their names.
+    /// </summary>
+    public static List<Track> AudioTracksFor(Sequence seq, Track? first, MediaAsset media)
+    {
+        var tracks = AudioTracksFor(seq, first, media.AudioStreamCount);
+        if (media.AudioStreamCount > 1)
+            for (int i = 0; i < tracks.Count; i++)
+                if (tracks[i].Clips.Count == 0) tracks[i].Name = media.AudioStreamLabel(i);
+        return tracks;
+    }
+
     /// <summary>Overwrite-style placement: everything under the new clip's range on that track is trimmed/split/removed.</summary>
     public static void ClearRange(Project p, Track track, long from, long to, Clip? except = null)
     {

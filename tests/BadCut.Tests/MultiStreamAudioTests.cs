@@ -58,6 +58,26 @@ public class MultiStreamAudioTests(MediaFixture fx)
     }
 
     [Fact]
+    public void Tracks_AreNamedAfterTheRecordingsStreams_UnlessAlreadyInUse()
+    {
+        var (p, seq, _) = ProjectWithMedia();
+        var m = ThreeStreamAsset(p);
+        var a = seq.AudioTracks.ToList();
+        a[0].Clips.Add(new Clip { Name = "voice-over", Duration = Sec(1) });   // A1 busy: keeps its name
+
+        var tracks = EditOps.AudioTracksFor(seq, null, m);
+        Assert.Equal(a[0].Name, tracks[0].Name);
+        Assert.Equal("Audio 2", tracks[1].Name);
+        Assert.Equal("Mic", tracks[2].Name);
+
+        // A single-stream file never renames tracks.
+        var (_, seq2, single) = ProjectWithMedia();
+        var before = seq2.AudioTracks.Select(t => t.Name).ToList();
+        EditOps.AudioTracksFor(seq2, null, single);
+        Assert.Equal(before, seq2.AudioTracks.Select(t => t.Name));
+    }
+
+    [Fact]
     public void AudioTracksFor_SkipsLockedTracks()
     {
         var (_, seq, _) = ProjectWithMedia();

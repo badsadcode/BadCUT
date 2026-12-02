@@ -227,7 +227,7 @@ public partial class MainWindow
                     v = drop?.Kind == TrackKind.Video ? drop : seq.VideoTracks.LastOrDefault(x => !x.Locked) ?? EditOps.AddTrack(seq, TrackKind.Video);
                 }
                 // One audio track per stream (OBS-style recordings carry mix/game/mic as separate streams).
-                var au = EditOps.AudioTracksFor(seq, drop?.Kind == TrackKind.Audio ? drop : null, media.AudioStreamCount);
+                var au = EditOps.AudioTracksFor(seq, drop?.Kind == TrackKind.Audio ? drop : null, media);
                 var clips = EditOps.PlaceMediaAllStreams(p, seq, media, cursor, v, au);
                 created.AddRange(clips);
                 if (clips.Count > 0) cursor = clips.Max(c => c.End);
