@@ -79,9 +79,20 @@ public static class FilterGraphBuilder
                         if (media is { IsMissing: true }) plan.Warnings.Add($"Skipped '{c.Name}': media file is missing.");
                         continue;
                     }
+                    long localA = visStart - c.Start, localB = visEnd - c.Start;
+                    if (NeedsBlurBackground(p, c, media, W, H))
+                    {
+                        // Blur mode: a blurred, frame-filling copy of the clip goes underneath the sharp, fitted
+                        // picture. It ignores position/scale/rotation (always fills the frame) but shares fades,
+                        // opacity and grading. The interim engine simply decodes the source a second time.
+                        string bgLbl = $"[bg{layer}]", bgOut = $"[bo{layer}]";
+                        g.Append(BuildVideoClipChain(p, track, c, media, fps, W, H, posScale, workDir, plan, AddInput, () => input, blurBackground: true))
+                         .Append($",trim=start={Sec(localA)}:end={Sec(localB)},setpts=PTS-STARTPTS+{Sec(visStart - rangeStart)}/TB{bgLbl};");
+                        g.Append($"{current}{bgLbl}overlay=x=0:y=0:eof_action=pass:format=auto{bgOut};");
+                        current = bgOut;
+                    }
                     string chain = BuildVideoClipChain(p, track, c, media, fps, W, H, posScale, workDir, plan, AddInput, () => input);
                     string lbl = $"[v{layer}]";
-                    long localA = visStart - c.Start, localB = visEnd - c.Start;
                     g.Append(chain)
                      .Append($",trim=start={Sec(localA)}:end={Sec(localB)},setpts=PTS-STARTPTS+{Sec(visStart - rangeStart)}/TB{lbl};");
                     // Position (+ keyframes) is applied at overlay time in timeline seconds.
@@ -189,8 +200,18 @@ public static class FilterGraphBuilder
         return string.Join(",", parts);
     }
 
+    /// <summary>True when a Blur-framed clip's shape differs from the frame, so there are bars to fill.</summary>
+    private static bool NeedsBlurBackground(Project p, Clip c, MediaAsset? media, int W, int H)
+    {
+        if (c.Kind != ClipKind.Media || media == null || c.EffectiveFit(p.Settings) != FrameFit.Blur) return false;
+        var (fw, fh) = FittedSize(c, media, W, H, FrameFit.Fit);
+        return fw < W - 2 || fh < H - 2;
+    }
+
+    /// <param name="blurBackground">Build the Blur-mode backdrop instead of the clip itself: cover the frame,
+    /// blur, darken; no scale/rotation (fades, opacity and grading still apply).</param>
     private static string BuildVideoClipChain(Project p, Track track, Clip c, MediaAsset? media, Rational fps, int W, int H, double posScale,
-        string workDir, ExportPlan plan, Action<string[]> addInput, Func<int> inputIndex)
+        string workDir, ExportPlan plan, Action<string[]> addInput, Func<int> inputIndex, bool blurBackground = false)
     {
         var sb = new StringBuilder();
         long durWithPad = c.Duration + p.FrameDuration;
@@ -227,18 +248,30 @@ public static class FilterGraphBuilder
         }
         sb.Append($",fps={fps},trim=duration={Sec(c.Duration)},setpts=PTS-STARTPTS");
 
-        if (c.Kind != ClipKind.Title && c.Kind != ClipKind.SolidColor)
+        if (blurBackground)
         {
-            // Fit (whole picture, bars) or Fill (cover the frame). The overlay onto the frame-sized base crops
+            // Cover the frame exactly, then blur at quarter resolution (fast, and smoother) and darken a little so
+            // the sharp picture on top stands out.
+            int qw = Even(W / 4.0), qh = Even(H / 4.0);
+            double sigma = Math.Max(2, Math.Min(qw, qh) / 22.0);
+            sb.Append($",scale={W}:{H}:force_original_aspect_ratio=increase:out_color_matrix=bt709:out_range=tv:flags=bilinear,crop={W}:{H}");
+            sb.Append($",scale={qw}:{qh}:flags=area,gblur=sigma={N(sigma)},scale={W}:{H}:flags=bicubic,eq=brightness=-0.08");
+        }
+        else if (c.Kind != ClipKind.Title && c.Kind != ClipKind.SolidColor)
+        {
+            // Fit/Blur (whole picture) or Fill (cover the frame). The overlay onto the frame-sized base crops
             // the overflow and already centres + offsets by Position X/Y, so panning a filled clip needs nothing
-            // extra. Then convert to Rec.709 limited range.
-            string fit = $"{(c.EffectiveFit(p.Settings) == FrameFit.Fill ? "max" : "min")}({W}/iw\\,{H}/ih)";
-            sb.Append($",scale=w='trunc(iw*{fit}/2)*2':h='trunc(ih*{fit}/2)*2':out_color_matrix=bt709:out_range=tv:flags=bicubic");
+            // extra. Fill rounds UP so float error can never leave a sliver of bar. Then convert to Rec.709 limited.
+            bool fill = c.EffectiveFit(p.Settings) == FrameFit.Fill;
+            string fit = $"{(fill ? "max" : "min")}({W}/iw\\,{H}/ih)", round = fill ? "ceil" : "trunc";
+            sb.Append($",scale=w='{round}(iw*{fit}/2)*2':h='{round}(ih*{fit}/2)*2':out_color_matrix=bt709:out_range=tv:flags=bicubic");
         }
         sb.Append(",format=yuva420p");
 
-        // Scale relative to the fitted size.
-        if (c.Params.TryGetValue(ParamIds.Scale, out var sc) && sc.IsAnimated)
+        // Scale relative to the fitted size (never on the blur backdrop, which always fills the frame).
+        AnimatedValue? sc = null, rot = null;
+        if (!blurBackground) { c.Params.TryGetValue(ParamIds.Scale, out sc); c.Params.TryGetValue(ParamIds.Rotation, out rot); }
+        if (sc != null && sc.IsAnimated)
         {
             // Animated scale must NOT change the frame size per frame: FFmpeg >= 7 rejects mid-stream size
             // changes. Pad onto a fixed transparent canvas and zoom with zoompan, whose output size is constant.
@@ -264,7 +297,7 @@ public static class FilterGraphBuilder
             string f = N(sc.Value / 100.0);
             sb.Append($",scale=w='max(2\\,trunc(iw*{f}/2)*2)':h='max(2\\,trunc(ih*{f}/2)*2)'");
         }
-        if (c.Params.TryGetValue(ParamIds.Rotation, out var rot) && (rot.IsAnimated || Math.Abs(rot.Value) > 1e-6))
+        if (rot != null && (rot.IsAnimated || Math.Abs(rot.Value) > 1e-6))
         {
             string re = ExprBuilder.Build(rot, "t", v => v * Math.PI / 180);
             sb.Append($",rotate=a='{re}':ow='hypot(iw\\,ih)':oh='hypot(iw\\,ih)':c=none");
@@ -324,7 +357,12 @@ public static class FilterGraphBuilder
     {
         if (c.Kind != ClipKind.Media || media == null || media.Width <= 0 || media.Height <= 0) return (W, H);
         double sx = W / (double)media.Width, sy = H / (double)media.Height;
-        double fit = mode == FrameFit.Fill ? Math.Max(sx, sy) : Math.Min(sx, sy);
+        if (mode == FrameFit.Fill)
+        {
+            double cover = Math.Max(sx, sy);
+            return ((int)Math.Ceiling(media.Width * cover / 2) * 2, (int)Math.Ceiling(media.Height * cover / 2) * 2);
+        }
+        double fit = Math.Min(sx, sy);     // Fit, and the sharp picture in Blur mode
         return ((int)Math.Floor(media.Width * fit / 2) * 2, (int)Math.Floor(media.Height * fit / 2) * 2);
     }
 

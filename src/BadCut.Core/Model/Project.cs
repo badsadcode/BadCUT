@@ -17,8 +17,9 @@ public sealed class ProjectSettings
 /// <summary>
 /// Framing for media whose aspect ratio differs from the project's. Fit shows the whole picture with bars;
 /// Fill covers the frame and crops the overflow (Position X/Y then pans the crop, keyframes included).
+/// Blur shows the whole picture like Fit, over a blurred, frame-filling copy of itself instead of bars.
 /// </summary>
-public enum FrameFit { Fit, Fill }
+public enum FrameFit { Fit, Fill, Blur }
 
 public sealed class Project
 {

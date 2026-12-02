@@ -83,6 +83,49 @@ public class FramingTests(MediaFixture fx)
     }
 
     [Fact]
+    public async Task Blur_FillsTheBarsWithABlurredCopy_AndPositionMovesOnlyTheSharpPicture()
+    {
+        if (fx.Tools == null) return;
+        // Wide red|blue clip in a vertical frame: Fit leaves black bars above and below; Blur fills them.
+        string blur = await ExportAsync(fx.WideRedBlue, 180, 320, "wide_blur", (_, c) => c.Fit = FrameFit.Blur);
+        var topLeft = fx.RegionColor(blur, 1, 0.0, 0.02, 0.3, 0.15);
+        var topRight = fx.RegionColor(blur, 1, 0.7, 0.02, 1.0, 0.15);
+        Assert.False(IsBlack(topLeft), $"top-left should be blurred picture, got {topLeft}");
+        Assert.True(topLeft.R > topLeft.B, $"backdrop is the clip (red side), got {topLeft}");   // not just grey mush
+        Assert.True(topRight.B > topRight.R, $"backdrop is the clip (blue side), got {topRight}");
+        // Darkened: the backdrop is dimmer than the sharp picture in the middle.
+        var mid = fx.RegionColor(blur, 1, 0.0, 0.45, 0.4, 0.55);
+        Assert.True(mid.R > topLeft.R + 10, $"sharp red {mid} should be brighter than backdrop {topLeft}");
+        // The sharp picture is the whole clip (fit): its left edge is red, right edge blue.
+        Assert.True(mid.R > 150 && mid.B < 80, $"middle-left should be sharp red, got {mid}");
+
+        // Moving the clip moves the sharp picture only; the backdrop still covers the whole frame.
+        string moved = await ExportAsync(fx.WideRedBlue, 180, 320, "wide_blur_moved", (_, c) =>
+        {
+            c.Fit = FrameFit.Blur;
+            c.GetOrCreateParam(ParamIds.PositionY).Value = 120;
+        });
+        foreach (var (y0, y1) in new[] { (0.0, 0.08), (0.92, 1.0) })
+            Assert.False(IsBlack(fx.RegionColor(moved, 1, 0.0, y0, 1.0, y1)), "the backdrop must stay full-frame");
+    }
+
+    [Fact]
+    public void Blur_AddsABackdropOnlyWhenThereAreBarsToFill()
+    {
+        var (p, seq, m) = ProjectWithMedia(10, audio: false);   // 1920×1080 media
+        var c = EditOps.PlaceMedia(p, seq, m, 0, seq.V1(), null)[0];
+        c.Fit = FrameFit.Blur;
+        var enc = new EncoderInfo("libx264", VideoCodecFamily.H264, false, "CPU");
+        ExportPlan Plan(int w, int h) => FilterGraphBuilder.Build(p, seq, new ExportProfile { Width = w, Height = h, AudioCodec = AudioCodec.None, PreferHardware = false }, enc, 0, seq.Duration, Path.GetTempPath());
+
+        var same = Plan(320, 180);                 // same 16:9 shape: nothing to fill, no second decode
+        Assert.DoesNotContain("gblur", same.FilterGraph);
+        var vertical = Plan(180, 320);
+        Assert.Contains("gblur", vertical.FilterGraph);
+        Assert.Equal(same.InputCount + 1, vertical.InputCount);
+    }
+
+    [Fact]
     public void Framing_RoundTripsThroughTheProjectFile()
     {
         var (p, seq, m) = ProjectWithMedia();

@@ -108,8 +108,8 @@ public sealed class InspectorPanel : ScrollViewer
             {
                 var fitRow = Row("Framing");
                 string Default() => $"Project default ({_s.Project.Settings.DefaultFit})";
-                var options = new List<string> { Default(), "Fit: whole picture, bars", "Fill: cover frame, crop" };
-                var fitBox = new ComboBox { ItemsSource = options, SelectedIndex = clip.Fit is FrameFit f ? (int)f + 1 : 0, ToolTip = "Fill crops the overflow; drag Position X/Y to choose which part shows (keyframes pan it)." };
+                var options = new List<string> { Default(), "Fit: whole picture, bars", "Fill: cover frame, crop", "Blur: whole picture, blurred backdrop" };
+                var fitBox = new ComboBox { ItemsSource = options, SelectedIndex = clip.Fit is FrameFit f ? (int)f + 1 : 0, ToolTip = "Fill crops the overflow; drag Position X/Y to choose which part shows (keyframes pan it). Blur fills the bars with a blurred copy of the clip." };
                 fitBox.SelectionChanged += (_, _) =>
                 {
                     FrameFit? v = fitBox.SelectedIndex <= 0 ? null : (FrameFit)(fitBox.SelectedIndex - 1);
@@ -275,7 +275,7 @@ public sealed class InspectorPanel : ScrollViewer
         };
         fpsRow.Children.Add(Place(fps, 1, 3));
         var fitRow = Row("Clip framing");
-        string[] fitLabels = ["Fit: whole picture, bars", "Fill: cover frame, crop"];
+        string[] fitLabels = ["Fit: whole picture, bars", "Fill: cover frame, crop", "Blur: whole picture, blurred backdrop"];
         var fitBox = new ComboBox { ItemsSource = fitLabels, SelectedIndex = (int)p.Settings.DefaultFit, ToolTip = "For clips whose shape differs from the project (e.g. vertical clips in 16:9). Each clip can override it in its Transform section." };
         fitBox.SelectionChanged += (_, _) =>
         {

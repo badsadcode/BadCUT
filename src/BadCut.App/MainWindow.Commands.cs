@@ -358,7 +358,7 @@ public partial class MainWindow
             }
             menu.Items.Add(fades);
             var framing = new MenuItem { Header = "Framing" };
-            foreach (var (label, fit) in new (string, FrameFit?)[] { ("Fit: whole picture, bars", FrameFit.Fit), ("Fill: cover frame, crop", FrameFit.Fill), ("Project default", null) })
+            foreach (var (label, fit) in new (string, FrameFit?)[] { ("Fit: whole picture, bars", FrameFit.Fit), ("Fill: cover frame, crop", FrameFit.Fill), ("Blur: whole picture, blurred backdrop", FrameFit.Blur), ("Project default", null) })
             {
                 var mi = new MenuItem { Header = label };
                 mi.Click += (_, _) =>

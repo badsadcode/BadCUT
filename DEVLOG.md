@@ -69,5 +69,8 @@ clips already crops whatever spills past the frame.
 covered edges with Fill; a red|blue wide clip in a vertical frame shows red or blue depending on Position X;
 project default vs clip override; round trip. Checked in the app with Tom's Nerah clips.
 
-**Next maybe:** a blurred-background mode, which belongs with BadFX (Milestone 3).
-
+**Then, same day:** Blur mode. The whole picture sits over a blurred, darkened, frame-filling copy of itself
+(blurred at quarter resolution: fast and smooth). Position/scale/rotation move only the sharp picture; fades,
+opacity and grading apply to both. The interim engine decodes the clip twice for it, about +40% export time on
+the clips that need it (55 s of 1080p60: 12.4 s → 18.8 s), and nothing on clips that already match the frame. The GPU
+compositor (Milestone 2) will need its own version. Fill now rounds up so a float can't leave a 1 px bar.
