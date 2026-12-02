@@ -229,8 +229,10 @@ public static class FilterGraphBuilder
 
         if (c.Kind != ClipKind.Title && c.Kind != ClipKind.SolidColor)
         {
-            // Fit into the frame (letterbox), convert to Rec.709 limited range.
-            string fit = $"min({W}/iw\\,{H}/ih)";
+            // Fit (whole picture, bars) or Fill (cover the frame). The overlay onto the frame-sized base crops
+            // the overflow and already centres + offsets by Position X/Y, so panning a filled clip needs nothing
+            // extra. Then convert to Rec.709 limited range.
+            string fit = $"{(c.EffectiveFit(p.Settings) == FrameFit.Fill ? "max" : "min")}({W}/iw\\,{H}/ih)";
             sb.Append($",scale=w='trunc(iw*{fit}/2)*2':h='trunc(ih*{fit}/2)*2':out_color_matrix=bt709:out_range=tv:flags=bicubic");
         }
         sb.Append(",format=yuva420p");
@@ -240,7 +242,7 @@ public static class FilterGraphBuilder
         {
             // Animated scale must NOT change the frame size per frame: FFmpeg >= 7 rejects mid-stream size
             // changes. Pad onto a fixed transparent canvas and zoom with zoompan, whose output size is constant.
-            var (fw, fh) = FittedSize(c, media, W, H);
+            var (fw, fh) = FittedSize(c, media, W, H, c.EffectiveFit(p.Settings));
             double maxS = 0, minS = double.MaxValue;
             for (int i = 0; i <= 64; i++)
             {
@@ -317,11 +319,12 @@ public static class FilterGraphBuilder
         return ["-ss", Sec(c.SourceIn), "-t", Sec(c.SourceLength + frame), "-i", media.Path];
     }
 
-    /// <summary>The clip's size after "fit into frame" — mirrors the scale expression used in the chain.</summary>
-    private static (int W, int H) FittedSize(Clip c, MediaAsset? media, int W, int H)
+    /// <summary>The clip's size after Fit/Fill — mirrors the scale expression used in the chain.</summary>
+    private static (int W, int H) FittedSize(Clip c, MediaAsset? media, int W, int H, FrameFit mode)
     {
         if (c.Kind != ClipKind.Media || media == null || media.Width <= 0 || media.Height <= 0) return (W, H);
-        double fit = Math.Min(W / (double)media.Width, H / (double)media.Height);
+        double sx = W / (double)media.Width, sy = H / (double)media.Height;
+        double fit = mode == FrameFit.Fill ? Math.Max(sx, sy) : Math.Min(sx, sy);
         return ((int)Math.Floor(media.Width * fit / 2) * 2, (int)Math.Floor(media.Height * fit / 2) * 2);
     }
 

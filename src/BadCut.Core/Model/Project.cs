@@ -10,7 +10,15 @@ public sealed class ProjectSettings
     public int SampleRate { get; set; } = 48000;
     public int AudioChannels { get; set; } = 2;
     public string BackgroundColor { get; set; } = "#000000";
+    /// <summary>How clips whose shape differs from the frame are framed, unless a clip overrides it.</summary>
+    public FrameFit DefaultFit { get; set; } = FrameFit.Fit;
 }
+
+/// <summary>
+/// Framing for media whose aspect ratio differs from the project's. Fit shows the whole picture with bars;
+/// Fill covers the frame and crops the overflow (Position X/Y then pans the crop, keyframes included).
+/// </summary>
+public enum FrameFit { Fit, Fill }
 
 public sealed class Project
 {

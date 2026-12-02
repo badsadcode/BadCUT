@@ -51,6 +51,8 @@ public sealed class Clip
     public TransitionKind TransitionIn { get; set; } = TransitionKind.Dissolve;
     /// <summary>Clips sharing a link group move/trim/split together (e.g. video + its audio).</summary>
     public Guid? LinkGroup { get; set; }
+    /// <summary>Fit/Fill override for this clip; null follows <see cref="ProjectSettings.DefaultFit"/>.</summary>
+    public FrameFit? Fit { get; set; }
     public string? Color { get; set; }
     public string? SolidColor { get; set; }
     public TitleSettings? Title { get; set; }
@@ -64,6 +66,8 @@ public sealed class Clip
     public long SourceLength => (long)Math.Round(Duration * Speed, MidpointRounding.AwayFromZero);
 
     public bool Contains(long t) => t >= Start && t < End;
+
+    public FrameFit EffectiveFit(ProjectSettings settings) => Fit ?? settings.DefaultFit;
 
     /// <summary>Source time displayed at timeline time <paramref name="t"/>.</summary>
     /// <param name="loopLength">The media's duration. When &gt; 0 and the clip loops, source time wraps around it.</param>

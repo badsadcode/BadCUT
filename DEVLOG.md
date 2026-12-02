@@ -56,3 +56,18 @@ can nudge one clip of a group without breaking it; splits then cut only the sele
 **Blooper:** the "bug" was the demo project. Its footage is silent and the music is a separate file, so nothing was
 ever grouped. Grouping existed but was invisible, which made it look broken.
 
+## #5 — 2026-12-02 · "Nerah fills the frame"
+
+**Built:** Fit / Fill framing. Fit shows the whole picture with bars (the old behaviour); Fill covers the frame and
+crops, and Position X/Y (keyframes included) pans the crop, which turns 16:9 gameplay into a vertical Short.
+Project-wide default in the Project panel, per-clip override in Transform, and a Framing submenu for a selection.
+
+**How:** one word in the filter graph: `min` becomes `max` in the fit scale. The overlay that centres and positions
+clips already crops whatever spills past the frame.
+
+**Proved with tests (4 new, 112 total):** real exported pixels: a tall clip in 16:9 gets side bars with Fit and
+covered edges with Fill; a red|blue wide clip in a vertical frame shows red or blue depending on Position X;
+project default vs clip override; round trip. Checked in the app with Tom's Nerah clips.
+
+**Next maybe:** a blurred-background mode, which belongs with BadFX (Milestone 3).
+

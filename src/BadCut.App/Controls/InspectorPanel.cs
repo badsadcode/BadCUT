@@ -104,6 +104,20 @@ public sealed class InspectorPanel : ScrollViewer
         if (track.Kind == TrackKind.Video)
         {
             Section("Transform", () => _s.Execute("Reset transform", p => { foreach (var k in new[] { ParamIds.PositionX, ParamIds.PositionY, ParamIds.Scale, ParamIds.Rotation, ParamIds.Opacity }) C(p, id).Params.Remove(k); }));
+            if (clip.Kind == ClipKind.Media)
+            {
+                var fitRow = Row("Framing");
+                string Default() => $"Project default ({_s.Project.Settings.DefaultFit})";
+                var options = new List<string> { Default(), "Fit: whole picture, bars", "Fill: cover frame, crop" };
+                var fitBox = new ComboBox { ItemsSource = options, SelectedIndex = clip.Fit is FrameFit f ? (int)f + 1 : 0, ToolTip = "Fill crops the overflow; drag Position X/Y to choose which part shows (keyframes pan it)." };
+                fitBox.SelectionChanged += (_, _) =>
+                {
+                    FrameFit? v = fitBox.SelectedIndex <= 0 ? null : (FrameFit)(fitBox.SelectedIndex - 1);
+                    if (fitBox.SelectedIndex >= 0 && Get(id)?.Fit != v)
+                        _s.Execute(v == null ? "Framing: project default" : $"Framing: {v}", p => C(p, id).Fit = v);
+                };
+                fitRow.Children.Add(Place(fitBox, 1, 3));
+            }
             foreach (var d in ParamIds.Video.Where(d => d.Group == "Transform")) ParamRow(id, d);
         }
 
@@ -260,6 +274,15 @@ public sealed class InspectorPanel : ScrollViewer
             if (i >= 0 && FrameRates.Common[i] != _s.Project.Settings.FrameRate) _s.Execute("Project frame rate", pr => pr.Settings.FrameRate = FrameRates.Common[i]);
         };
         fpsRow.Children.Add(Place(fps, 1, 3));
+        var fitRow = Row("Clip framing");
+        string[] fitLabels = ["Fit: whole picture, bars", "Fill: cover frame, crop"];
+        var fitBox = new ComboBox { ItemsSource = fitLabels, SelectedIndex = (int)p.Settings.DefaultFit, ToolTip = "For clips whose shape differs from the project (e.g. vertical clips in 16:9). Each clip can override it in its Transform section." };
+        fitBox.SelectionChanged += (_, _) =>
+        {
+            var f = (FrameFit)fitBox.SelectedIndex;
+            if (fitBox.SelectedIndex >= 0 && _s.Project.Settings.DefaultFit != f) _s.Execute($"Default framing: {f}", pr => pr.Settings.DefaultFit = f);
+        };
+        fitRow.Children.Add(Place(fitBox, 1, 3));
         var presets = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
         foreach (var (name, w, h) in new[] { ("1080p", 1920, 1080), ("4K", 3840, 2160), ("Vertical", 1080, 1920), ("Square", 1080, 1080), ("720p", 1280, 720) })
         {

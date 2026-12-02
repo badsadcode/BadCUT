@@ -357,6 +357,22 @@ public partial class MainWindow
                 fades.Items.Add(mi);
             }
             menu.Items.Add(fades);
+            var framing = new MenuItem { Header = "Framing" };
+            foreach (var (label, fit) in new (string, FrameFit?)[] { ("Fit: whole picture, bars", FrameFit.Fit), ("Fill: cover frame, crop", FrameFit.Fill), ("Project default", null) })
+            {
+                var mi = new MenuItem { Header = label };
+                mi.Click += (_, _) =>
+                {
+                    var ids = _s.SelectedClipIds.ToList();
+                    _s.Execute(fit == null ? "Framing: project default" : $"Framing: {fit}", pr =>
+                    {
+                        foreach (var x in pr.ActiveSequence.AllClips.Where(x => ids.Contains(x.Id) && x.Kind == ClipKind.Media && pr.ActiveSequence.FindTrackOf(x)?.Kind == TrackKind.Video))
+                            x.Fit = fit;
+                    });
+                };
+                framing.Items.Add(mi);
+            }
+            menu.Items.Add(framing);
             menu.Items.Add(new Separator());
             Add("edit.group"); Add("edit.unlink"); Add("edit.ignoregrouping");
             var media = _s.Project.FindMedia(clip.MediaId);

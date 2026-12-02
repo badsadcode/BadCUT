@@ -25,6 +25,10 @@ public sealed class MediaFixture : IDisposable
     public string Blue => Path.Combine(Dir, "blue.mp4");
     /// <summary>OBS-style recording: video + 3 audio streams (220 Hz ×0.125, 440 Hz ×0.25, 880 Hz ×0.5 titled "Mic").</summary>
     public string MultiTrack => Path.Combine(Dir, "obs_multitrack.mp4");
+    /// <summary>Vertical 180×320 solid green.</summary>
+    public string TallGreen => Path.Combine(Dir, "tall_green.mp4");
+    /// <summary>Horizontal 320×180: left half red, right half blue.</summary>
+    public string WideRedBlue => Path.Combine(Dir, "wide_red_blue.mp4");
     public static readonly double[] MultiTrackFreqs = [220, 440, 880];
     public static readonly double[] MultiTrackPeaks = [0.125, 0.25, 0.5];
 
@@ -50,6 +54,9 @@ public sealed class MediaFixture : IDisposable
             "-f lavfi -i sine=f=220:d=3:sample_rate=48000 -f lavfi -i sine=f=440:d=3:sample_rate=48000,volume=2 -f lavfi -i sine=f=880:d=3:sample_rate=48000,volume=4 " +
             "-map 0:v -map 1:a -map 2:a -map 3:a -metadata:s:a:2 handler_name=Mic " +
             "-c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -b:a 192k -shortest", MultiTrack);
+        Gen("-f lavfi -i color=c=0x00C000:s=180x320:r=30:d=2 -c:v libx264 -preset ultrafast -pix_fmt yuv420p", TallGreen);
+        Gen("-f lavfi -i color=c=red:s=160x180:r=30:d=2 -f lavfi -i color=c=blue:s=160x180:r=30:d=2 -filter_complex hstack " +
+            "-c:v libx264 -preset ultrafast -pix_fmt yuv420p", WideRedBlue);
         // Sync clip: black video with a white frame at 2.000 s, silence with a 1 kHz beep starting at 2.000 s.
         Gen("-f lavfi -i \"color=c=black:s=320x180:r=60:d=4,drawbox=c=white:t=fill:enable='between(t,2,2.016)'\" " +
             "-f lavfi -i \"sine=f=1000:sample_rate=48000:d=4,volume='if(between(t,2,2.1),1,0)':eval=frame\" " +
@@ -97,6 +104,24 @@ public sealed class MediaFixture : IDisposable
         double R = 0, G = 0, B = 0;
         for (int i = 0; i < 64; i++) { R += b[i * 3]; G += b[i * 3 + 1]; B += b[i * 3 + 2]; }
         return (R / 64, G / 64, B / 64);
+    }
+
+    /// <summary>Average RGB of a rectangle (fractions of the frame: x0,y0,x1,y1 in 0..1) of the frame at time t.</summary>
+    public (double R, double G, double B) RegionColor(string file, double t, double x0, double y0, double x1, double y1)
+    {
+        var size = Tools!.RunFfprobeAsync(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", file], default).GetAwaiter().GetResult();
+        var wh = size.StdOut.Trim().Split(',');
+        int w = int.Parse(wh[0]), h = int.Parse(wh[1]);
+        var r = Tools!.RunFfmpegAsync(["-v", "error", "-ss", t.ToString(System.Globalization.CultureInfo.InvariantCulture), "-i", file, "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"], default, binaryStdout: true).GetAwaiter().GetResult();
+        var b = r.StdOutBytes!;
+        double R = 0, G = 0, B = 0; int n = 0;
+        for (int y = (int)(y0 * h); y < (int)(y1 * h); y++)
+            for (int x = (int)(x0 * w); x < (int)(x1 * w); x++)
+            {
+                int i = (y * w + x) * 3;
+                R += b[i]; G += b[i + 1]; B += b[i + 2]; n++;
+            }
+        return (R / n, G / n, B / n);
     }
 
     /// <summary>Mono 48 kHz samples of the audio track.</summary>
