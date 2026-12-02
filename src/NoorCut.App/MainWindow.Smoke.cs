@@ -39,12 +39,12 @@ public partial class MainWindow
             var first = _s.Sequence.AllClips.FirstOrDefault(c => c.Start <= _s.Playhead && c.End > _s.Playhead);
             if (first != null) _s.Select([first]);
 
-            // Wait for an exact preview frame (FFmpeg render path).
+            // Wait for an exact preview frame OF THIS PROJECT (not the empty startup state).
             var wait = Stopwatch.StartNew();
-            while (PreviewImage.Source == null && wait.Elapsed < TimeSpan.FromSeconds(90)) await Task.Delay(250);
-            report["previewFrameRendered"] = PreviewImage.Source != null;
+            bool frameOk = await WaitForCurrentFrameAsync(TimeSpan.FromSeconds(90));
+            report["previewFrameRendered"] = frameOk;
             report["previewWaitSeconds"] = Math.Round(wait.Elapsed.TotalSeconds, 2);
-            if (PreviewImage.Source == null) code = 2;
+            if (!frameOk) code = 2;
 
             // Exercise editing through the command registry (same path as keyboard shortcuts).
             int before = _s.Sequence.AllClips.Count();
@@ -56,6 +56,7 @@ public partial class MainWindow
             report["undoRestored"] = afterUndo == before;
             if (afterUndo != before || (project != null && afterSplit <= before)) code = code == 0 ? 4 : code;
 
+            report["previewFrameAfterUndo"] = await WaitForCurrentFrameAsync(TimeSpan.FromSeconds(60));
             await Task.Delay(1500);   // let thumbnails/waveforms arrive
             await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
             Screenshot(Path.Combine(outDir, "noorcut-main-window.png"));
@@ -74,6 +75,17 @@ public partial class MainWindow
         report["seconds"] = Math.Round(sw.Elapsed.TotalSeconds, 1);
         File.WriteAllText(Path.Combine(outDir, "smoke-report.json"), JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
         return code;
+    }
+
+    private async Task<bool> WaitForCurrentFrameAsync(TimeSpan timeout)
+    {
+        var sw = Stopwatch.StartNew();
+        while (sw.Elapsed < timeout)
+        {
+            if (PreviewImage.Source != null && _preview.LastFrameRevision == _s.History.Revision) return true;
+            await Task.Delay(200);
+        }
+        return false;
     }
 
     private void Screenshot(string path)

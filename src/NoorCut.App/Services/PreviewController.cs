@@ -27,18 +27,31 @@ public sealed class PreviewController
 
     public int QualityDivisor { get; set; } = 2;
 
+    /// <summary>History revision of the most recently delivered frame (-1 = none). Lets tests wait for a current frame.</summary>
+    public long LastFrameRevision { get; private set; } = -1;
+
     public async void RequestFrame()
     {
         if (_s.Tools == null) { FrameReady?.Invoke(null, "FFmpeg not found — preview unavailable"); return; }
+        if (!_s.Sequence.AllClips.Any())
+        {
+            // Nothing to composite: don't spawn FFmpeg for a black frame.
+            _frameCts?.Cancel();
+            ++_generation;
+            LastFrameRevision = _s.History.Revision;
+            FrameReady?.Invoke(null, "");
+            return;
+        }
         long t = FrameRates.SnapToFrame(_s.Playhead, _s.Fps);
         int w = Math.Max(160, _s.Project.Settings.Width / QualityDivisor), h = Math.Max(90, _s.Project.Settings.Height / QualityDivisor);
         string key = $"{_s.History.Revision}:{t}:{w}";
         var hit = _lru.FirstOrDefault(x => x.Key == key);
-        if (hit.Bmp != null) { FrameReady?.Invoke(hit.Bmp, ""); return; }
+        if (hit.Bmp != null) { LastFrameRevision = _s.History.Revision; FrameReady?.Invoke(hit.Bmp, ""); return; }
 
         _frameCts?.Cancel();
         var cts = _frameCts = new CancellationTokenSource();
         long gen = ++_generation;
+        long rev = _s.History.Revision;
         try
         {
             await Task.Delay(45, cts.Token);   // debounce scrubbing
@@ -51,6 +64,7 @@ public sealed class PreviewController
             var bmp = AssetService.LoadFrozen(png);
             _lru.AddFirst((key, bmp));
             while (_lru.Count > LruSize) _lru.RemoveLast();
+            LastFrameRevision = rev;
             FrameReady?.Invoke(bmp, "");
         }
         catch (OperationCanceledException)
