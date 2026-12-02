@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <!-- Only for Screen enumeration (secondary-monitor preview). -->
     <UseWindowsForms>true</UseWindowsForms>
@@ -11,8 +11,8 @@
     <ApplicationIcon>Assets\badcut.ico</ApplicationIcon>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
-    <!-- WFAC010: DPI awareness is declared in app.manifest on purpose (this is a WPF app; WinForms is only used for Screen). -->
-    <NoWarn>$(NoWarn);WFAC010</NoWarn>
+    <!-- WFAC010 / WFO0003 (its .NET 10 name): DPI awareness is declared in app.manifest on purpose (this is a WPF app; WinForms is only used for Screen). -->
+    <NoWarn>$(NoWarn);WFAC010;WFO0003</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\BadCut.Core\BadCut.Core.csproj" />

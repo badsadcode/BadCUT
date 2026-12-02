@@ -47,7 +47,7 @@ opacity (incl. fades/crossfades), transform and colour parameters.
 ## Module boundaries
 
 `Core` ← `Timeline` ← `Export` → `Media`; `Project` → `Core`; `App` → all. Core/Timeline/Project/Media/Export are
-`net8.0` (no WPF) and fully testable on Linux CI.
+`net10.0` (no WPF) and fully testable on Linux CI.
 
 ## Gotchas learned the hard way
 

@@ -183,3 +183,13 @@ shown, video 7.4 ms behind the audio clock on average (18 ms worst), 0 audio und
 **Not yet:** titles (those timelines use the prerender), pitch-preserving speed and reverse live, live meters,
 a Bluetooth latency offset.
 
+## #12 — 2026-12-02 · ".NET 10"
+
+**Moved** every project from .NET 8 (support ended November 2026) to .NET 10 LTS; global.json pins the SDK, CI
+installs 10.0.x. Nothing else had to change except the name of a deliberately suppressed WinForms DPI warning
+(WFAC010 is WFO0003 now). Same results: 194 tests (GPU tests on WARP too), live playback 577/579 frames with video
+9.4 ms behind the audio clock, exports within run-to-run noise of .NET 8.
+
+**Not taken:** NAudio 3. It builds, but deprecates WasapiOut for a new player API; that's its own change, with the
+playback measurements redone, not a drive-by upgrade.
+

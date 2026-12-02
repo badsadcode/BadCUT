@@ -1,9 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
-    <!-- NAudio (MIT): WASAPI output for live playback. -->
+    <!-- NAudio (MIT): WASAPI output for live playback. 3.x deprecates WasapiOut for a new WasapiPlayer API:
+         move to it as its own change (with the playback measurements re-run), not as a drive-by upgrade. -->
     <PackageReference Include="NAudio.Wasapi" Version="2.4.0" />
   </ItemGroup>
   <ItemGroup>

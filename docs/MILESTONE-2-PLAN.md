@@ -20,7 +20,7 @@ Why on the PC: this needs a real GPU (D3D11, hardware decode), a real sound card
 | Topic | Leaning | Check |
 |---|---|---|
 | FFmpeg in-process bindings | **Decided 2026-12-02:** `FFmpeg.AutoGen` **9.0.1.1** (now **MIT**, not LGPL) + BtbN **n9.1 shared** (avcodec-63, avformat-63, avutil-61, swscale-10). `build/get-ffmpeg.ps1 -Major 9` pins the DLL major. | Bump both together, never one alone. |
-| D3D11 from C# | `Vortice.Windows` (MIT) | Current version, .NET 8 support |
+| D3D11 from C# | `Vortice.Windows` (MIT) | Current version; BadCUT targets .NET 10 since 2026-12-02 (.NET 8 support ended Nov 2026) |
 | Showing D3D11 in WPF | Start with `D3DImage` + D3D11→D3D9Ex shared surface (no airspace problems, overlays keep working). Fallback: `HwndHost` swap chain (faster, but WPF can't draw over it) | Measure frame time at 1080p60 and 4K on Tom's GPU |
 | Audio out | WASAPI shared mode via `NAudio` (MIT) | Latency + reported device position for the clock |
 | Shaders | HLSL compiled at build time (fxc/dxc), loaded as bytecode | — |

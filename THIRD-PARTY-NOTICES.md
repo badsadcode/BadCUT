@@ -19,7 +19,7 @@ Release zips include an unmodified **GPL** build of FFmpeg from <https://github.
 
 ## .NET runtime
 
-Release builds are self-contained and include the .NET 8 runtime and WPF — MIT licence, © .NET Foundation and Contributors.
+Release builds are self-contained and include the .NET 10 runtime and WPF — MIT licence, © .NET Foundation and Contributors.
 
 ## Test & sample media
 
@@ -33,5 +33,5 @@ aevalsrc, anoisesrc) at build time. They contain no third-party content and are 
 * **Vortice.Direct3D11 / Vortice.DXGI / Vortice.D3DCompiler** 3.8.3 (MIT, © Amer Koleci and contributors) and their
   dependency **SharpGen.Runtime** (MIT): C# bindings to Direct3D 11 and Windows' HLSL compiler, used by `BadCut.Gpu`.
 * **NAudio.Wasapi / NAudio.Core** 2.4.0 (MIT, © Mark Heath and contributors): WASAPI audio output for live
-  playback (`BadCut.Playback`). 3.x requires .NET 9.
+  playback (`BadCut.Playback`). (3.x replaces WasapiOut with a new player API; not adopted yet.)
 * Tests only: xUnit (Apache-2.0), Microsoft.NET.Test.Sdk (MIT).

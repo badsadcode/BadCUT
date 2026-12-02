@@ -2,7 +2,7 @@
 
 # BadCUT
 
-**A non-destructive video editor for game trailers, devlogs and everyday cuts.** Windows · C#/.NET 8 · WPF · FFmpeg.
+**A non-destructive video editor for game trailers, devlogs and everyday cuts.** Windows · C#/.NET 10 · WPF · FFmpeg.
 A Bad Ideas Works production — *where bad ideas receive suspiciously serious engineering.*
 
 ![BadCUT running on Windows (CI smoke-test screenshot)](docs/screenshot-windows.png)
@@ -37,7 +37,7 @@ FFmpeg and a sample project (`Samples/Northern Frontier (Demo).badcut`) are incl
 
 ## Build & run
 
-Requirements: Windows 10/11 x64, a .NET SDK that builds .NET 8 (8.0 or newer), and the FFmpeg **9.x shared** build (DLLs + `ffmpeg.exe`/`ffprobe.exe`). In-process decoding needs the DLLs; a static FFmpeg on PATH only covers probing and export.
+Requirements: Windows 10/11 x64, the .NET 10 SDK (pinned by global.json), and the FFmpeg **9.x shared** build (DLLs + `ffmpeg.exe`/`ffprobe.exe`). In-process decoding needs the DLLs; a static FFmpeg on PATH only covers probing and export.
 
 ```powershell
 git clone https://github.com/badsadcode/BadCUT
