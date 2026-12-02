@@ -116,7 +116,21 @@ public class DecodeTests(MediaFixture fx)
             int want = Expected(t);
             Assert.True(seq[want].Time == f.Time, $"{name} @ {Flicks.ToSeconds(t):0.0000}s: got frame at {Flicks.ToSeconds(f.Time):0.0000}s, want {Flicks.ToSeconds(seq[want].Time):0.0000}s");
             Assert.Equal(seq[want].Hash, Convert.ToHexString(SHA1.HashData(f.Bgra)));
+            Assert.True(f.IsShownAt(t), $"{name}: frame [{f.ShownFrom}, {f.ShownUntil}) does not cover {t}");
         }
+    }
+
+    [Theory, MemberData(nameof(Files))]
+    public void ShownIntervals_TileTheWholeTimeline(string name)
+    {
+        if (!Ready()) return;
+        using var dec = VideoDecoder.Open(PathOf(name));
+        var frames = new List<DecodedFrame>();
+        while (dec.ReadNext() is { } f) frames.Add(f);
+        Assert.Equal(long.MinValue, frames[0].ShownFrom);                         // first frame also covers before-start
+        Assert.Equal(long.MaxValue, frames[^1].ShownUntil);                       // last frame covers past-the-end
+        for (int i = 0; i + 1 < frames.Count; i++) Assert.Equal(frames[i + 1].Time, frames[i].ShownUntil);   // no gaps, no overlaps
+        for (int i = 1; i < frames.Count; i++) Assert.Equal(frames[i].Time, frames[i].ShownFrom);
     }
 
     [Fact]

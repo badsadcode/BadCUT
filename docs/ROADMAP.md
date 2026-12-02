@@ -17,7 +17,7 @@ Honest status. ✅ done · 🟡 partial/interim · ⬜ not started.
 
 ## Milestone 2 — real-time engine
 🟡 Native FFmpeg (libav*) demux/decode via FFmpeg.AutoGen 9 — **CPU decode + frame-accurate seek done** (step 1; pixel-identical to the CLI); D3D11VA/NVDEC hardware decode with per-stage CPU fallback still to do (step 6)
-⬜ Frame cache with generation IDs, bounded async queues, accurate seek (keyframe → decode forward), B-frame handling
+✅ Frame cache with generation IDs, per-file decode workers, protected look-ahead, accurate seek (keyframe → decode forward), B-frame order (step 2; reverse look-ahead later)
 ⬜ D3D11 compositor + D3DImage/shared-surface preview; device-loss handling
 ⬜ WASAPI playback with audio-driven clock, drift correction; live peak meters (the BS.1770 meter in BadCut.Audio already streams — it just needs live samples)
 ⬜ Voice-over recording, ducking, audio effect chains (EQ, compressor, limiter, gate, reverb, delay, de-esser, NR)

@@ -33,7 +33,12 @@ Why on the PC: this needs a real GPU (D3D11, hardware decode), a real sound card
    **Native decode, CPU, one clip.** Open a file with libavformat, decode with libavcodec, accurate seek
    (keyframe → decode forward → exact frame), PTS → flicks. *Test:* frame N via native decode == frame N via the CLI
    exporter (pixel diff), on OBS MKV, phone VFR MP4, 29.97 fps, ProRes alpha.
-2. **Frame cache + decode workers.** Bounded queues, one decoder per active clip, generation IDs so a scrub cancels
+2. ✅ **Done 2026-12-02 (`FrameCache`, `FrameServer`).** One worker thread + decoder per file, newest request first,
+   generation bump cancels stale work, look-ahead window per file (protected from eviction, fair share of the budget).
+   Tom's PC: 1080p60 playback 100 % on time at 0.14–0.5 CPU cores; two 1080p60 streams at once 100 % at 0.5 cores
+   (first version thrashed: plain LRU evicted the upcoming frames, 9 cores); scrub of a 43-min MKV cancels ~2/3 of the
+   requests and lands the exact frame 40–90 ms after release. Forward look-ahead only (reverse later).
+   **Frame cache + decode workers.** Bounded queues, one decoder per active clip, generation IDs so a scrub cancels
    stale work, look-ahead in play direction. *Test:* scrub storm doesn't leak or deadlock; memory stays bounded.
 3. **D3D11 compositor.** Upload frames to textures (NV12/P010 → RGB in a shader, Rec.709/601, full/limited range),
    then transform, opacity, colour grade and alpha blend in track order per `TimelineEvaluator`. Titles rendered to a texture.

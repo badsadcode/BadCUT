@@ -66,7 +66,8 @@ dotnet run --project tools/BadCut.SampleGen -- ./Samples --render
 src/BadCut.Core       time (rational/flicks), domain model, JSON format, undo/redo   — no UI, no FFmpeg
 src/BadCut.Timeline   edit operations, snapping, deterministic timeline evaluation
 src/BadCut.Project    save/load/migrate, backups, autosave/recovery, relink, collect
-src/BadCut.Decode     in-process decoding (FFmpeg libs via FFmpeg.AutoGen): frame-accurate seek, exact flick timestamps — M2 engine
+src/BadCut.Decode     in-process decoding (FFmpeg libs via FFmpeg.AutoGen): frame-accurate seek, exact flick timestamps,
+                      memory-budgeted frame cache + per-file decode workers with scrub cancellation and look-ahead — M2 engine
 src/BadCut.Audio      loudness meter (BS.1770-4 / EBU R128 / true peak) — pure DSP, reused by the future real-time meters
 src/BadCut.Media      FFmpeg location, probing, thumbnail/waveform cache, encoder detection
 src/BadCut.Export     filter-graph compiler, export runner + queue, frame renderer, presets

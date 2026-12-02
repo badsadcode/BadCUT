@@ -108,3 +108,22 @@ FFmpeg" decision before any public release (THIRD-PARTY-NOTICES).
 
 **Next:** step 2, the frame cache and decode workers.
 
+## #8 — 2026-12-02 · "Milestone 2, step 2: frames on demand"
+
+**Built:** `FrameCache` + `FrameServer`. Every file gets a background worker that owns its decoder; frames land in
+one memory-budgeted cache and are found by time (each frame knows the interval it's on screen). Scrubbing bumps a
+generation, so older requests are cancelled instead of decoded, and workers serve the newest request first. Playback
+gives each file a look-ahead window.
+
+**Blooper (caught by measuring, then by a test):** the first crossfade run on Tom's PC dropped 13 % of frames while
+burning 9 CPU cores. Plain LRU eviction threw away the UPCOMING frames: during playback you keep looking at the
+frames just played, so those stay "recent", while frames decoded ahead aren't looked at yet. Re-decoding them meant
+backward seeks through long OBS GOPs. Now look-ahead windows are protected from eviction and each gets a fair share
+of the budget: 100 % on time at 0.5 cores.
+
+**Numbers (CPU only):** 1080p60 playback 100 % on time at 0.14–0.5 cores; two 1080p60 streams at once 100 % at 0.5;
+scrubbing a 43-minute MKV lands the exact frame 40–90 ms after release. 16 new tests (153 total), including a
+1,200-request scrub storm across 5 files from 4 threads (no deadlock, nothing faulted, memory bounded), repeated 15×.
+
+**Next:** step 3, the D3D11 compositor.
+

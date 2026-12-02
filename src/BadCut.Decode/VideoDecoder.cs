@@ -23,6 +23,15 @@ public sealed class DecodedFrame
     public required int Height { get; init; }
     public required byte[] Bgra { get; init; }
     public bool IsKeyFrame { get; init; }
+    /// <summary>
+    /// The source times this frame is on screen: [ShownFrom, ShownUntil). ShownUntil is the next frame's time
+    /// (long.MaxValue for the last frame); the FIRST frame also covers everything before it (ShownFrom = long.MinValue).
+    /// This is what lets the frame cache answer "what's on screen at t" without the decoder.
+    /// </summary>
+    public required long ShownFrom { get; init; }
+    public required long ShownUntil { get; init; }
+    public bool IsShownAt(long time) => time >= ShownFrom && time < ShownUntil;
+    public long SizeBytes => Bgra.LongLength;
 }
 
 /// <summary>
@@ -33,7 +42,7 @@ public sealed class DecodedFrame
 /// get the first frame; past the last you get the last.
 ///
 /// Seeking = jump to the keyframe at or before t, then decode forward. Nearby forward requests (playback,
-/// scrubbing right) just keep decoding without a seek. Not thread-safe: one decoder per clip per worker (step 2).
+/// scrubbing right) just keep decoding without a seek. Not thread-safe: FrameServer gives each file its own worker thread and decoder.
 /// </summary>
 public sealed unsafe class VideoDecoder : IDisposable
 {
@@ -57,6 +66,8 @@ public sealed unsafe class VideoDecoder : IDisposable
 
     public VideoStreamInfo Info { get; }
     public string Path { get; }
+    /// <summary>Time of the first frame in the stream (requests before it get this frame).</summary>
+    public long FirstFrameTime { get; }
 
     public static VideoDecoder Open(string path)
     {
@@ -109,6 +120,10 @@ public sealed unsafe class VideoDecoder : IDisposable
             long duration = _fmt->duration > 0 ? Flicks.FromTimebase(_fmt->duration, new Rational(1, ffmpeg.AV_TIME_BASE)) : 0;
             Info = new VideoStreamInfo(st->codecpar->width, st->codecpar->height, ffmpeg.avcodec_get_name(st->codecpar->codec_id),
                 ffmpeg.av_get_pix_fmt_name(pixFmt) ?? "?", alpha, _timeBase, avg, duration, ReadRotation(st));
+
+            // Peek at the first frame so every frame can tell whether it is the first (see DecodedFrame.ShownFrom).
+            if (!PeekAhead()) throw new NativeDecodeException($"No video frames in '{System.IO.Path.GetFileName(path)}'.");
+            FirstFrameTime = _aheadTime;
         }
         catch
         {
@@ -125,13 +140,10 @@ public sealed unsafe class VideoDecoder : IDisposable
     /// <summary>Decodes the next frame in presentation order (null at the end). Resets random-access state.</summary>
     public DecodedFrame? ReadNext()
     {
-        if (_aheadTime != long.MinValue) { MoveAheadToHeld(); return Convert(_held, _heldTime); }
-        if (!ReceiveFrame(_work)) return null;
-        ffmpeg.av_frame_unref(_held);
-        ffmpeg.av_frame_move_ref(_held, _work);
-        _heldTime = FrameTime(_held);
-        _heldConverted = null;
-        return Convert(_held, _heldTime);
+        if (!PeekAhead()) return null;
+        MoveAheadToHeld();
+        PeekAhead();                                    // know where this frame ends
+        return _heldConverted = ConvertHeld();
     }
 
     // ------------------------------------------------------------------ random access
@@ -141,7 +153,7 @@ public sealed unsafe class VideoDecoder : IDisposable
     {
         // Already holding the answer (e.g. the same frame asked again, or a step within one frame's duration).
         if (_heldTime != long.MinValue && time >= _heldTime && _aheadTime != long.MinValue && time < _aheadTime)
-            return _heldConverted ??= Convert(_held, _heldTime);
+            return _heldConverted ??= ConvertHeld();
 
         bool forward = _heldTime != long.MinValue && time >= _heldTime && time - _heldTime <= ForwardDecodeLimit;
         if (!forward) Seek(time);
@@ -156,7 +168,8 @@ public sealed unsafe class VideoDecoder : IDisposable
             Seek(time - Flicks.PerSecond * (1L << attempt) * 2);
         }
         if (_heldTime == long.MinValue) throw new NativeDecodeException($"No video frames in '{System.IO.Path.GetFileName(Path)}'.");
-        return _heldConverted ??= Convert(_held, _heldTime);
+        PeekAhead();                                    // know where this frame ends (false only at the end of the stream)
+        return _heldConverted ??= ConvertHeld();
     }
 
     /// <summary>Decode until the next frame would be past <paramref name="time"/>: _held = answer, _ahead = next.</summary>
@@ -164,16 +177,21 @@ public sealed unsafe class VideoDecoder : IDisposable
     {
         while (true)
         {
-            if (_aheadTime == long.MinValue)
-            {
-                if (!ReceiveFrame(_work)) return;                      // end of stream: _held is the last frame
-                ffmpeg.av_frame_unref(_ahead);
-                ffmpeg.av_frame_move_ref(_ahead, _work);
-                _aheadTime = FrameTime(_ahead);
-            }
+            if (!PeekAhead()) return;                                  // end of stream: _held is the last frame
             if (_aheadTime > time) return;
             MoveAheadToHeld();
         }
+    }
+
+    /// <summary>Makes sure _ahead holds the next frame; false at the end of the stream.</summary>
+    private bool PeekAhead()
+    {
+        if (_aheadTime != long.MinValue) return true;
+        if (!ReceiveFrame(_work)) return false;
+        ffmpeg.av_frame_unref(_ahead);
+        ffmpeg.av_frame_move_ref(_ahead, _work);
+        _aheadTime = FrameTime(_ahead);
+        return true;
     }
 
     private void MoveAheadToHeld()
@@ -245,7 +263,14 @@ public sealed unsafe class VideoDecoder : IDisposable
     /// exactly like FFmpeg's scale filter, so these pixels match what the CLI decodes. Untagged video uses FFmpeg's
     /// defaults; the compositor (step 3) owns colour management beyond that.
     /// </summary>
-    private DecodedFrame Convert(AVFrame* src, long time)
+    private DecodedFrame ConvertHeld()
+    {
+        long from = _heldTime == FirstFrameTime ? long.MinValue : _heldTime;
+        long until = _aheadTime == long.MinValue ? long.MaxValue : _aheadTime;
+        return Convert(_held, _heldTime, from, until);
+    }
+
+    private DecodedFrame Convert(AVFrame* src, long time, long shownFrom, long shownUntil)
     {
         ffmpeg.av_frame_unref(_rgb);
         _rgb->format = (int)AVPixelFormat.AV_PIX_FMT_BGRA;
@@ -263,7 +288,11 @@ public sealed unsafe class VideoDecoder : IDisposable
             for (int y = 0; y < h; y++)
                 Buffer.MemoryCopy(_rgb->data[0] + (long)y * _rgb->linesize[0], dst + (long)y * row, row, row);
         long pts = src->best_effort_timestamp != ffmpeg.AV_NOPTS_VALUE ? src->best_effort_timestamp : src->pts;
-        return new DecodedFrame { Time = time, Pts = pts, Width = w, Height = h, Bgra = bgra, IsKeyFrame = (src->flags & ffmpeg.AV_FRAME_FLAG_KEY) != 0 };
+        return new DecodedFrame
+        {
+            Time = time, Pts = pts, Width = w, Height = h, Bgra = bgra, IsKeyFrame = (src->flags & ffmpeg.AV_FRAME_FLAG_KEY) != 0,
+            ShownFrom = shownFrom, ShownUntil = shownUntil,
+        };
     }
 
     private static int ReadRotation(AVStream* st)
