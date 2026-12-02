@@ -28,8 +28,7 @@
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <StackPanel Orientation="Horizontal" Margin="12,0,14,0" VerticalAlignment="Center">
-                <Image Source="Assets/badcut.ico" Width="20" Height="20" Margin="0,0,8,0" RenderOptions.BitmapScalingMode="HighQuality"/>
-                <TextBlock Text="BadCUT" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <Image Source="Assets/badcut-wordmark.png" Height="28" ToolTip="BadCUT" RenderOptions.BitmapScalingMode="HighQuality"/>
             </StackPanel>
             <Menu x:Name="MainMenu" Grid.Column="1" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True"/>
             <TextBlock x:Name="TitleText" Grid.Column="2" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource TextDim}" FontSize="12.5" TextTrimming="CharacterEllipsis" Margin="12,0"/>

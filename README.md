@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/badcut-logo.png" alt="BadCUT" width="560"></p>
+
 # BadCUT
 
 **A non-destructive video editor for game trailers, devlogs and everyday cuts.** Windows · C#/.NET 8 · WPF · FFmpeg.
