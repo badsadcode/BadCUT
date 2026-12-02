@@ -45,10 +45,10 @@ public partial class MainWindow : Window
         MinButton.Click += (_, _) => WindowState = WindowState.Minimized;
         MaxButton.Click += (_, _) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
         CloseButton.Click += (_, _) => Close();
+        // Maximized windows overhang the screen; pad by the measured overhang (MainWindow.Maximize.cs).
+        HookMaximizedPadding();
         StateChanged += (_, _) =>
         {
-            // WindowChrome windows overhang the screen when maximized; pad so nothing is cut off.
-            RootGrid.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
             MaxIcon.Text = WindowState == WindowState.Maximized ? "" : "";
         };
 
