@@ -150,3 +150,16 @@ path. Fixed the reader; the regression test now passes on the fixed exporter and
 
 **Next:** step 4, putting the GPU frame in the preview window.
 
+## #10 — 2026-12-02 · "Milestone 2, step 4: the preview goes GPU"
+
+**Built:** the paused/scrub preview now comes from the GPU compositor instead of one FFmpeg process per frame.
+A render thread owns the GPU; requests are latest-wins (a frame still waiting on the decoder is abandoned when the
+playhead moves on), and it reads a project snapshot taken once per edit. A frame with a title, or a file that won't
+decode, falls back to the exact FFmpeg render for that frame only, and the preview badge says which path drew it.
+
+**Checked in the app:** dragging the playhead across Tom's Nerah 16:9 blur project updates the picture while the
+mouse is still down. One mid-drag frame looked like two images blended: it's the source clip itself dissolving from
+a photo studio into the neon alley.
+
+**Not yet:** playback is still the prerendered proxy (real time needs the audio clock, step 5); titles on the GPU.
+

@@ -1,19 +1,23 @@
 using System.IO;
+using System.Windows;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using BadCut.Core.Model;
 using BadCut.Core.Time;
 using BadCut.Export;
+using BadCut.Gpu;
 
 namespace BadCut.App.Services;
 
 /// <summary>
-/// Interim preview pipeline (Milestone 1, honest about it):
-///  • Paused/scrubbing: renders the exact composite frame at the playhead via <see cref="FrameRenderer"/>
-///    (debounced, cancellable, generation-checked, LRU cached).
-///  • Playback: renders a fast low-res "prerender" of the timeline (same filter graph as export) and plays
-///    it with synced audio. Any edit marks the prerender stale.
-/// Milestone 2 replaces both with the D3D11 compositor + WASAPI audio clock.
+/// Preview pipeline.
+///  • Paused/scrubbing (Milestone 2, step 4): the GPU compositor draws the frame at the playhead from natively decoded
+///    frames — no FFmpeg process per frame, latest request wins. A frame the GPU can't draw yet (titles) or a decode
+///    failure falls back, for that frame only, to the CPU path below; the badge says which path drew it.
+///  • CPU path (Milestone 1): the exact frame via <see cref="FrameRenderer"/> (FFmpeg, debounced, LRU cached).
+///  • Playback: still a fast low-res "prerender" played with its audio, until the real-time audio engine (step 5).
 /// </summary>
-public sealed class PreviewController
+public sealed class PreviewController : IDisposable
 {
     private readonly EditorSession _s;
     private CancellationTokenSource? _frameCts;
@@ -21,9 +25,36 @@ public sealed class PreviewController
     private readonly LinkedList<(string Key, BitmapSource Bmp)> _lru = new();
     private const int LruSize = 90;
 
+    // GPU path
+    private GpuPreviewRenderer? _gpu;
+    private bool _gpuTried;
+    private string _gpuUnavailable = "";
+    private WriteableBitmap? _gpuBitmap;
+    private (long Revision, Project Snapshot)? _snapshot;
+
     public PreviewController(EditorSession s) => _s = s;
 
     public event Action<BitmapSource?, string>? FrameReady;
+
+    /// <summary>What drew the last frame, for the preview badge (e.g. "GPU preview · NVIDIA …").</summary>
+    public string LastFrameSource { get; private set; } = "";
+
+    /// <summary>The GPU renderer, created on first use (null + reason in <see cref="GpuStatus"/> when unavailable).</summary>
+    public GpuPreviewRenderer? Gpu
+    {
+        get
+        {
+            if (!_gpuTried)
+            {
+                _gpuTried = true;
+                _gpu = GpuPreviewRenderer.TryCreate(out _gpuUnavailable);
+                App.Log("PREVIEW", _gpu != null ? $"GPU preview on {_gpu.DeviceDescription}" : "GPU preview unavailable: " + _gpuUnavailable);
+            }
+            return _gpu;
+        }
+    }
+
+    public string GpuStatus => Gpu != null ? $"GPU preview on {Gpu.DeviceDescription}" : "CPU preview: " + _gpuUnavailable;
 
     public int QualityDivisor { get; set; } = 2;
 
@@ -44,6 +75,7 @@ public sealed class PreviewController
         }
         long t = FrameRates.SnapToFrame(_s.Playhead, _s.Fps);
         int w = Math.Max(160, _s.Project.Settings.Width / QualityDivisor), h = Math.Max(90, _s.Project.Settings.Height / QualityDivisor);
+        if (Gpu != null && await TryGpuFrameAsync(t, w, h)) return;
         string key = $"{_s.History.Revision}:{t}:{w}";
         var hit = _lru.FirstOrDefault(x => x.Key == key);
         if (hit.Bmp != null) { LastFrameRevision = _s.History.Revision; FrameReady?.Invoke(hit.Bmp, ""); return; }
@@ -65,6 +97,7 @@ public sealed class PreviewController
             _lru.AddFirst((key, bmp));
             while (_lru.Count > LruSize) _lru.RemoveLast();
             LastFrameRevision = rev;
+            if (string.IsNullOrEmpty(LastFrameSource) || LastFrameSource.StartsWith("GPU")) LastFrameSource = "CPU preview (FFmpeg)";
             FrameReady?.Invoke(bmp, "");
         }
         catch (OperationCanceledException)
@@ -76,6 +109,57 @@ public sealed class PreviewController
             if (gen == _generation) FrameReady?.Invoke(null, ex.Message);
         }
     }
+
+    /// <summary>
+    /// Draws the frame on the GPU and shows it. False when this frame needs the CPU path (titles, decode failure);
+    /// true when it was shown or superseded by a newer request.
+    /// </summary>
+    private async Task<bool> TryGpuFrameAsync(long t, int w, int h)
+    {
+        _frameCts?.Cancel();                                       // a pending CPU frame is now stale
+        long gen = ++_generation;
+        long rev = _s.History.Revision;
+        CompositeFrame? frame;
+        try
+        {
+            frame = await Gpu!.RenderAsync(Snapshot(), _s.Sequence.Id, t, w, h);
+        }
+        catch (Exception ex)
+        {
+            App.Log("PREVIEW", "GPU frame failed, using the CPU preview: " + ex.Message);
+            LastFrameSource = "CPU preview (GPU could not draw this frame: " + ex.Message + ")";
+            return false;
+        }
+        if (frame == null || gen != _generation) return true;      // superseded by a newer request
+        if (frame.NotOnGpu.Count > 0)
+        {
+            LastFrameSource = $"CPU preview ({string.Join(", ", frame.NotOnGpu)} not on the GPU yet)";
+            return false;
+        }
+        if (_gpuBitmap == null || _gpuBitmap.PixelWidth != frame.Width || _gpuBitmap.PixelHeight != frame.Height)
+            _gpuBitmap = new WriteableBitmap(frame.Width, frame.Height, 96, 96, PixelFormats.Bgra32, null);
+        _gpuBitmap.WritePixels(new Int32Rect(0, 0, frame.Width, frame.Height), frame.Bgra, frame.Width * 4, 0);
+        LastFrameSource = $"GPU preview · {(_gpu!.IsSoftware ? "software (WARP)" : _gpu.DeviceDescription)}";
+        LastFrameRevision = rev;
+        FrameReady?.Invoke(_gpuBitmap, "");
+        return true;
+    }
+
+    /// <summary>
+    /// A copy of the project for the render thread, refreshed only when the edit history changes (scrubbing reuses it).
+    /// IsMissing isn't serialized, so it's copied over.
+    /// </summary>
+    private Project Snapshot()
+    {
+        long rev = _s.History.Revision;
+        if (_snapshot is { } snap && snap.Revision == rev) return snap.Snapshot;
+        var copy = Core.Serialization.ProjectJson.DeepClone(_s.Project);
+        foreach (var m in copy.Media) m.IsMissing = _s.Project.FindMedia(m.Id)?.IsMissing ?? false;
+        _snapshot = (rev, copy);
+        return copy;
+    }
+
+    public void Dispose() => _gpu?.Dispose();
 
     // ------------------------------------------------------------------ prerender for playback
 

@@ -51,7 +51,12 @@ Why on the PC: this needs a real GPU (D3D11, hardware decode), a real sound card
    **D3D11 compositor.** Upload frames to textures (NV12/P010 → RGB in a shader, Rec.709/601, full/limited range),
    then transform, opacity, colour grade and alpha blend in track order per `TimelineEvaluator`. Titles rendered to a texture.
    *Test:* GPU frame vs export frame within a small tolerance on the demo project.
-4. **Preview surface in WPF.** Replace the interim PNG preview with the D3D surface; keep the interim path as the fallback
+4. ✅ **Done 2026-12-02 (`GpuPreviewRenderer`, PreviewController).** Paused/scrub frames come from the GPU: one render
+   thread, latest request wins (a waiting frame's decode requests are cancelled), project snapshot per edit revision.
+   Shown through a reused WriteableBitmap (≈7 ms per 1080p frame incl. read-back), not yet a zero-copy D3DImage: that
+   is only worth its complexity if real-time playback (step 5) needs it. Per-frame fallback to the FFmpeg render for
+   titles or decode failures; the badge names the path. Playback still uses the prerender until step 5.
+   **Preview surface in WPF.** Replace the interim PNG preview with the D3D surface; keep the interim path as the fallback
    with the reason shown ("GPU preview unavailable: …").
 5. **Audio engine.** Mix clips at timeline sample positions (gain, pan, fades, crossfades, speed with tempo), resample
    to the device rate, WASAPI out. **The audio clock drives the playhead**; video drops frames to keep up, never audio.

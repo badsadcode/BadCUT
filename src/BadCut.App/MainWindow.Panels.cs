@@ -329,7 +329,7 @@ public partial class MainWindow
             sb.AppendLine(gpu != null
                 ? $"               D3D11 compositor ready (M2 step 3) on {gpu.Description}; not driving the preview yet (step 4); titles not on GPU yet"
                 : $"               D3D11 compositor unavailable: {gpuWhy}");
-        sb.AppendLine("  Preview:     exact-frame CPU render while paused; prerendered proxy for playback");
+        sb.AppendLine($"  Preview:     {_preview.GpuStatus} while paused/scrubbing (titles fall back to the CPU render); prerendered proxy for playback");
         if (_s.Tools != null)
         {
             var caps = await EncoderCapabilities.DetectAsync(_s.Tools);

@@ -51,7 +51,7 @@ public partial class MainWindow
             if (_playing) return;
             PreviewImage.Source = bmp;
             PreviewMessage.Text = bmp == null && error.Length > 0 ? error : _s.Sequence.AllClips.Any() ? "" : "Import media and drag it to the timeline to start editing.";
-            PreviewBadgeText.Text = $"Interim CPU preview · exact frame · {(_preview.QualityDivisor == 1 ? "full" : _preview.QualityDivisor == 2 ? "half" : "quarter")} res";
+            PreviewBadgeText.Text = $"{(_preview.LastFrameSource.Length > 0 ? _preview.LastFrameSource : "Preview")} · exact frame · {(_preview.QualityDivisor == 1 ? "full" : _preview.QualityDivisor == 2 ? "half" : "quarter")} res";
         };
         PreviewMedia.MediaEnded += (_, _) =>
         {
