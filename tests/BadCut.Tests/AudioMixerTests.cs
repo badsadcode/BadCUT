@@ -1,0 +1,191 @@
+using System.Buffers.Binary;
+using System.Globalization;
+using BadCut.Core.Model;
+using BadCut.Core.Time;
+using BadCut.Decode;
+using BadCut.Export;
+using BadCut.Media;
+using BadCut.Playback;
+using BadCut.Timeline;
+using static BadCut.Tests.TestUtil;
+
+namespace BadCut.Tests;
+
+/// <summary>
+/// Milestone 2 step 5: the live mixer must sound like the export. Each case mixes a timeline in-process and compares
+/// it, sample by sample, with the exporter's WAV of the same timeline (16-bit, so ±3e-5 is just quantization).
+/// </summary>
+[Collection("media")]
+public class AudioMixerTests(MediaFixture fx)
+{
+    private bool Ready() => fx.Tools != null && NativeFfmpeg.TryInitialize();
+
+    private async Task<(Project P, Sequence S)> ProjectAsync(params string[] files)
+    {
+        var p = Project.CreateDefault("Mixer test");
+        foreach (var f in files) p.Media.Add(await MediaProbe.ProbeAsync(fx.Tools!, f));
+        return (p, p.ActiveSequence);
+    }
+
+    private async Task<float[]> ExportAsync(Project p, string name)
+    {
+        var prof = ExportPresets.Get("Audio only — WAV");
+        string outPath = Path.Combine(fx.Dir, "out", "mix_" + name + prof.Extension);
+        if (File.Exists(outPath)) File.Delete(outPath);
+        var res = await ExportRunner.RunAsync(fx.Tools!, new ExportJob(p, p.ActiveSequenceId, prof, outPath, 0, p.ActiveSequence.Duration), null, CancellationToken.None, Path.Combine(fx.Dir, "logs"));
+        Assert.True(res.Success, res.Error);
+        var r = await fx.Tools!.RunFfmpegAsync(["-v", "error", "-i", outPath, "-f", "f32le", "-acodec", "pcm_f32le", "-ac", "2", "pipe:1"], default, binaryStdout: true);
+        var b = r.StdOutBytes!;
+        var f = new float[b.Length / 4];
+        for (int i = 0; i < f.Length; i++) f[i] = BinaryPrimitives.ReadSingleLittleEndian(b.AsSpan(i * 4));
+        return f;
+    }
+
+    /// <summary>Mixes the whole sequence in uneven blocks (as a sound card asks), to exercise streaming too.</summary>
+    private static float[] Mix(Project p, int frames)
+    {
+        using var mixer = new TimelineAudioMixer(p, p.ActiveSequenceId);
+        var all = new float[frames * 2];
+        var rng = new Random(5);
+        for (int at = 0; at < frames;)
+        {
+            int n = Math.Min(frames - at, 300 + rng.Next(1500));
+            mixer.Render(at, all.AsSpan(at * 2, n * 2));
+            at += n;
+        }
+        return all;
+    }
+
+    private async Task AssertMixMatchesExport(Project p, string name, double limit = 1e-3)
+    {
+        var exported = await ExportAsync(p, name);
+        var mixed = Mix(p, exported.Length / 2);
+        double maxDiff = 0, sumSq = 0, sig = 0; int worst = 0;
+        for (int i = 0; i < exported.Length; i++)
+        {
+            double d = Math.Abs(exported[i] - mixed[i]);
+            if (d > maxDiff) { maxDiff = d; worst = i / 2; }
+            sumSq += d * d; sig += exported[i] * (double)exported[i];
+        }
+        Assert.True(sig > exported.Length * 1e-4, $"{name}: the export is (nearly) silent, so this comparison would prove nothing");
+        string numbers = sumSq == 0
+            ? "bit-identical"
+            : $"max |Δ| {maxDiff.ToString("0.000000", CultureInfo.InvariantCulture)} at {worst / 48000.0:0.0000} s, error {(10 * Math.Log10(sumSq / sig)).ToString("0.0", CultureInfo.InvariantCulture)} dB below the signal";
+        Console.WriteLine($"[mix vs export] {name}: {numbers}");
+        Assert.True(maxDiff < limit, $"{name}: live mix differs from export — {numbers}");
+    }
+
+    [Fact]
+    public async Task VolumePanFades_MatchExport()
+    {
+        if (!Ready()) return;
+        var (p, s) = await ProjectAsync(fx.Wav);
+        var a1 = s.A1();
+        a1.VolumeDb = 2; a1.Pan = 0.25;
+        var c = EditOps.PlaceMedia(p, s, p.Media[0], Sec(0.37), null, a1).Single();
+        c.GetOrCreateParam(ParamIds.Volume).Value = -6;
+        c.GetOrCreateParam(ParamIds.Pan).Value = 0.15;
+        c.FadeCurve = FadeCurve.Smooth;
+        EditOps.SetFadeIn(c, Sec(0.5));
+        EditOps.SetFadeOut(c, Sec(0.3));
+        await AssertMixMatchesExport(p, "volume_pan_fades");
+    }
+
+    [Fact]
+    public async Task LinearAndEqualPowerFades_MatchExport()
+    {
+        if (!Ready()) return;
+        foreach (var curve in new[] { FadeCurve.Linear, FadeCurve.EqualPower })
+        {
+            var (p, s) = await ProjectAsync(fx.Wav);
+            var c = EditOps.PlaceMedia(p, s, p.Media[0], 0, null, s.A1()).Single();
+            c.FadeCurve = curve;
+            EditOps.SetFadeIn(c, Sec(1.1));
+            EditOps.SetFadeOut(c, Sec(0.7));
+            await AssertMixMatchesExport(p, "fades_" + curve);
+        }
+    }
+
+    [Fact]
+    public async Task Crossfade_MatchesExport()
+    {
+        if (!Ready()) return;
+        var (p, s) = await ProjectAsync(fx.Red, fx.Blue);                      // AAC 200 Hz, then 300 Hz
+        EditOps.PlaceMedia(p, s, p.Media[0], 0, null, s.A1());
+        EditOps.PlaceMedia(p, s, p.Media[1], Sec(2), null, s.A1());           // 1 s overlap
+        await AssertMixMatchesExport(p, "crossfade");
+    }
+
+    [Fact]
+    public async Task ResampledSource_TrimmedStart_MatchesExport()
+    {
+        if (!Ready()) return;
+        var (p, s) = await ProjectAsync(fx.Ntsc);                              // 44.1 kHz FLAC in MKV
+        var c = EditOps.PlaceMedia(p, s, p.Media[0], Sec(0.25), null, s.A1()).Single();
+        EditOps.TrimStart(p, c, Sec(1.6));                                     // source starts 1.35 s in
+        await AssertMixMatchesExport(p, "resampled_trimmed");
+    }
+
+    [Fact]
+    public async Task MultiTrackRecording_WithAMutedTrack_MatchesExport()
+    {
+        if (!Ready()) return;
+        var (p, s) = await ProjectAsync(fx.MultiTrack);
+        var tracks = EditOps.AudioTracksFor(s, null, 3);
+        EditOps.PlaceMediaAllStreams(p, s, p.Media[0], 0, null, tracks);
+        tracks[1].Muted = true;
+        await AssertMixMatchesExport(p, "multitrack_muted");
+    }
+
+    [Fact]
+    public async Task LoopPastTheEnd_MatchesExport()
+    {
+        if (!Ready()) return;
+        var (p, s) = await ProjectAsync(fx.Wav);                               // 8 s of 220 Hz
+        var c = EditOps.PlaceMedia(p, s, p.Media[0], 0, null, s.A1()).Single();
+        EditOps.TrimEnd(p, c, Sec(10.5));                                      // loops 2.5 s
+        await AssertMixMatchesExport(p, "loop");
+    }
+
+    [Fact]
+    public async Task KeyframedVolume_IsCloseToExport()
+    {
+        if (!Ready()) return;
+        var (p, s) = await ProjectAsync(fx.Wav);
+        var c = EditOps.PlaceMedia(p, s, p.Media[0], 0, null, s.A1()).Single();
+        var v = c.GetOrCreateParam(ParamIds.Volume);
+        v.SetKeyframe(Sec(1), 0);
+        v.SetKeyframe(Sec(3), -18);
+        // The exporter evaluates the volume expression once per audio frame (eval=frame: steps every ~1024
+        // samples); the live mix evaluates it per sample, which is smoother. So a few hundredths, not exact.
+        await AssertMixMatchesExport(p, "keyframed_volume", limit: 0.02);
+    }
+
+    [Fact]
+    public async Task Varispeed_IsCloseToExport()
+    {
+        if (!Ready()) return;
+        var (p, s) = await ProjectAsync(fx.Wav);
+        var c = EditOps.PlaceMedia(p, s, p.Media[0], 0, null, s.A1()).Single();
+        c.PreservePitch = false;
+        EditOps.SetSpeed(p, c, 1.5);
+        // The exporter resamples twice (to 48 kHz, then asetrate + aresample); the live mix once. Same pitch and
+        // speed; tiny filter differences.
+        await AssertMixMatchesExport(p, "varispeed", limit: 0.02);
+        using var mixer = new TimelineAudioMixer(p, p.ActiveSequenceId);
+        Assert.Empty(mixer.NotExact);
+    }
+
+    [Fact]
+    public async Task PitchPreservingSpeed_AndReverse_AreReported()
+    {
+        if (!Ready()) return;
+        var (p, s) = await ProjectAsync(fx.Wav, fx.Wav);
+        var a = EditOps.PlaceMedia(p, s, p.Media[0], 0, null, s.A1()).Single();
+        EditOps.SetSpeed(p, a, 1.5);                                           // PreservePitch defaults to true
+        var b = EditOps.PlaceMedia(p, s, p.Media[1], Sec(9), null, s.A1()).Single();
+        b.Reverse = true;
+        using var mixer = new TimelineAudioMixer(p, p.ActiveSequenceId);
+        Assert.Equal(2, mixer.NotExact.Count);
+    }
+}
