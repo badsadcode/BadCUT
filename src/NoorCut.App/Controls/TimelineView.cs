@@ -680,9 +680,10 @@ public sealed class TimelineView : FrameworkElement
         else mode = DragMode.Move;
 
         if (mode == DragMode.Move && mods == ModifierKeys.Control) { _s.Toggle(clip); return; }
-        if (mode == DragMode.Move && mods == ModifierKeys.Shift) { RangeSelect(clip); return; }
-        if (!_s.SelectedClipIds.Contains(clip.Id)) _s.Select([clip]);
-        else if (mode == DragMode.Move) _s.Select(_s.SelectedClips.Prepend(clip).Distinct(), includeLinked: false);
+        if (mode == DragMode.Move && mods == ModifierKeys.Shift) { _s.Selection.SelectRange(clip); return; }
+        List<Clip>? dragSet = null;
+        if (mode == DragMode.Move) dragSet = _s.Selection.BeginDrag(clip);
+        else if (!_s.SelectedClipIds.Contains(clip.Id)) _s.Select([clip]);
 
         if (mode == DragMode.Roll)
         {
@@ -699,7 +700,7 @@ public sealed class TimelineView : FrameworkElement
             DragMode.Roll => "Roll edit", DragMode.Slip => "Slip", DragMode.Slide => "Slide", DragMode.FadeIn or DragMode.FadeOut => "Fade",
             DragMode.Level => track.Kind == TrackKind.Video ? "Opacity" : "Clip gain", _ => "Edit",
         });
-        var moving = mode == DragMode.Move ? _s.SelectedClips.ToList() : EditOps.WithLinked(_s.Sequence, [clip]);
+        var moving = dragSet ?? EditOps.WithLinked(_s.Sequence, [clip]);
         if (mode is DragMode.Slide or DragMode.FadeIn or DragMode.FadeOut or DragMode.Level or DragMode.Roll) moving = [clip];
         _orig = moving.ToDictionary(c => c.Id, c => (c.Start, _s.Sequence.FindTrackOf(c)!.Id, c.SourceIn));
         _origEdge = mode == DragMode.TrimStart ? clip.Start : clip.End;
@@ -718,21 +719,6 @@ public sealed class TimelineView : FrameworkElement
     }
 
     private static Track Track(Project p, Guid id) => p.ActiveSequence.FindTrack(id)!;
-
-    /// <summary>Shift+click (Vegas): select every clip in the rectangle spanned by the anchor clip and this one.</summary>
-    private void RangeSelect(Clip clip)
-    {
-        var anchor = _s.PrimaryClip;
-        if (anchor == null || anchor == clip) { _s.Select([clip]); return; }
-        var tracks = _s.Sequence.Tracks;
-        int a = tracks.IndexOf(_s.Sequence.FindTrackOf(anchor)!), b = tracks.IndexOf(_s.Sequence.FindTrackOf(clip)!);
-        long from = Math.Min(anchor.Start, clip.Start), to = Math.Max(anchor.End, clip.End);
-        var hits = new List<Clip>();
-        for (int i = Math.Min(a, b); i <= Math.Max(a, b); i++)
-            hits.AddRange(tracks[i].Clips.Where(c => c.End > from && c.Start < to));
-        // Keep the anchor as the primary so further Shift+clicks extend from the same place.
-        _s.Select(hits.OrderBy(c => c == anchor ? 0 : 1));
-    }
 
     private bool IsLevelAnimated(Track t, Clip c) =>
         c.Params.TryGetValue(t.Kind == TrackKind.Video ? ParamIds.Opacity : ParamIds.Volume, out var v) && v.IsAnimated;

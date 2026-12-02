@@ -18,6 +18,8 @@ public sealed class EditorSession
     {
         Settings = settings;
         History = new EditHistory(Project.CreateDefault());
+        Selection = new ClipSelection(() => Project.ActiveSequence);
+        Selection.Changed += () => SelectionChanged?.Invoke();
         History.Changed += replaced =>
         {
             if (replaced) PruneSelection();
@@ -62,58 +64,17 @@ public sealed class EditorSession
 
     public void SeekFrame(long frames) => Playhead = FrameRates.FrameToFlicks(FrameRates.FlicksToFrame(Playhead, Fps) + frames, Fps);
 
-    // ---------------------------------------------------------------- selection
-    public HashSet<Guid> SelectedClipIds { get; } = [];
-    public Guid? SelectedTrackId { get; private set; }
-
-    public IEnumerable<Clip> SelectedClips => Sequence.AllClips.Where(c => SelectedClipIds.Contains(c.Id));
-    public Clip? PrimaryClip => SelectedClips.FirstOrDefault(c => c.Id == _primary) ?? SelectedClips.FirstOrDefault();
-    private Guid? _primary;
-
-    public void Select(IEnumerable<Clip> clips, bool add = false, bool includeLinked = true)
-    {
-        // Materialize FIRST: callers often pass a lazy query over the current selection
-        // (e.g. "SelectedClips + this one"); clearing before enumerating would empty it.
-        var input = clips.ToList();
-        if (!add) SelectedClipIds.Clear();
-        var list = includeLinked ? EditOps.WithLinked(Sequence, input) : input;
-        foreach (var c in list) SelectedClipIds.Add(c.Id);
-        _primary = input.FirstOrDefault()?.Id ?? _primary;
-        SelectedTrackId = null;
-        SelectionChanged?.Invoke();
-    }
-
-    public void Toggle(Clip clip)
-    {
-        var group = EditOps.WithLinked(Sequence, [clip]);
-        bool remove = SelectedClipIds.Contains(clip.Id);
-        foreach (var c in group) { if (remove) SelectedClipIds.Remove(c.Id); else SelectedClipIds.Add(c.Id); }
-        _primary = remove ? null : clip.Id;
-        SelectionChanged?.Invoke();
-    }
-
-    public void SelectTrack(Track? t)
-    {
-        SelectedTrackId = t?.Id;
-        SelectedClipIds.Clear();
-        SelectionChanged?.Invoke();
-    }
-
-    public void ClearSelection()
-    {
-        if (SelectedClipIds.Count == 0 && SelectedTrackId == null) return;
-        SelectedClipIds.Clear();
-        SelectedTrackId = null;
-        SelectionChanged?.Invoke();
-    }
-
-    private void PruneSelection()
-    {
-        var all = Sequence.AllClips.Select(c => c.Id).ToHashSet();
-        SelectedClipIds.RemoveWhere(id => !all.Contains(id));
-        if (SelectedTrackId is Guid tid && Sequence.FindTrack(tid) == null) SelectedTrackId = null;
-        SelectionChanged?.Invoke();
-    }
+    // ---------------------------------------------------------------- selection (rules live in NoorCut.Timeline.ClipSelection)
+    public ClipSelection Selection { get; }
+    public HashSet<Guid> SelectedClipIds => Selection.Ids;
+    public Guid? SelectedTrackId => Selection.TrackId;
+    public IEnumerable<Clip> SelectedClips => Selection.Clips;
+    public Clip? PrimaryClip => Selection.Primary;
+    public void Select(IEnumerable<Clip> clips, bool add = false, bool includeLinked = true) => Selection.Select(clips, add, includeLinked);
+    public void Toggle(Clip clip) => Selection.Toggle(clip);
+    public void SelectTrack(Track? t) => Selection.SelectTrack(t);
+    public void ClearSelection() => Selection.Clear();
+    private void PruneSelection() => Selection.Prune();
 
     // ---------------------------------------------------------------- toggles
     private bool _snap = true, _ripple;
@@ -128,8 +89,7 @@ public sealed class EditorSession
     public void ResetProject(Project p, string? path)
     {
         ProjectPath = path;
-        SelectedClipIds.Clear();
-        SelectedTrackId = null;
+        Selection.Clear();
         _playhead = 0;
         History.Reset(p);
         PlayheadChanged?.Invoke();
