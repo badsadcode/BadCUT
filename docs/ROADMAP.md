@@ -19,7 +19,7 @@ Honest status. ✅ done · 🟡 partial/interim · ⬜ not started.
 🟡 Native FFmpeg (libav*) demux/decode via FFmpeg.AutoGen 9 — **CPU decode + frame-accurate seek done** (step 1; pixel-identical to the CLI); D3D11VA/NVDEC hardware decode with per-stage CPU fallback still to do (step 6)
 ✅ Frame cache with generation IDs, per-file decode workers, protected look-ahead, accurate seek (keyframe → decode forward), B-frame order (step 2; reverse look-ahead later)
 🟡 D3D11 compositor **done** (step 3: Fit/Fill/Blur, transform, grading, fades, alpha, rotation metadata; ≈1 level from export; WARP fallback). Step 4 done: paused/scrub preview drawn by the GPU (render thread, latest request wins, per-frame CPU fallback for titles/decode failures; shown via WriteableBitmap — a zero-copy D3DImage surface only if real-time playback needs it). Titles on GPU and device-loss handling to do
-⬜ WASAPI playback with audio-driven clock, drift correction; live peak meters (the BS.1770 meter in BadCut.Audio already streams — it just needs live samples)
+🟡 WASAPI playback with audio-driven clock **done** (step 5: in-process mixer matched to the export WAV to 16-bit precision; 60 fps, video ~7 ms behind the clock, 0 underruns on Tom's PC). To do: live peak meters (the BS.1770 meter in BadCut.Audio already streams), pitch-preserving speed and reversed audio live, an audio-latency offset for Bluetooth
 ⬜ Voice-over recording, ducking, audio effect chains (EQ, compressor, limiter, gate, reverb, delay, de-esser, NR)
 ⬜ Proxies (auto/on-demand), background prerender of complex regions
 

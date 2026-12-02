@@ -32,4 +32,6 @@ aevalsrc, anoisesrc) at build time. They contain no third-party content and are 
   `BadCut.Decode`. Its major version must match the FFmpeg DLLs' (FFmpeg 9 → avcodec-63).
 * **Vortice.Direct3D11 / Vortice.DXGI / Vortice.D3DCompiler** 3.8.3 (MIT, © Amer Koleci and contributors) and their
   dependency **SharpGen.Runtime** (MIT): C# bindings to Direct3D 11 and Windows' HLSL compiler, used by `BadCut.Gpu`.
+* **NAudio.Wasapi / NAudio.Core** 2.4.0 (MIT, © Mark Heath and contributors): WASAPI audio output for live
+  playback (`BadCut.Playback`). 3.x requires .NET 9.
 * Tests only: xUnit (Apache-2.0), Microsoft.NET.Test.Sdk (MIT).

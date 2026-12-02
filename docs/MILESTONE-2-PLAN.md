@@ -58,7 +58,13 @@ Why on the PC: this needs a real GPU (D3D11, hardware decode), a real sound card
    titles or decode failures; the badge names the path. Playback still uses the prerender until step 5.
    **Preview surface in WPF.** Replace the interim PNG preview with the D3D surface; keep the interim path as the fallback
    with the reason shown ("GPU preview unavailable: …").
-5. **Audio engine.** Mix clips at timeline sample positions (gain, pan, fades, crossfades, speed with tempo), resample
+5. ✅ **Done 2026-12-02 (`AudioDecoder`, `BadCut.Playback`: `TimelineAudioMixer`, `AudioPlayback`).** Native audio decode
+   bit-identical to the CLI (seeks with the same avformat_seek_file call as -ss; counts samples like the CLI). The mixer
+   equals the export WAV to 16-bit precision (FFmpeg afade curves/rounding, pan law, loops, varispeed). WASAPI via
+   NAudio 2.4.0 (3.x needs .NET 9); feeder thread 300 ms ahead; the device position is the clock. In the app: 576 of
+   578 frames shown in 10 s, video 7.4 ms behind the audio clock (worst 18 ms), 0 underruns. Not exact live (reported):
+   pitch-preserving speed (varispeed), reverse (silent). Titles → prerender fallback. Bluetooth latency not compensated.
+   **Audio engine.** Mix clips at timeline sample positions (gain, pan, fades, crossfades, speed with tempo), resample
    to the device rate, WASAPI out. **The audio clock drives the playhead**; video drops frames to keep up, never audio.
    Seek = flush + generation bump. *Test:* A/V sync in live playback with the flash+beep clip (camera on screen + mic,
    or loopback capture).

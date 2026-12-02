@@ -329,7 +329,8 @@ public partial class MainWindow
             sb.AppendLine(gpu != null
                 ? $"               D3D11 compositor ready (M2 step 3) on {gpu.Description}; not driving the preview yet (step 4); titles not on GPU yet"
                 : $"               D3D11 compositor unavailable: {gpuWhy}");
-        sb.AppendLine($"  Preview:     {_preview.GpuStatus} while paused/scrubbing (titles fall back to the CPU render); prerendered proxy for playback");
+        sb.AppendLine($"  Preview:     {_preview.GpuStatus} while paused/scrubbing (titles fall back to the CPU render)");
+        sb.AppendLine($"  Playback:    {(_preview.Gpu != null ? "live: sound card clock + GPU frames (timelines with titles use the prerendered proxy)" : "prerendered proxy (" + _preview.GpuStatus + ")")}");
         if (_s.Tools != null)
         {
             var caps = await EncoderCapabilities.DetectAsync(_s.Tools);

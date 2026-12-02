@@ -3,6 +3,10 @@
     <TargetFramework>net8.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
+    <!-- NAudio (MIT): WASAPI output for live playback. -->
+    <PackageReference Include="NAudio.Wasapi" Version="2.4.0" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\BadCut.Core\BadCut.Core.csproj" />
     <ProjectReference Include="..\BadCut.Timeline\BadCut.Timeline.csproj" />
     <ProjectReference Include="..\BadCut.Decode\BadCut.Decode.csproj" />

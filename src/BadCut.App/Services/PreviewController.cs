@@ -140,6 +140,7 @@ public sealed class PreviewController : IDisposable
             _gpuBitmap = new WriteableBitmap(frame.Width, frame.Height, 96, 96, PixelFormats.Bgra32, null);
         _gpuBitmap.WritePixels(new Int32Rect(0, 0, frame.Width, frame.Height), frame.Bgra, frame.Width * 4, 0);
         LastFrameSource = $"GPU preview · {(_gpu!.IsSoftware ? "software (WARP)" : _gpu.DeviceDescription)}";
+        _lastShownTime = t;
         LastFrameRevision = rev;
         FrameReady?.Invoke(_gpuBitmap, "");
         return true;
@@ -160,6 +161,58 @@ public sealed class PreviewController : IDisposable
     }
 
     public void Dispose() => _gpu?.Dispose();
+
+    // ------------------------------------------------------------------ live playback (step 5)
+
+    /// <summary>The project snapshot the GPU and the live audio read (refreshed per edit revision).</summary>
+    public Project LiveSnapshot() => Snapshot();
+
+    /// <summary>Live playback measurements: frames shown and how far each lagged the audio clock when it appeared.</summary>
+    public sealed class LiveStats
+    {
+        public int Requested, Shown;
+        public double LagSumMs, LagMaxMs;
+        public override string ToString() => Shown == 0 ? "no frames shown"
+            : $"{Shown} of {Requested} video frames shown ({Requested - Shown} dropped); video behind audio by {LagSumMs / Shown:0.0} ms on average, {LagMaxMs:0.0} ms at worst";
+    }
+
+    public LiveStats Live { get; private set; } = new();
+    public void ResetLiveStats() { Live = new(); _lastLiveRequest = long.MinValue; }
+    private long _lastShownTime = long.MinValue, _lastLiveRequest = long.MinValue;
+
+    /// <summary>
+    /// During live playback: draw the frame at the audio clock on the GPU (latest wins, no CPU fallback), and record
+    /// how far it lags the clock (<paramref name="clockNow"/>) at the moment it is shown.
+    /// </summary>
+    public async void RequestLiveFrame(long t, Func<long> clockNow)
+    {
+        if (Gpu == null) return;
+        int w = Math.Max(160, _s.Project.Settings.Width / QualityDivisor), h = Math.Max(90, _s.Project.Settings.Height / QualityDivisor);
+        long snapped = FrameRates.SnapToFrame(t, _s.Fps);
+        if (snapped == _lastLiveRequest) return;                           // same video frame as last refresh (144 Hz screens)
+        _lastLiveRequest = snapped;
+        var stats = Live;
+        stats.Requested++;
+        await TryGpuFrameAsync(snapped, w, h);
+        if (_lastShownTime != snapped || stats != Live) return;            // superseded (dropped) or a new run
+        double lagMs = Flicks.ToSeconds(clockNow() - snapped) * 1000;
+        stats.Shown++;
+        stats.LagSumMs += lagMs;
+        stats.LagMaxMs = Math.Max(stats.LagMaxMs, lagMs);
+    }
+
+    /// <summary>Keeps the next ~0.6 s of every clip on screen now (or about to be) decoded ahead.</summary>
+    public void PrefetchAround(long t)
+    {
+        if (Gpu == null) return;
+        var snap = Snapshot();
+        var seq = snap.Sequences.First(x => x.Id == _s.Sequence.Id);
+        var seen = new HashSet<string>();
+        foreach (long probe in new[] { t, t + Flicks.FromSeconds(0.4) })
+            foreach (var layer in Timeline.TimelineEvaluator.EvaluateVideo(snap, seq, probe))
+                if (layer.Media is { HasVideo: true, IsMissing: false } m && seen.Add(m.Path))
+                    Gpu.Frames.Prefetch(m.Path, layer.SourceTime, layer.SourceTime + (long)(Flicks.FromSeconds(0.6) * Math.Max(1, layer.Clip.Speed)));
+    }
 
     // ------------------------------------------------------------------ prerender for playback
 

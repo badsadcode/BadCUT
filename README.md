@@ -30,7 +30,7 @@ FFmpeg and a sample project (`Samples/Northern Frontier (Demo).badcut`) are incl
 | Titles | Text, font, size, colour, outline, shadow, box, lower-third/credits presets |
 | Audio | Clip gain/pan, track volume/pan, master, mixer panel; **EBU R128 loudness analysis** (integrated LUFS, LRA, true peak — our own BS.1770 meter, verified against FFmpeg) and **loudness-normalized export** (−14/−16/−23/−24 LUFS with true-peak ceiling; optional peak limiter, up to 6 dB, so streaming targets are actually reached, with the amount reported) |
 | Export | MP4 H.264/HEVC/AV1, WebM VP9/AV1, MOV ProRes (incl. 4444 alpha) / DNxHR, FFV1 MKV, PNG sequence, WAV/FLAC/MP3; presets (YouTube 1080p/4K, trailer 1080p60, vertical, Discord 10 MB, archival); **hardware encoders are tested for real** (NVENC/AMF/QSV) with honest software fallback; render queue, cancel, renders to a temp file and never silently overwrites; output duration validated |
-| Preview | **GPU preview** while paused and scrubbing: the D3D11 compositor draws each frame from natively decoded video, matched to export within ~1 level; frames with titles fall back to the exact FFmpeg render. Playback: still a fast prerender with synced audio (real-time playback arrives with the audio engine) |
+| Preview | **Real-time playback**: the sound card's clock drives the playhead and the GPU draws each frame (60 fps, video within ~1 frame of the audio clock), no prerender. Paused and scrubbing: GPU frames, matched to export within ~1 level. Timelines with titles fall back to a prerendered proxy (titles aren't on the GPU yet) |
 | UI | Dark graphite theme, command palette (Ctrl+Shift+P), Vegas-style shortcuts (customisable JSON), context menus, full-screen preview on a 2nd monitor |
 
 **Not yet (and not faked):** real-time GPU compositor & hardware decode, real-time audio engine & live meters, scopes, the BadFX effect library (blur, LUT, VHS…), masks/keying, nested sequences, proxies, transcription, subtitles. See [docs/ROADMAP.md](docs/ROADMAP.md).
@@ -69,6 +69,7 @@ src/BadCut.Project    save/load/migrate, backups, autosave/recovery, relink, col
 src/BadCut.Decode     in-process decoding (FFmpeg libs via FFmpeg.AutoGen): frame-accurate seek, exact flick timestamps,
                       memory-budgeted frame cache + per-file decode workers with scrub cancellation and look-ahead — M2 engine
 src/BadCut.Gpu        D3D11 compositor (M2): layers drawn on the GPU with the exporter's maths, tested against export frames
+src/BadCut.Playback   live playback: in-process audio mixer (matched to export) + WASAPI output whose clock drives the playhead
 src/BadCut.Audio      loudness meter (BS.1770-4 / EBU R128 / true peak) — pure DSP, reused by the future real-time meters
 src/BadCut.Media      FFmpeg location, probing, thumbnail/waveform cache, encoder detection
 src/BadCut.Export     filter-graph compiler, export runner + queue, frame renderer, presets

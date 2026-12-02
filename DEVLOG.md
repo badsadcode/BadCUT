@@ -163,3 +163,23 @@ a photo studio into the neon alley.
 
 **Not yet:** playback is still the prerendered proxy (real time needs the audio clock, step 5); titles on the GPU.
 
+## #11 — 2026-12-02 · "Milestone 2, step 5: press Space, it just plays"
+
+**Built:** real-time playback. No more "Preparing playback…": the timeline's audio is decoded and mixed in-process
+and played through WASAPI, and the sound card's clock drives the playhead; the GPU draws each frame at that time.
+
+**The bar, again:** the live mix must sound like the export. Each test mixes a timeline in-process and compares it
+with the exporter's WAV: equal to 16-bit precision for volume, pan, every fade curve, crossfades, a 44.1 kHz source
+trimmed at the start, a multi-track recording with a muted track, varispeed. A loop came out bit-identical (and
+the test now refuses to "pass" on a silent export, after that one briefly looked too good to be true).
+
+**Bloopers:** FLAC in MKV after a seek was 1.6 ms off the CLI. MKV stores milliseconds, so the frame you land on
+decides the alignment; seeking with exactly the CLI's call fixed it (0 samples). And NAudio 3 needs .NET 9; 2.4 works.
+
+**Numbers in the app (Tom's PC, Bluetooth headphones):** 10 s of the Nerah 16:9 blur project: 576 of 578 frames
+shown, video 7.4 ms behind the audio clock on average (18 ms worst), 0 audio underruns. Skipping repeat requests on a
+144 Hz screen halved the GPU work.
+
+**Not yet:** titles (those timelines use the prerender), pitch-preserving speed and reverse live, live meters,
+a Bluetooth latency offset.
+

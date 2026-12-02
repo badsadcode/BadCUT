@@ -10,6 +10,8 @@ namespace BadCut.App;
 public partial class MainWindow
 {
     private bool _playing;
+    private Playback.AudioPlayback? _live;          // live playback (step 5): audio clock + GPU frames
+    private long _liveRevision;
     private bool _playbackDriving;     // true while the playback clock (not the user) moves the playhead
     private bool _loopPlayback;
     private long _playStartPosition;
@@ -48,10 +50,13 @@ public partial class MainWindow
     {
         _preview.FrameReady += (bmp, error) =>
         {
-            if (_playing) return;
+            if (_playing && _live == null) return;     // prerender playback shows its own video
             PreviewImage.Source = bmp;
             PreviewMessage.Text = bmp == null && error.Length > 0 ? error : _s.Sequence.AllClips.Any() ? "" : "Import media and drag it to the timeline to start editing.";
-            PreviewBadgeText.Text = $"{(_preview.LastFrameSource.Length > 0 ? _preview.LastFrameSource : "Preview")} · exact frame · {(_preview.QualityDivisor == 1 ? "full" : _preview.QualityDivisor == 2 ? "half" : "quarter")} res";
+            string res = _preview.QualityDivisor == 1 ? "full" : _preview.QualityDivisor == 2 ? "half" : "quarter";
+            PreviewBadgeText.Text = _live != null
+                ? $"Live playback · GPU video · clock: {_live.DeviceDescription} · {res} res"
+                : $"{(_preview.LastFrameSource.Length > 0 ? _preview.LastFrameSource : "Preview")} · exact frame · {res} res";
         };
         PreviewMedia.MediaEnded += (_, _) =>
         {
@@ -77,6 +82,8 @@ public partial class MainWindow
         if (_playing) { StopPlayback(); return; }
         if (_preview.IsPrerendering) { _wantPlayAfterPrerender = !_wantPlayAfterPrerender; return; }
         if (_s.Sequence.Duration <= 0) { SetStatus("Nothing to play yet"); return; }
+        if (TryStartLivePlayback(out string why)) return;
+        if (why.Length > 0) SetStatus("Prerendered playback: " + why);
         if (_preview.PrerenderValid) StartPlayback();
         else _ = EnsurePrerenderAsync(playAfter: true);
     }
@@ -97,6 +104,41 @@ public partial class MainWindow
         if (!ok) { SetStatus("Preview prerender failed or was cancelled (see log)", warn: true); return; }
         SetStatus("Playback preview ready");
         if (_wantPlayAfterPrerender) StartPlayback();
+    }
+
+    /// <summary>
+    /// Real-time playback: the sound card's clock drives the playhead, the GPU draws the frames. Needs the GPU preview
+    /// and no titles on screen-able tracks (titles still need the FFmpeg renderer); otherwise <paramref name="why"/>
+    /// says why and the prerender path is used.
+    /// </summary>
+    private bool TryStartLivePlayback(out string why)
+    {
+        why = "";
+        if (_preview.Gpu == null) { why = _preview.GpuStatus; return false; }
+        if (_s.Sequence.VideoTracks.Any(t => !t.Hidden && t.Clips.Any(c => c.Kind == Core.Model.ClipKind.Title)))
+        {
+            why = "titles are not drawn on the GPU yet";
+            return false;
+        }
+        if (_s.Playhead >= _s.Sequence.Duration - _s.FrameDuration) _s.Playhead = _loopPlayback && _s.Sequence.LoopStart is long ls ? ls : 0;
+        _playStartPosition = _s.Playhead;
+        if (!StartLiveAt(_s.Playhead, out why)) return false;
+        _playing = true;
+        _preview.ResetLiveStats();
+        ((TextBlock)_playButton.Content).Text = "";
+        PreviewMessage.Text = "";
+        if (_live!.NotExact.Count > 0) SetStatus("Live playback approximates: " + string.Join("; ", _live.NotExact), warn: true);
+        return true;
+    }
+
+    private bool StartLiveAt(long t, out string why)
+    {
+        _live?.Dispose();
+        _live = Playback.AudioPlayback.TryStart(_preview.LiveSnapshot(), _s.Sequence.Id, t, out why);
+        _liveRevision = _s.History.Revision;
+        if (_live == null) { App.Log("PLAYBACK", why); return false; }
+        _preview.PrefetchAround(t);
+        return true;
     }
 
     private void StartPlayback()
@@ -121,6 +163,15 @@ public partial class MainWindow
     {
         if (!_playing) return;
         _playing = false;
+        if (_live != null)
+        {
+            App.Log("PLAYBACK", $"live playback on {_live.DeviceDescription}: {_preview.Live}; {_live.Underruns} audio underruns");
+            _live.Dispose();
+            _live = null;
+            ((TextBlock)_playButton.Content).Text = "";
+            _preview.RequestFrame();
+            return;
+        }
         PreviewMedia.Pause();
         PreviewMedia.Visibility = Visibility.Collapsed;
         PreviewImage.Visibility = Visibility.Visible;
@@ -139,6 +190,7 @@ public partial class MainWindow
     private void OnRenderingTick(object? sender, EventArgs e)
     {
         if (!_playing) return;
+        if (_live != null) { LiveTick(); return; }
         if (!_preview.PrerenderValid)
         {
             // An edit happened during playback: the prerender no longer matches the timeline.
@@ -158,8 +210,30 @@ public partial class MainWindow
         Timeline.EnsureVisible(t);
     }
 
+    /// <summary>One screen refresh of live playback: audio clock → playhead → GPU frame, plus look-ahead.</summary>
+    private void LiveTick()
+    {
+        // An edit during playback: restart from here so it's heard and seen at once.
+        if (_s.History.Revision != _liveRevision && !StartLiveAt(_s.Playhead, out _)) { StopPlayback(); return; }
+        long t = _live!.Position;
+        if (_loopPlayback && _s.Sequence.LoopStart is long a && _s.Sequence.LoopEnd is long b && b > a && t >= b)
+        {
+            if (!StartLiveAt(a, out _)) { StopPlayback(); return; }
+            t = a;
+        }
+        else if (_live.Ended) { StopPlayback(); return; }
+        _playbackDriving = true;
+        _s.Playhead = t;
+        _playbackDriving = false;
+        Timeline.EnsureVisible(t);
+        var live = _live;
+        _preview.RequestLiveFrame(t, () => live.Position);
+        _preview.PrefetchAround(t);
+    }
+
     private void SeekPlayback()
     {
+        if (_playing && _live != null) { if (!StartLiveAt(_s.Playhead, out _)) StopPlayback(); return; }
         if (_playing && _preview.PrerenderPath != null) PreviewMedia.Position = ToSpan(_s.Playhead - _preview.PrerenderStart);
     }
 

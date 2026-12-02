@@ -74,7 +74,7 @@ public partial class MainWindow : Window
         _s.PlayheadChanged += OnPlayheadChanged;
         PreviewKeyDown += OnPreviewKeyDown;
         Closing += OnClosing;
-        Closed += (_, _) => _preview.Dispose();               // stops the GPU render thread and decode workers
+        Closed += (_, _) => { _live?.Dispose(); _preview.Dispose(); };   // stop audio, the GPU render thread, decode workers
 
         if (_s.Tools != null)
         {
