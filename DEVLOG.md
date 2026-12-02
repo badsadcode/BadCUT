@@ -74,3 +74,16 @@ project default vs clip override; round trip. Checked in the app with Tom's Nera
 opacity and grading apply to both. The interim engine decodes the clip twice for it, about +40% export time on
 the clips that need it (55 s of 1080p60: 12.4 s → 18.8 s), and nothing on clips that already match the frame. The GPU
 compositor (Milestone 2) will need its own version. Fill now rounds up so a float can't leave a 1 px bar.
+
+## #6 — 2026-12-02 · "Loud enough for Shorts"
+
+**Built:** "Limit peaks to reach the target". Nerah's Short measured −18.6 LUFS with peaks at −2.2: reaching −14
+needed +4.6 dB, which would have pushed peaks over the −1 dBTP ceiling, so normalization stopped at −17.3. Now a
+lookahead limiter (4× oversampled, so it sees near-true peaks) holds the ceiling while the gain goes all the way.
+It's on by default for the streaming targets and off for broadcast, and it's capped at 6 dB: past that BadCUT stops
+short and says why rather than squashing the mix. A second measuring pass tops up the small loudness the limiter
+takes away. Result: −14.0 LUFS, −1.3 dBTP, peaks limited by up to 3.6 dB, confirmed by FFmpeg's own meter.
+
+**Gotchas caught by tests:** FFmpeg's `alimiter` auto-levels by default (undoing the normalization) and does not
+compensate its lookahead by default (audio ~1.5 ms late). Both are set explicitly, and a test fails if either flips.
+

@@ -29,6 +29,11 @@ public sealed class MediaFixture : IDisposable
     public string TallGreen => Path.Combine(Dir, "tall_green.mp4");
     /// <summary>Horizontal 320×180: left half red, right half blue.</summary>
     public string WideRedBlue => Path.Combine(Dir, "wide_red_blue.mp4");
+    /// <summary>
+    /// "Peaky" stereo WAV, 6 s: a quiet 440 Hz tone (×0.1, about −20.7 LUFS) with 2 ms clicks (+0.5) every 0.5 s
+    /// starting at 0.25 s, so true peak is ≈ −4.4 dBTP. Reaching −14 LUFS needs ≈3 dB of peak limiting.
+    /// </summary>
+    public string PeakyWav => Path.Combine(Dir, "peaky.wav");
     public static readonly double[] MultiTrackFreqs = [220, 440, 880];
     public static readonly double[] MultiTrackPeaks = [0.125, 0.25, 0.5];
 
@@ -57,6 +62,7 @@ public sealed class MediaFixture : IDisposable
         Gen("-f lavfi -i color=c=0x00C000:s=180x320:r=30:d=2 -c:v libx264 -preset ultrafast -pix_fmt yuv420p", TallGreen);
         Gen("-f lavfi -i color=c=red:s=160x180:r=30:d=2 -f lavfi -i color=c=blue:s=160x180:r=30:d=2 -filter_complex hstack " +
             "-c:v libx264 -preset ultrafast -pix_fmt yuv420p", WideRedBlue);
+        Gen("-f lavfi -i \"aevalsrc=exprs='0.1*sin(2*PI*440*t)+if(lt(mod(t+0.25\\,0.5)\\,0.002)\\,0.5\\,0)':s=48000:d=6\" -ac 2 -c:a pcm_s16le", PeakyWav);
         // Sync clip: black video with a white frame at 2.000 s, silence with a 1 kHz beep starting at 2.000 s.
         Gen("-f lavfi -i \"color=c=black:s=320x180:r=60:d=4,drawbox=c=white:t=fill:enable='between(t,2,2.016)'\" " +
             "-f lavfi -i \"sine=f=1000:sample_rate=48000:d=4,volume='if(between(t,2,2.1),1,0)':eval=frame\" " +

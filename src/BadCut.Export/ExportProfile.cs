@@ -35,6 +35,13 @@ public sealed class ExportProfile
     public double? NormalizeLufs { get; set; }
     /// <summary>Normalization never raises the true peak above this (dBTP).</summary>
     public double TruePeakCeiling { get; set; } = -1.0;
+    /// <summary>
+    /// When the target needs more gain than the peaks allow, limit the peaks (at the ceiling) instead of stopping
+    /// short, by at most <see cref="MaxLimitingDb"/>. Off = never touch dynamics (the pre-limiter behaviour).
+    /// </summary>
+    public bool LimitPeaks { get; set; }
+    /// <summary>Most peak reduction the limiter may apply; beyond this, normalization stops short and says so.</summary>
+    public double MaxLimitingDb { get; set; } = 6.0;
 
     public bool HasVideo => Container is not (ContainerFormat.Wav or ContainerFormat.Flac or ContainerFormat.Mp3);
     public bool HasAudio => AudioCodec != AudioCodec.None && Container != ContainerFormat.PngSequence;

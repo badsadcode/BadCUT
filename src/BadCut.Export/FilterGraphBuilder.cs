@@ -32,7 +32,8 @@ public static class FilterGraphBuilder
     private static string Sec(long flicks) => N(Flicks.ToSeconds(flicks));
 
     /// <param name="masterGainDb">Extra gain on the final mix (loudness normalization).</param>
-    public static ExportPlan Build(Project p, Sequence seq, ExportProfile prof, EncoderInfo? encoder, long rangeStart, long rangeEnd, string workDir, double masterGainDb = 0)
+    /// <param name="limiterCeilingDb">When set, a true-peak-style limiter holds the mix under this level (dBTP).</param>
+    public static ExportPlan Build(Project p, Sequence seq, ExportProfile prof, EncoderInfo? encoder, long rangeStart, long rangeEnd, string workDir, double masterGainDb = 0, double? limiterCeilingDb = null)
     {
         if (rangeEnd <= rangeStart) throw new ArgumentException("Export range is empty.");
         var plan = new ExportPlan();
@@ -163,6 +164,7 @@ public static class FilterGraphBuilder
             if (labels.Count == 1) g.Append($"{labels[0]}anull");
             else g.Append($"{string.Concat(labels)}amix=inputs={labels.Count}:normalize=0:dropout_transition=0");
             if (Math.Abs(masterGainDb) > 1e-4) g.Append($",volume={N(masterGainDb)}dB");
+            if (limiterCeilingDb is double ceiling) g.Append(PeakLimiter(ceiling, sr));
             g.Append($",apad=whole_len={plan.SampleCount},atrim=end_sample={plan.SampleCount},aformat=sample_fmts=fltp:channel_layouts={ch}[aout];");
             plan.InputCount = input;
         }
@@ -198,6 +200,17 @@ public static class FilterGraphBuilder
         while (s < 0.5) { parts.Add("atempo=0.5"); s /= 0.5; }
         parts.Add($"atempo={N(s)}");
         return string.Join(",", parts);
+    }
+
+    /// <summary>
+    /// Lookahead limiter holding the mix under <paramref name="ceilingDb"/>. It runs 4× oversampled so the peaks it
+    /// sees are close to true (inter-sample) peaks, with a small safety margin for the resampler. Auto-level is
+    /// OFF (it would undo the normalization gain) and latency compensation ON (else audio drifts ~attack ms late).
+    /// </summary>
+    internal static string PeakLimiter(double ceilingDb, int sampleRate)
+    {
+        double limit = Math.Clamp(Math.Pow(10, (ceilingDb - 0.3) / 20), 0.0625, 1);
+        return $",aresample={sampleRate * 4},alimiter=limit={N(limit)}:attack=1.5:release=60:level=false:latency=true,aresample={sampleRate}";
     }
 
     /// <summary>True when a Blur-framed clip's shape differs from the frame, so there are bars to fill.</summary>

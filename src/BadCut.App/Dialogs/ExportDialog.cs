@@ -22,6 +22,13 @@ public sealed class ExportDialog : DialogBase
     private readonly ComboBox _preset = new(), _container = new(), _codec = new(), _rate = new(), _audio = new(), _range = new(), _fps = new(), _loudness = new();
     private readonly CheckBox _hw = new() { Content = "Prefer hardware encoder (NVENC / AMF / Quick Sync)" };
     private readonly CheckBox _overwrite = new() { Content = "Overwrite if the file exists" };
+    private readonly CheckBox _limit = new()
+    {
+        Content = "Limit peaks to reach the target (up to 6 dB)",
+        ToolTip = "If the mix's peaks are too loud to reach the target, gently limit them instead of stopping short.\n" +
+                  "Never more than 6 dB: beyond that it would audibly squash the mix, so BadCUT stops short and says so.\n" +
+                  "The export report shows how much limiting was applied.",
+    };
     private readonly TextBox _w = new(), _h = new(), _quality = new(), _bitrate = new(), _target = new(), _abitrate = new(), _path = new();
     private readonly TextBlock _encoderInfo = new() { TextWrapping = TextWrapping.Wrap, FontSize = 11.5 };
     private readonly TextBlock _estimate = new() { TextWrapping = TextWrapping.Wrap, FontSize = 11.5 };
@@ -97,6 +104,7 @@ public sealed class ExportDialog : DialogBase
         _loudness.SelectedIndex = 0;
         _loudness.ToolTip = "Measures the mix (EBU R128 / BS.1770) and adjusts the overall level to the target. Never pushes true peak above the target's ceiling.";
         Row(g2, "Loudness", _loudness);
+        Row(g2, "", _limit);
 
         Header("Output");
         var g3 = Form();
@@ -126,7 +134,10 @@ public sealed class ExportDialog : DialogBase
 
         _preset.SelectionChanged += (_, _) => { if (_preset.SelectedItem is string n) { _p = ExportPresets.Get(n); LoadProfile(); } };
         _container.SelectionChanged += (_, _) => { if (_loading || _container.SelectedItem is not ContainerFormat c) return; _p.Container = c; FillCompatible(); UpdatePathExtension(); Update(); };
+        // Picking a target sets the limiter to that target's default (on for streaming, off for broadcast).
+        _loudness.SelectionChanged += (_, _) => { if (!_loading && _loudness.SelectedIndex > 0) _limit.IsChecked = LoudnessTarget.Common[_loudness.SelectedIndex - 1].LimitByDefault; };
         foreach (var cb in new[] { _codec, _rate, _audio, _fps, _range, _loudness }) cb.SelectionChanged += (_, _) => { if (!_loading) { ReadForm(); Update(); } };
+        _limit.Click += (_, _) => { ReadForm(); Update(); };
         foreach (var tb in new[] { _w, _h, _quality, _bitrate, _target, _abitrate }) tb.TextChanged += (_, _) => { if (!_loading) { ReadForm(); Update(); } };
         _hw.Click += (_, _) => { ReadForm(); Update(); };
         browse.Click += (_, _) =>
@@ -206,8 +217,9 @@ public sealed class ExportDialog : DialogBase
             var target = LoudnessTarget.Common[_loudness.SelectedIndex - 1];
             _p.NormalizeLufs = target.Lufs;
             _p.TruePeakCeiling = target.TruePeakCeiling;
+            _p.LimitPeaks = _limit.IsChecked == true;
         }
-        else _p.NormalizeLufs = null;
+        else { _p.NormalizeLufs = null; _p.LimitPeaks = false; }
     }
 
     private (long Start, long End) Range() =>
@@ -222,6 +234,7 @@ public sealed class ExportDialog : DialogBase
         _target.IsEnabled = video && _p.RateControl == RateControl.TargetSize;
         _abitrate.IsEnabled = _p.AudioCodec is AudioCodec.Aac or AudioCodec.Opus or AudioCodec.Mp3;
         _loudness.IsEnabled = _p.HasAudio;
+        _limit.IsEnabled = _p.HasAudio && _loudness.SelectedIndex > 0;
 
         if (!video) _encoderInfo.Text = "Audio only.";
         else if (_caps == null) _encoderInfo.Text = "Checking which encoders work on this PC…";

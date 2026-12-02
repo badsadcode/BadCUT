@@ -101,22 +101,17 @@ public static class ExportRunner
             // Loudness normalization: measure the exact mix first (same graph), then gain the master bus.
             var notes = new List<string>();
             double masterGain = 0;
+            double? limiterCeiling = null;
             if (prof.NormalizeLufs is double targetLufs && prof.HasAudio)
             {
-                progress?.Report(new ExportProgress(0, 0, "Measuring loudness…"));
-                var mix = await LoudnessAnalysis.AnalyzeTimelineAsync(tools, job.Snapshot, seq, job.RangeStart, job.RangeEnd,
-                    new Progress<double>(f => progress?.Report(new ExportProgress(f, 0, "Measuring loudness…"))), ct).ConfigureAwait(false);
-                var (gain, limited) = LoudnessAnalysis.NormalizationGain(mix, new LoudnessTarget("custom", targetLufs, prof.TruePeakCeiling));
+                var (line, gain, ceiling) = await PlanLoudnessAsync(tools, job, seq, prof, targetLufs, progress, ct).ConfigureAwait(false);
                 masterGain = gain;
-                string line = mix.IsSilent
-                    ? "Loudness: the mix is silent, nothing to normalize."
-                    : $"Loudness: {mix.IntegratedLufs:0.0} → {mix.IntegratedLufs + gain:0.0} LUFS (gain {gain:+0.0;-0.0} dB), true peak {mix.TruePeakDbtp + gain:0.0} dBTP" +
-                      (limited ? $". Stopped short of {targetLufs:0} LUFS to keep true peak under {prof.TruePeakCeiling:0.0} dBTP (the mix has loud peaks; a limiter would let it go further)." : "");
+                limiterCeiling = ceiling;
                 notes.Add(line);
                 log.AppendLine(line);
             }
 
-            var plan = FilterGraphBuilder.Build(job.Snapshot, seq, prof, encoder, job.RangeStart, job.RangeEnd, workDir, masterGain);
+            var plan = FilterGraphBuilder.Build(job.Snapshot, seq, prof, encoder, job.RangeStart, job.RangeEnd, workDir, masterGain, limiterCeiling);
             string scriptPath = Path.Combine(workDir, "graph.txt");
             await File.WriteAllTextAsync(scriptPath, plan.FilterGraph, new UTF8Encoding(false), ct).ConfigureAwait(false);
             int major = await GetMajorVersionAsync(tools, ct).ConfigureAwait(false);
@@ -240,6 +235,48 @@ public static class ExportRunner
     }
 
     private static int? _major;
+
+    /// <summary>
+    /// Measures the exact mix (same graph as the export), plans gain + optional peak limiting, and returns the
+    /// report line. When the limiter runs, the mix is measured a second time WITH it: limiting removes a little
+    /// loudness, so the gain is topped up by the shortfall (within the limiting cap) to land on the target.
+    /// </summary>
+    private static async Task<(string Line, double GainDb, double? LimiterCeilingDb)> PlanLoudnessAsync(
+        FfmpegTools tools, ExportJob job, Sequence seq, ExportProfile prof, double targetLufs, IProgress<ExportProgress>? progress, CancellationToken ct)
+    {
+        IProgress<double> Phase(string text) => new Progress<double>(f => progress?.Report(new ExportProgress(f, 0, text)));
+        progress?.Report(new ExportProgress(0, 0, "Measuring loudness…"));
+        var mix = await LoudnessAnalysis.AnalyzeTimelineAsync(tools, job.Snapshot, seq, job.RangeStart, job.RangeEnd, Phase("Measuring loudness…"), ct).ConfigureAwait(false);
+        if (mix.IsSilent) return ("Loudness: the mix is silent, nothing to normalize.", 0, null);
+
+        var target = new LoudnessTarget("custom", targetLufs, prof.TruePeakCeiling);
+        var plan = LoudnessAnalysis.PlanNormalization(mix, target, prof.LimitPeaks, prof.MaxLimitingDb);
+        double gain = plan.GainDb, limiting = plan.LimitingDb;
+        double resultLufs = mix.IntegratedLufs + gain, resultPeak = Math.Min(mix.TruePeakDbtp + gain, prof.TruePeakCeiling);
+
+        if (plan.LimiterCeilingDb is double ceiling)
+        {
+            var check = await LoudnessAnalysis.AnalyzeTimelineAsync(tools, job.Snapshot, seq, job.RangeStart, job.RangeEnd,
+                Phase("Checking the limited mix…"), ct, gain, ceiling).ConfigureAwait(false);
+            double shortfall = targetLufs - check.IntegratedLufs;
+            if (!plan.StoppedShort && shortfall > 0.05)
+            {
+                double topUp = Math.Min(shortfall, Math.Max(0, prof.MaxLimitingDb - limiting));
+                gain += topUp; limiting += topUp;
+                resultLufs = check.IntegratedLufs + topUp;
+            }
+            else resultLufs = check.IntegratedLufs;
+            resultPeak = check.TruePeakDbtp;
+        }
+
+        string line = $"Loudness: {mix.IntegratedLufs:0.0} → {resultLufs:0.0} LUFS (gain {gain:+0.0;-0.0} dB), true peak {resultPeak:0.0} dBTP";
+        if (plan.LimiterCeilingDb != null) line += $", peaks limited by up to {limiting:0.0} dB to stay under {prof.TruePeakCeiling:0.0} dBTP";
+        if (plan.StoppedShort)
+            line += prof.LimitPeaks
+                ? $". Stopped short of {targetLufs:0} LUFS: reaching it would need more than {prof.MaxLimitingDb:0} dB of peak limiting, which would audibly squash the mix."
+                : $". Stopped short of {targetLufs:0} LUFS to keep true peak under {prof.TruePeakCeiling:0.0} dBTP (turn on \"Limit peaks\" to reach it).";
+        return (line.TrimEnd('.') + ".", gain, plan.LimiterCeilingDb);
+    }
 
     public static async Task<int> GetMajorVersionAsync(FfmpegTools tools, CancellationToken ct)
     {
