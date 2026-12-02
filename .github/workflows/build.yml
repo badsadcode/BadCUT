@@ -67,6 +67,8 @@ jobs:
           $p = Start-Process -FilePath out/NoorCut/NoorCut.exe -ArgumentList "--smoke-test `"$smoke`" `"$proj`"" -PassThru
           if (-not $p.WaitForExit(240000)) { Stop-Process -Id $p.Id -Force; throw 'NoorCut did not finish the smoke test within 4 minutes' }
           Get-Content (Join-Path $smoke 'smoke-report.json')
+          $logs = Join-Path $env:LOCALAPPDATA 'NoorCut/Logs'
+          if (Test-Path $logs) { Copy-Item -Recurse $logs (Join-Path $smoke 'logs') }
           if ($p.ExitCode -ne 0) { throw "Smoke test failed with exit code $($p.ExitCode)" }
 
       - name: Upload smoke-test screenshots
@@ -74,9 +76,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: smoke-test
-          path: |
-            smoke/
-            ~/AppData/Local/NoorCut/Logs/
+          path: smoke/
           if-no-files-found: ignore
 
       - name: Upload test results
