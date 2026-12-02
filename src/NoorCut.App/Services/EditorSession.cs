@@ -72,10 +72,13 @@ public sealed class EditorSession
 
     public void Select(IEnumerable<Clip> clips, bool add = false, bool includeLinked = true)
     {
+        // Materialize FIRST: callers often pass a lazy query over the current selection
+        // (e.g. "SelectedClips + this one"); clearing before enumerating would empty it.
+        var input = clips.ToList();
         if (!add) SelectedClipIds.Clear();
-        var list = includeLinked ? EditOps.WithLinked(Sequence, clips) : clips.ToList();
+        var list = includeLinked ? EditOps.WithLinked(Sequence, input) : input;
         foreach (var c in list) SelectedClipIds.Add(c.Id);
-        _primary = clips.FirstOrDefault()?.Id ?? _primary;
+        _primary = input.FirstOrDefault()?.Id ?? _primary;
         SelectedTrackId = null;
         SelectionChanged?.Invoke();
     }
