@@ -21,7 +21,7 @@ FFmpeg and a sample project (`Samples/Northern Frontier (Demo).badcut`) are incl
 | Area | Status |
 |---|---|
 | Projects | New / open / save / save-as, versioned `.badcut` JSON, **atomic saves** + 3 rotating backups, autosave + crash recovery, relative paths (move the folder, it still opens), relink missing media, collect-media archive |
-| Media | Import via FFmpeg probe (MP4/MOV/MKV/AVI/WebM, H.264/HEVC/AV1/ProRes/DNxHR…, WAV/FLAC/MP3/AAC, PNG/JPEG/TIFF/EXR), container vs codec shown separately, VFR detection, alpha, HDR flagged, bins/search/tags/favorites/unused/missing, cached thumbnails + waveforms |
+| Media | Import via FFmpeg probe (MP4/MOV/MKV/AVI/WebM, H.264/HEVC/AV1/ProRes/DNxHR…, WAV/FLAC/MP3/AAC, PNG/JPEG/TIFF/EXR), container vs codec shown separately, **multi-track audio** (OBS mix/game/mic streams each land on their own linked audio track), VFR detection, alpha, HDR flagged, bins/search/tags/favorites/unused/missing, cached thumbnails + waveforms |
 | Timeline | Multiple video/audio tracks, mute/solo/lock/hide/height, drag from bin or Explorer, linked A/V, Ctrl/Shift multi-select, Vegas-style looping past media end (with notches), speed zigzag, middle-mouse pan, split (S), trim, ripple (with scope + locked-track protection), roll, slip, slide, move across tracks, snapping, copy/paste/duplicate, markers, named regions, loop range, zoom around cursor |
 | Fades & crossfades | Fade handles on clip corners, overlap = crossfade (video dissolve / equal-power audio), opacity & gain lines you drag directly on the clip |
 | Speed | 0.05×–20×, Ctrl-drag edge to stretch, reverse, pitch-preserving audio |

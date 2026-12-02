@@ -150,6 +150,25 @@ public sealed class InspectorPanel : ScrollViewer
         if (track.Kind == TrackKind.Audio)
         {
             Section("Audio", () => _s.Execute("Reset audio", p => { C(p, id).Params.Remove(ParamIds.Volume); C(p, id).Params.Remove(ParamIds.Pan); }));
+            if (media != null && media.AudioStreamCount > 1)
+            {
+                var src = Row("Source track");
+                var labels = Enumerable.Range(0, media.AudioStreamCount).Select(i => $"{i + 1}. {media.AudioStreamLabel(i)}").ToList();
+                var streamBox = new ComboBox { ItemsSource = labels, SelectedIndex = Math.Clamp(clip.AudioStream, 0, labels.Count - 1) };
+                streamBox.SelectionChanged += (_, _) =>
+                {
+                    int i = streamBox.SelectedIndex;
+                    if (i < 0 || Get(id)?.AudioStream == i) return;
+                    _s.Execute("Source audio track", p =>
+                    {
+                        var c = C(p, id);
+                        // Keep the automatic "file · track" name in sync; leave user-renamed clips alone.
+                        if (c.Name == $"{media.Name} · {media.AudioStreamLabel(c.AudioStream)}") c.Name = $"{media.Name} · {media.AudioStreamLabel(i)}";
+                        c.AudioStream = i;
+                    });
+                };
+                src.Children.Add(Place(streamBox, 1, 3));
+            }
             foreach (var d in ParamIds.Audio) ParamRow(id, d);
         }
 

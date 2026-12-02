@@ -439,7 +439,7 @@ public sealed class TimelineView : FrameworkElement
 
     private void DrawWaveform(DrawingContext dc, Clip c, MediaAsset m, Rect r)
     {
-        var peaks = _assets.Waveform(m);
+        var peaks = _assets.Waveform(m, c.AudioStream);
         if (peaks == null || peaks.Length == 0) return;
         double x0 = Math.Max(r.Left, HeaderWidth), x1 = Math.Min(r.Right, ActualWidth);
         if (x1 <= x0) return;

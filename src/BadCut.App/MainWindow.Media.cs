@@ -102,8 +102,22 @@ public partial class MainWindow
     private static string DescribeMedia(MediaAsset m) =>
         $"File:        {m.Path}\nSize:        {m.FileSize / 1048576.0:0.0} MB\nContainer:   {m.Container}\nKind:        {m.Kind}\n" +
         (m.HasVideo ? $"\nVIDEO\nCodec:       {m.VideoCodec} {m.VideoProfile}\nResolution:  {m.Width}×{m.Height}{(m.Rotation != 0 ? $" (rotated {m.Rotation}°)" : "")}\nFrame rate:  {m.FrameRate} ({m.FrameRate.ToDouble():0.###} fps){(m.IsVariableFrameRate ? "  VARIABLE" : "")}\nPixel fmt:   {m.PixelFormat}{(m.HasAlpha ? "  (alpha)" : "")}\nColour:      primaries={m.ColorPrimaries ?? "?"}  transfer={m.ColorTransfer ?? "?"}  matrix={m.ColorSpace ?? "?"}  range={m.ColorRange ?? "?"}\n" : "") +
-        (m.HasAudio ? $"\nAUDIO\nCodec:       {m.AudioCodec}\nChannels:    {m.AudioChannels}\nSample rate: {m.SampleRate} Hz\n" : "") +
+        DescribeAudio(m) +
         $"\nDuration:    {BadCut.Core.Time.Flicks.ToSeconds(m.Duration):0.000} s\nTags:        {string.Join(", ", m.Tags)}";
+
+    private static string DescribeAudio(MediaAsset m)
+    {
+        if (!m.HasAudio) return "";
+        if (m.AudioStreams.Count <= 1)
+            return $"\nAUDIO\nCodec:       {m.AudioCodec}\nChannels:    {m.AudioChannels}\nSample rate: {m.SampleRate} Hz\n";
+        var sb = new System.Text.StringBuilder($"\nAUDIO ({m.AudioStreams.Count} tracks, each placed on its own timeline track)\n");
+        for (int i = 0; i < m.AudioStreams.Count; i++)
+        {
+            var a = m.AudioStreams[i];
+            sb.Append($"{i + 1}. {m.AudioStreamLabel(i),-12} {a.Codec}  {a.Channels} ch  {a.SampleRate} Hz\n");
+        }
+        return sb.ToString();
+    }
 
     private void RefreshMediaList(bool force = false)
     {
@@ -179,7 +193,11 @@ public partial class MainWindow
         if (errors.Count > 0)
             TextViewer.Show(this, "Some files could not be imported",
                 "These files were skipped. BadCUT uses FFmpeg to read media; the container may be fine while the codec inside is not supported, or the file may be damaged/incomplete.\n\n" + string.Join("\n", errors));
-        foreach (var a in added) { _assets.Waveform(a); _assets.Thumbnail(a, a.Duration / 10); }
+        foreach (var a in added)
+        {
+            for (int s = 0; s < a.AudioStreamCount; s++) _assets.Waveform(a, s);
+            _assets.Thumbnail(a, a.Duration / 10);
+        }
         return result;
     }
 
@@ -189,7 +207,7 @@ public partial class MainWindow
         if (sel.Count > 0) PlaceMedia(sel, _s.Playhead, null);
     }
 
-    /// <summary>Places media one after another starting at <paramref name="t"/>. Video goes to the drop track (or V1), its audio to A1.</summary>
+    /// <summary>Places media one after another starting at <paramref name="t"/>. Video goes to the drop track (or V1), its audio streams to A1, A2, …</summary>
     private void PlaceMedia(List<MediaAsset> assets, long t, Track? dropTrack)
     {
         Guid? dropId = dropTrack?.Id;
@@ -203,16 +221,14 @@ public partial class MainWindow
             foreach (var a in assets)
             {
                 var media = p.FindMedia(a.Id)!;
-                Track? v = null, au = null;
+                Track? v = null;
                 if (media.Kind != MediaKind.Audio)
                 {
                     v = drop?.Kind == TrackKind.Video ? drop : seq.VideoTracks.LastOrDefault(x => !x.Locked) ?? EditOps.AddTrack(seq, TrackKind.Video);
                 }
-                if (media.HasAudio)
-                {
-                    au = drop?.Kind == TrackKind.Audio ? drop : seq.AudioTracks.FirstOrDefault(x => !x.Locked) ?? EditOps.AddTrack(seq, TrackKind.Audio);
-                }
-                var clips = EditOps.PlaceMedia(p, seq, media, cursor, v, au);
+                // One audio track per stream (OBS-style recordings carry mix/game/mic as separate streams).
+                var au = EditOps.AudioTracksFor(seq, drop?.Kind == TrackKind.Audio ? drop : null, media.AudioStreamCount);
+                var clips = EditOps.PlaceMediaAllStreams(p, seq, media, cursor, v, au);
                 created.AddRange(clips);
                 if (clips.Count > 0) cursor = clips.Max(c => c.End);
             }

@@ -27,14 +27,14 @@ public static class LoudnessAnalysis
 {
     public const int SampleRate = 48000;
 
-    /// <summary>Measures one media file's audio (all channels, resampled to 48 kHz).</summary>
-    public static async Task<LoudnessResult> AnalyzeFileAsync(FfmpegTools tools, string path, int channels, CancellationToken ct = default)
+    /// <summary>Measures one audio stream of a media file (all channels, resampled to 48 kHz).</summary>
+    public static async Task<LoudnessResult> AnalyzeFileAsync(FfmpegTools tools, string path, int channels, CancellationToken ct = default, int audioStream = 0)
     {
         channels = Math.Max(1, channels);
         var meter = new LoudnessMeter(channels, SampleRate);
         var feeder = new PcmFeeder(meter);
         var (code, err) = await tools.RunFfmpegStreamingAsync(
-            ["-v", "error", "-nostdin", "-i", path, "-vn", "-f", "f32le", "-acodec", "pcm_f32le", "-ac", channels.ToString(), "-ar", SampleRate.ToString(), "pipe:1"],
+            ["-v", "error", "-nostdin", "-i", path, "-map", $"0:a:{audioStream}", "-f", "f32le", "-acodec", "pcm_f32le", "-ac", channels.ToString(), "-ar", SampleRate.ToString(), "pipe:1"],
             feeder.Push, ct).ConfigureAwait(false);
         if (code != 0) throw new InvalidOperationException("Could not decode audio: " + MediaProbe.FirstLine(err));
         return meter.Result;

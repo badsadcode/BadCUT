@@ -23,6 +23,10 @@ public sealed class MediaFixture : IDisposable
     public string Sync => Path.Combine(Dir, "sync_flash_beep.mp4");
     public string Red => Path.Combine(Dir, "red.mp4");
     public string Blue => Path.Combine(Dir, "blue.mp4");
+    /// <summary>OBS-style recording: video + 3 audio streams (220 Hz ×0.125, 440 Hz ×0.25, 880 Hz ×0.5 titled "Mic").</summary>
+    public string MultiTrack => Path.Combine(Dir, "obs_multitrack.mp4");
+    public static readonly double[] MultiTrackFreqs = [220, 440, 880];
+    public static readonly double[] MultiTrackPeaks = [0.125, 0.25, 0.5];
 
     public MediaFixture()
     {
@@ -42,6 +46,10 @@ public sealed class MediaFixture : IDisposable
         Gen("-f lavfi -i sine=f=220:d=8:sample_rate=48000 -ac 2 -c:a pcm_s16le", Wav);
         Gen("-f lavfi -i color=c=red:s=320x180:r=30:d=3 -f lavfi -i sine=f=200:d=3 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -shortest", Red);
         Gen("-f lavfi -i color=c=blue:s=320x180:r=30:d=3 -f lavfi -i sine=f=300:d=3 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -shortest", Blue);
+        Gen("-f lavfi -i testsrc2=s=320x180:r=60:d=3 " +
+            "-f lavfi -i sine=f=220:d=3:sample_rate=48000 -f lavfi -i sine=f=440:d=3:sample_rate=48000,volume=2 -f lavfi -i sine=f=880:d=3:sample_rate=48000,volume=4 " +
+            "-map 0:v -map 1:a -map 2:a -map 3:a -metadata:s:a:2 handler_name=Mic " +
+            "-c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -b:a 192k -shortest", MultiTrack);
         // Sync clip: black video with a white frame at 2.000 s, silence with a 1 kHz beep starting at 2.000 s.
         Gen("-f lavfi -i \"color=c=black:s=320x180:r=60:d=4,drawbox=c=white:t=fill:enable='between(t,2,2.016)'\" " +
             "-f lavfi -i \"sine=f=1000:sample_rate=48000:d=4,volume='if(between(t,2,2.1),1,0)':eval=frame\" " +
@@ -99,6 +107,14 @@ public sealed class MediaFixture : IDisposable
         var s = new float[b.Length / 2];
         for (int i = 0; i < s.Length; i++) s[i] = BinaryPrimitives.ReadInt16LittleEndian(b.AsSpan(i * 2)) / 32768f;
         return s;
+    }
+
+    /// <summary>Dominant frequency of a pure tone, from zero crossings over [from, to) seconds.</summary>
+    public static double ToneFrequency(float[] s, double from, double to, int rate = 48000)
+    {
+        int a = (int)(from * rate), b = Math.Min(s.Length, (int)(to * rate)), crossings = 0;
+        for (int i = a + 1; i < b; i++) if ((s[i - 1] < 0) != (s[i] < 0)) crossings++;
+        return crossings / 2.0 / ((b - a) / (double)rate);
     }
 
     public void Dispose()

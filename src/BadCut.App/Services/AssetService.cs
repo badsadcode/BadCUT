@@ -17,7 +17,7 @@ public sealed class AssetService
     private readonly EditorSession _s;
     private readonly Dispatcher _ui;
     private readonly Dictionary<string, BitmapSource?> _thumbs = [];
-    private readonly Dictionary<Guid, float[]?> _waves = [];
+    private readonly Dictionary<(Guid Media, int Stream), float[]?> _waves = [];
     private readonly HashSet<string> _pending = [];
     private readonly SemaphoreSlim _gate = new(2);
     private bool _updateQueued;
@@ -64,23 +64,23 @@ public sealed class AssetService
         return null;
     }
 
-    public float[]? Waveform(MediaAsset m)
+    public float[]? Waveform(MediaAsset m, int audioStream = 0)
     {
         if (_s.Tools == null || !m.HasAudio || m.IsMissing) return null;
-        string key = "w:" + m.Id;
+        string key = $"w:{m.Id}:{audioStream}";
         lock (_waves)
         {
-            if (_waves.TryGetValue(m.Id, out var w)) return w;
+            if (_waves.TryGetValue((m.Id, audioStream), out var w)) return w;
             if (!_pending.Add(key)) return null;
         }
         _ = Task.Run(async () =>
         {
             await _gate.WaitAsync().ConfigureAwait(false);
             float[]? peaks = null;
-            try { peaks = await _s.Cache.GetWaveformAsync(_s.Tools, m).ConfigureAwait(false); }
+            try { peaks = await _s.Cache.GetWaveformAsync(_s.Tools, m, audioStream).ConfigureAwait(false); }
             catch (Exception ex) { App.Log("WAVE", ex.Message); }
             finally { _gate.Release(); }
-            lock (_waves) { _waves[m.Id] = peaks; _pending.Remove(key); }
+            lock (_waves) { _waves[(m.Id, audioStream)] = peaks; _pending.Remove(key); }
             QueueUpdate();
         });
         return null;
@@ -88,7 +88,7 @@ public sealed class AssetService
 
     public void Forget(Guid mediaId)
     {
-        lock (_waves) _waves.Remove(mediaId);
+        lock (_waves) foreach (var k in _waves.Keys.Where(k => k.Media == mediaId).ToList()) _waves.Remove(k);
         lock (_thumbs) foreach (var k in _thumbs.Keys.Where(k => k.StartsWith(mediaId.ToString())).ToList()) _thumbs.Remove(k);
     }
 

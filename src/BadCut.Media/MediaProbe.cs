@@ -48,7 +48,18 @@ public static class MediaProbe
                 string type = Str(s, "codec_type") ?? "";
                 bool attachedPic = s.TryGetProperty("disposition", out var disp) && disp.TryGetProperty("attached_pic", out var ap) && ap.GetInt32() == 1;
                 if (type == "video" && video == null && !attachedPic) video = s;
-                else if (type == "audio" && audio == null) audio = s;
+                else if (type == "audio")
+                {
+                    audio ??= s;
+                    // Order matches FFmpeg's a:N specifier, which clips use to pick their stream.
+                    asset.AudioStreams.Add(new AudioStreamInfo
+                    {
+                        Codec = Str(s, "codec_name"),
+                        Channels = Int(s, "channels") ?? 2,
+                        SampleRate = int.TryParse(Str(s, "sample_rate"), out var ssr) ? ssr : 48000,
+                        Title = StreamTitle(s),
+                    });
+                }
             }
         }
         if (video == null && audio == null)
@@ -98,6 +109,19 @@ public static class MediaProbe
             asset.Duration = Flicks.FromSeconds(dur.Value);
         }
         return asset;
+    }
+
+    /// <summary>The stream's title tag, ignoring muxer boilerplate like MP4's "SoundHandler".</summary>
+    private static string? StreamTitle(JsonElement s)
+    {
+        if (!s.TryGetProperty("tags", out var tags)) return null;
+        foreach (var key in new[] { "title", "handler_name" })
+        {
+            string? t = Str(tags, key)?.Trim();
+            if (!string.IsNullOrEmpty(t) && t is not ("SoundHandler" or "Sound Media Handler" or "Core Media Audio" or "Apple Sound Media Handler"))
+                return t;
+        }
+        return null;
     }
 
     private static int ReadRotation(JsonElement v)

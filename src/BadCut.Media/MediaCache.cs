@@ -90,10 +90,11 @@ public sealed class MediaCache
     /// Returns max-abs peaks (0..1) at <see cref="PeaksPerSecond"/> for a mono downmix, cached as a
     /// small binary file. Peak i covers source time [i/100 s, (i+1)/100 s).
     /// </summary>
-    public async Task<float[]?> GetWaveformAsync(FfmpegTools tools, MediaAsset m, CancellationToken ct = default)
+    public async Task<float[]?> GetWaveformAsync(FfmpegTools tools, MediaAsset m, int audioStream = 0, CancellationToken ct = default)
     {
-        if (!m.HasAudio || m.IsMissing) return null;
-        string path = PathFor("waveforms", KeyFor(m), ".peaks");
+        if (!m.HasAudio || m.IsMissing || audioStream < 0 || audioStream >= m.AudioStreamCount) return null;
+        // Stream 0 keeps the pre-multi-stream cache key so existing caches stay valid.
+        string path = PathFor("waveforms", audioStream == 0 ? KeyFor(m) : $"{KeyFor(m)}_a{audioStream}", ".peaks");
         if (File.Exists(path))
         {
             var bytes = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
@@ -102,7 +103,7 @@ public sealed class MediaCache
             return cached;
         }
         const int rate = 8000;
-        var r = await tools.RunFfmpegAsync(["-v", "error", "-i", m.Path, "-vn", "-ac", "1", "-ar", rate.ToString(CultureInfo.InvariantCulture), "-f", "s16le", "-acodec", "pcm_s16le", "pipe:1"], ct, binaryStdout: true).ConfigureAwait(false);
+        var r = await tools.RunFfmpegAsync(["-v", "error", "-i", m.Path, "-map", $"0:a:{audioStream}", "-ac", "1", "-ar", rate.ToString(CultureInfo.InvariantCulture), "-f", "s16le", "-acodec", "pcm_s16le", "pipe:1"], ct, binaryStdout: true).ConfigureAwait(false);
         if (r.ExitCode != 0 || r.StdOutBytes == null) return null;
         var pcm = r.StdOutBytes;
         int samples = pcm.Length / 2, per = rate / PeaksPerSecond;

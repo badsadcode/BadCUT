@@ -45,10 +45,18 @@ public static class EditOps
     }
 
     /// <summary>
-    /// Creates clip(s) for a media asset at <paramref name="start"/>: video (+ linked audio if the file has
-    /// audio and an audio track is given) or audio only. Returns all created clips.
+    /// Creates clip(s) for a media asset at <paramref name="start"/>: video (+ linked audio of the FIRST
+    /// audio stream if an audio track is given) or audio only. Returns all created clips.
     /// </summary>
-    public static List<Clip> PlaceMedia(Project p, Sequence seq, MediaAsset media, long start, Track? videoTrack, Track? audioTrack, long? stillDuration = null)
+    public static List<Clip> PlaceMedia(Project p, Sequence seq, MediaAsset media, long start, Track? videoTrack, Track? audioTrack, long? stillDuration = null) =>
+        PlaceMediaAllStreams(p, seq, media, start, videoTrack, audioTrack == null ? [] : [audioTrack], stillDuration);
+
+    /// <summary>
+    /// Creates clip(s) for a media asset at <paramref name="start"/>: a video clip plus one audio clip per
+    /// audio stream, stream i going to <paramref name="audioTracks"/>[i] (streams without a track are
+    /// skipped, as are locked tracks). Everything created is linked. Returns all created clips.
+    /// </summary>
+    public static List<Clip> PlaceMediaAllStreams(Project p, Sequence seq, MediaAsset media, long start, Track? videoTrack, IReadOnlyList<Track> audioTracks, long? stillDuration = null)
     {
         var created = new List<Clip>();
         long fd = p.FrameDuration;
@@ -57,13 +65,38 @@ public static class EditOps
             ? stillDuration ?? Flicks.PerSecond * 5
             : FrameRates.SnapToFrame(media.Duration, p.Settings.FrameRate);
         if (dur < fd) dur = fd;
-        Guid? link = media.HasVideo && media.HasAudio && videoTrack != null && audioTrack != null ? Guid.NewGuid() : null;
 
         if (media.Kind != MediaKind.Audio && videoTrack != null && !videoTrack.Locked)
-            created.Add(AddClip(seq, videoTrack, new Clip { MediaId = media.Id, Name = media.Name, Start = start, Duration = dur, LinkGroup = link }));
-        if (media.HasAudio && audioTrack != null && !audioTrack.Locked)
-            created.Add(AddClip(seq, audioTrack, new Clip { MediaId = media.Id, Name = media.Name, Start = start, Duration = dur, LinkGroup = link }));
+            created.Add(AddClip(seq, videoTrack, new Clip { MediaId = media.Id, Name = media.Name, Start = start, Duration = dur }));
+        int streams = media.AudioStreamCount;
+        for (int i = 0; i < streams && i < audioTracks.Count; i++)
+        {
+            if (audioTracks[i].Locked) continue;
+            string name = streams > 1 ? $"{media.Name} · {media.AudioStreamLabel(i)}" : media.Name;
+            created.Add(AddClip(seq, audioTracks[i], new Clip { MediaId = media.Id, AudioStream = i, Name = name, Start = start, Duration = dur }));
+        }
+        if (created.Count > 1)
+        {
+            var link = Guid.NewGuid();
+            foreach (var c in created) c.LinkGroup = link;
+        }
         return created;
+    }
+
+    /// <summary>
+    /// <paramref name="count"/> unlocked audio tracks for placing a multi-stream file: <paramref name="first"/>
+    /// (or the first unlocked audio track) and the unlocked ones below it, adding tracks when there are not enough.
+    /// </summary>
+    public static List<Track> AudioTracksFor(Sequence seq, Track? first, int count)
+    {
+        var result = new List<Track>();
+        if (count <= 0) return result;
+        var audio = seq.AudioTracks.ToList();
+        int from = first != null && first.Kind == TrackKind.Audio && !first.Locked ? audio.IndexOf(first) : audio.FindIndex(t => !t.Locked);
+        if (from >= 0)
+            result.AddRange(audio.Skip(from).Where(t => !t.Locked).Take(count));
+        while (result.Count < count) result.Add(AddTrack(seq, TrackKind.Audio));
+        return result;
     }
 
     /// <summary>Overwrite-style placement: everything under the new clip's range on that track is trimmed/split/removed.</summary>

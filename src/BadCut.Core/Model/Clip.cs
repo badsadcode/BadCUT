@@ -33,6 +33,8 @@ public sealed class Clip
     public Guid Id { get; set; } = Guid.NewGuid();
     public ClipKind Kind { get; set; } = ClipKind.Media;
     public Guid MediaId { get; set; }
+    /// <summary>Which of the media's audio streams an audio clip plays (FFmpeg a:N). 0 for old projects.</summary>
+    public int AudioStream { get; set; }
     public string Name { get; set; } = "";
     public long Start { get; set; }
     public long Duration { get; set; }

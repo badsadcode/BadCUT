@@ -39,10 +39,23 @@ public sealed class MediaAsset
     /// <summary>Rotation metadata from phones (degrees).</summary>
     public int Rotation { get; set; }
 
+    /// <summary>HasAudio/AudioCodec/AudioChannels/SampleRate describe the FIRST audio stream.</summary>
     public bool HasAudio { get; set; }
     public string? AudioCodec { get; set; }
     public int AudioChannels { get; set; }
     public int SampleRate { get; set; }
+    /// <summary>
+    /// Every audio stream in the file, in order (e.g. OBS recordings: mix, game, mic). Empty in projects
+    /// saved before multi-stream support; use <see cref="AudioStreamCount"/> rather than Count.
+    /// </summary>
+    public List<AudioStreamInfo> AudioStreams { get; set; } = [];
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int AudioStreamCount => AudioStreams.Count > 0 ? AudioStreams.Count : HasAudio ? 1 : 0;
+
+    /// <summary>Short label for audio stream <paramref name="index"/>: its title tag, else "Audio N".</summary>
+    public string AudioStreamLabel(int index) =>
+        index < AudioStreams.Count && !string.IsNullOrWhiteSpace(AudioStreams[index].Title) ? AudioStreams[index].Title! : $"Audio {index + 1}";
 
     /// <summary>Runtime only (not trusted from disk): set by media validation on load.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -58,5 +71,15 @@ public sealed class MediaAsset
             MediaKind.Image => $"Image  {Width}×{Height}",
             MediaKind.Audio => $"Audio  {AudioCodec}  {SampleRate / 1000.0:0.#} kHz  {AudioChannels} ch",
             _ => $"Video  {VideoCodec?.ToUpperInvariant()}  {Width}×{Height}  {FrameRate.ToDouble():0.###} FPS{(IsVariableFrameRate ? " (VFR)" : "")}",
-        };
+        } + (AudioStreamCount > 1 ? $"  ·  {AudioStreamCount} audio tracks" : "");
+}
+
+/// <summary>One audio stream inside a media file. Index is the audio-relative index (FFmpeg's a:N).</summary>
+public sealed class AudioStreamInfo
+{
+    public string? Codec { get; set; }
+    public int Channels { get; set; }
+    public int SampleRate { get; set; }
+    /// <summary>The stream's title/handler tag when it says something useful (e.g. "Mic", "Track1").</summary>
+    public string? Title { get; set; }
 }

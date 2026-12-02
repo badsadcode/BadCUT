@@ -34,3 +34,15 @@ Projects are now `.badcut`, settings/cache/logs live under `%APPDATA%\BadCUT` / 
 
 **Blooper:** the sample generator wrote `261,63` into FFmpeg expressions on a Polish-locale machine. It now runs
 culture-invariant (the editor itself already did).
+
+## #3 — 2026-12-02 · "Where did my microphone go?"
+
+**Built:** multi-track audio. OBS recordings carry several audio streams (mix / game / mic); BadCUT used to keep the
+first and quietly drop the rest. Now every stream becomes its own clip on its own audio track, all linked to the
+video. Each clip remembers its stream (`AudioStream`), so export, preview, waveforms and loudness use the right one,
+and the inspector can switch a clip's source track. Old projects load unchanged (one stream, index 0).
+
+**Proved with tests (7 new, 102 total):** a fixture with three different tones per stream exports each stream at its
+own frequency (the test fails if export falls back to the first stream); waveform peaks differ per stream; locked
+tracks are skipped; a clip pointing at a stream that no longer exists is skipped, not a crash. Checked on a real
+30 s OBS recording: three tracks, mix and game at -18.4 LUFS, mic at -55 LUFS (silent, as it was).

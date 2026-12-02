@@ -112,12 +112,13 @@ public static class FilterGraphBuilder
                     long visStart = Math.Max(c.Start, rangeStart), visEnd = Math.Min(c.End, rangeEnd);
                     if (visEnd <= visStart) continue;
                     var media = p.FindMedia(c.MediaId);
-                    if (media == null || media.IsMissing || !media.HasAudio) continue;
+                    // A stream index past the end can happen after "Replace media" with a file that has fewer streams.
+                    if (media == null || media.IsMissing || !media.HasAudio || c.AudioStream < 0 || c.AudioStream >= media.AudioStreamCount) continue;
                     int idx = input;
                     AddInput(SourceInputArgs(c, media, p.FrameDuration));
                     long durSamples = Flicks.ToSamplesFloor(c.Duration, sr);
                     var env = ClipTiming.GetEnvelope(track, c);
-                    var a = new StringBuilder($"[{idx}:a]aresample={sr},aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=PTS-STARTPTS");
+                    var a = new StringBuilder($"[{idx}:a:{c.AudioStream}]aresample={sr},aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=PTS-STARTPTS");
                     if (Math.Abs(c.Speed - 1) > 1e-9) a.Append(c.PreservePitch ? "," + Atempo(c.Speed) : $",asetrate={N(sr * c.Speed)},aresample={sr}");
                     if (c.Reverse) a.Append(",areverse");
                     a.Append($",apad=whole_len={durSamples},atrim=end_sample={durSamples}");
