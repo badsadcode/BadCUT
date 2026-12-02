@@ -37,7 +37,7 @@ public class DecodeTests(MediaFixture fx)
     private byte[] CliFrames(string file, int count)
     {
         var r = fx.Tools!.RunFfmpegAsync(["-v", "error", "-noautorotate", "-i", file, "-map", "0:v:0", "-frames:v", count.ToString(CultureInfo.InvariantCulture),
-            "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "bgra", "pipe:1"], default, binaryStdout: true).GetAwaiter().GetResult();
+            "-fps_mode", "passthrough", "-sws_flags", "bicubic+accurate_rnd+full_chroma_int", "-f", "rawvideo", "-pix_fmt", "bgra", "pipe:1"], default, binaryStdout: true).GetAwaiter().GetResult();
         Assert.Equal(0, r.ExitCode);
         return r.StdOutBytes!;
     }

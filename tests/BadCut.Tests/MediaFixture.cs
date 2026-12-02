@@ -102,10 +102,13 @@ public sealed class MediaFixture : IDisposable
         return res;
     }
 
+    // Colour readers convert with swscale's precise flags: its default fast path is off by 2–4 levels on saturated
+    // colours, which once made a correct export look darker than it was (2026-12-02).
+
     /// <summary>Average RGB of one frame at time t.</summary>
     public (double R, double G, double B) FrameColor(string file, double t)
     {
-        var r = Tools!.RunFfmpegAsync(["-v", "error", "-ss", t.ToString(System.Globalization.CultureInfo.InvariantCulture), "-i", file, "-frames:v", "1", "-vf", "scale=8:8,format=rgb24", "-f", "rawvideo", "pipe:1"], default, binaryStdout: true).GetAwaiter().GetResult();
+        var r = Tools!.RunFfmpegAsync(["-v", "error", "-ss", t.ToString(System.Globalization.CultureInfo.InvariantCulture), "-i", file, "-frames:v", "1", "-vf", "scale=8:8:flags=bicubic+accurate_rnd+full_chroma_int,format=rgb24", "-f", "rawvideo", "pipe:1"], default, binaryStdout: true).GetAwaiter().GetResult();
         var b = r.StdOutBytes!;
         double R = 0, G = 0, B = 0;
         for (int i = 0; i < 64; i++) { R += b[i * 3]; G += b[i * 3 + 1]; B += b[i * 3 + 2]; }
@@ -118,7 +121,7 @@ public sealed class MediaFixture : IDisposable
         var size = Tools!.RunFfprobeAsync(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", file], default).GetAwaiter().GetResult();
         var wh = size.StdOut.Trim().Split(',');
         int w = int.Parse(wh[0]), h = int.Parse(wh[1]);
-        var r = Tools!.RunFfmpegAsync(["-v", "error", "-ss", t.ToString(System.Globalization.CultureInfo.InvariantCulture), "-i", file, "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"], default, binaryStdout: true).GetAwaiter().GetResult();
+        var r = Tools!.RunFfmpegAsync(["-v", "error", "-ss", t.ToString(System.Globalization.CultureInfo.InvariantCulture), "-i", file, "-frames:v", "1", "-sws_flags", "bicubic+accurate_rnd+full_chroma_int", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"], default, binaryStdout: true).GetAwaiter().GetResult();
         var b = r.StdOutBytes!;
         double R = 0, G = 0, B = 0; int n = 0;
         for (int y = (int)(y0 * h); y < (int)(y1 * h); y++)

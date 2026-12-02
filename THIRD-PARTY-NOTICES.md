@@ -30,4 +30,6 @@ aevalsrc, anoisesrc) at build time. They contain no third-party content and are 
 
 * **FFmpeg.AutoGen** 9.0.1.1 (MIT, © Ruslan Balanukhin): generated C# bindings to the FFmpeg libraries, used by
   `BadCut.Decode`. Its major version must match the FFmpeg DLLs' (FFmpeg 9 → avcodec-63).
+* **Vortice.Direct3D11 / Vortice.DXGI / Vortice.D3DCompiler** 3.8.3 (MIT, © Amer Koleci and contributors) and their
+  dependency **SharpGen.Runtime** (MIT): C# bindings to Direct3D 11 and Windows' HLSL compiler, used by `BadCut.Gpu`.
 * Tests only: xUnit (Apache-2.0), Microsoft.NET.Test.Sdk (MIT).

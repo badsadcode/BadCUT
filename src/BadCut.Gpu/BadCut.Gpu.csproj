@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Direct3D 11: Windows only at runtime. Callers check GpuDevice.TryCreate before using it. -->
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Vortice.Windows (MIT): thin C# bindings to D3D11/DXGI and the Windows HLSL compiler (d3dcompiler_47.dll). -->
+    <PackageReference Include="Vortice.Direct3D11" Version="3.8.3" />
+    <PackageReference Include="Vortice.D3DCompiler" Version="3.8.3" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\BadCut.Core\BadCut.Core.csproj" />
+    <ProjectReference Include="..\BadCut.Timeline\BadCut.Timeline.csproj" />
+    <ProjectReference Include="..\BadCut.Decode\BadCut.Decode.csproj" />
+  </ItemGroup>
+</Project>

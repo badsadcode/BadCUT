@@ -324,7 +324,11 @@ public partial class MainWindow
             ? $"               native in-process decoder ready (M2 step 1): {Decode.NativeFfmpeg.Status}; not driving the preview yet (step 4)"
             : $"               native in-process decoder unavailable: {Decode.NativeFfmpeg.Status}");
         sb.AppendLine("               hardware decode (D3D11VA/NVDEC) is M2 step 6");
-        sb.AppendLine("  Compositing: CPU via FFmpeg filter graph (D3D11 compositor is Milestone 2/3)");
+        sb.AppendLine("  Compositing: CPU via FFmpeg filter graph for preview and export");
+        using (var gpu = Gpu.GpuDevice.TryCreate(out var gpuWhy))
+            sb.AppendLine(gpu != null
+                ? $"               D3D11 compositor ready (M2 step 3) on {gpu.Description}; not driving the preview yet (step 4); titles not on GPU yet"
+                : $"               D3D11 compositor unavailable: {gpuWhy}");
         sb.AppendLine("  Preview:     exact-frame CPU render while paused; prerendered proxy for playback");
         if (_s.Tools != null)
         {

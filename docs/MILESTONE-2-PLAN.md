@@ -40,7 +40,15 @@ Why on the PC: this needs a real GPU (D3D11, hardware decode), a real sound card
    requests and lands the exact frame 40–90 ms after release. Forward look-ahead only (reverse later).
    **Frame cache + decode workers.** Bounded queues, one decoder per active clip, generation IDs so a scrub cancels
    stale work, look-ahead in play direction. *Test:* scrub storm doesn't leak or deadlock; memory stays bounded.
-3. **D3D11 compositor.** Upload frames to textures (NV12/P010 → RGB in a shader, Rec.709/601, full/limited range),
+3. ✅ **Done 2026-12-02 (`BadCut.Gpu`: `GpuDevice`, `Compositor`, `Placement`).** Vortice 3.8.3 (MIT); HLSL compiled at
+   startup by Windows' d3dcompiler_47 (no build step); WARP fallback, so CI (no GPU) runs the same tests. Uploads
+   BGRA from the decoder for now (NV12 in-shader conversion comes with hardware decode, step 6). Matches the exporter
+   within 0.15–1.6 levels per test case, ≈1.1 on the Nerah projects; 6.5–7.5 ms per 1080p frame incl. upload and
+   readback. Making them match found three exporter bugs: Blur blurred colour twice as wide (gblur on 4:2:0), FFmpeg's
+   eq uses an integer formula (mirrored exactly in the shader), and swscale's fast RGB→YUV path darkened the channel
+   mixer by 3–5 levels (precise flags now where RGB is involved; exports ended up slightly faster). Titles: not yet
+   on the GPU (reported, so the preview can fall back).
+   **D3D11 compositor.** Upload frames to textures (NV12/P010 → RGB in a shader, Rec.709/601, full/limited range),
    then transform, opacity, colour grade and alpha blend in track order per `TimelineEvaluator`. Titles rendered to a texture.
    *Test:* GPU frame vs export frame within a small tolerance on the demo project.
 4. **Preview surface in WPF.** Replace the interim PNG preview with the D3D surface; keep the interim path as the fallback

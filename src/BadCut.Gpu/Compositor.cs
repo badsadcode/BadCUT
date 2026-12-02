@@ -1,0 +1,296 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+using BadCut.Core.Model;
+using BadCut.Decode;
+using BadCut.Timeline;
+using Vortice.D3DCompiler;
+using Vortice.Direct3D;
+using Vortice.Direct3D11;
+using Vortice.DXGI;
+using Vortice.Mathematics;
+
+namespace BadCut.Gpu;
+
+/// <summary>A composited frame read back to memory (BGRA, opaque) plus anything that could not be drawn on the GPU yet.</summary>
+public sealed record CompositeFrame(int Width, int Height, byte[] Bgra, IReadOnlyList<string> NotOnGpu);
+
+/// <summary>
+/// Milestone 2, step 3: the D3D11 compositor. For time t it asks <see cref="TimelineEvaluator"/> what is on screen,
+/// uploads each layer's decoded frame, and draws the layers bottom to top: Fit/Fill/Blur, position, scale, rotation,
+/// colour grading, fades/opacity, with the exporter's maths (see <see cref="Placement"/> and <see cref="Shaders"/>).
+///
+/// Not on the GPU yet (reported in <see cref="CompositeFrame.NotOnGpu"/> so the caller can fall back): titles
+/// (FFmpeg drawtext today). Not thread-safe: one compositor per GPU device context.
+/// </summary>
+public sealed class Compositor : IDisposable
+{
+    private readonly GpuDevice _gpu;
+    private readonly ID3D11VertexShader _vs;
+    private readonly ID3D11PixelShader _ps, _psDown, _psBlur;
+    private readonly ID3D11Buffer _constants;
+    private readonly ID3D11SamplerState _linear;
+    private readonly ID3D11BlendState _alphaBlend, _noBlend;
+    private RenderTexture? _target, _quarterA, _quarterB;
+    private ID3D11Texture2D? _staging;
+
+    private ID3D11Device Device => _gpu.Device;
+    private ID3D11DeviceContext Ctx => _gpu.Context;
+
+    public Compositor(GpuDevice gpu)
+    {
+        _gpu = gpu;
+        _vs = Device.CreateVertexShader(Compile("VS", "vs_5_0"));
+        _ps = Device.CreatePixelShader(Compile("PS", "ps_5_0"));
+        _psDown = Device.CreatePixelShader(Compile("PSDown", "ps_5_0"));
+        _psBlur = Device.CreatePixelShader(Compile("PSBlur", "ps_5_0"));
+        _constants = Device.CreateBuffer(new BufferDescription((uint)Marshal.SizeOf<LayerConstants>(), BindFlags.ConstantBuffer));
+        _linear = Device.CreateSamplerState(SamplerDescription.LinearClamp);
+        // Straight alpha like FFmpeg's overlay: rgb = src·a + dst·(1 − a). The target stays opaque.
+        var blend = new BlendDescription();
+        blend.RenderTarget[0] = new RenderTargetBlendDescription
+        {
+            BlendEnable = true,
+            SourceBlend = Blend.SourceAlpha, DestinationBlend = Blend.InverseSourceAlpha, BlendOperation = BlendOperation.Add,
+            SourceBlendAlpha = Blend.Zero, DestinationBlendAlpha = Blend.One, BlendOperationAlpha = BlendOperation.Add,
+            RenderTargetWriteMask = ColorWriteEnable.All,
+        };
+        _alphaBlend = Device.CreateBlendState(blend);
+        _noBlend = Device.CreateBlendState(BlendDescription.Opaque);
+    }
+
+    private static ReadOnlySpan<byte> Compile(string entry, string profile) =>
+        Compiler.Compile(Shaders.Source, entry, "BadCUT compositor", profile).Span;
+
+    /// <summary>Composites the frame at <paramref name="time"/> at <paramref name="width"/>×<paramref name="height"/>.</summary>
+    /// <param name="frameAt">Decoded frame of a media file at a source time (the frame server in the app, a decoder in tests).</param>
+    public CompositeFrame Render(Project p, Sequence seq, long time, int width, int height, Func<MediaAsset, long, DecodedFrame?> frameAt)
+    {
+        var target = _target = RenderTexture.Ensure(Device, _target, width, height);
+        var notOnGpu = new List<string>();
+        var bg = ParseColor(p.Settings.BackgroundColor);
+        Ctx.ClearRenderTargetView(target.Rtv, new Color4(bg.X, bg.Y, bg.Z, 1));
+        double posScale = width / (double)p.Settings.Width;
+
+        foreach (var layer in TimelineEvaluator.EvaluateVideo(p, seq, time))
+        {
+            var c = layer.Clip;
+            if (c.Kind == ClipKind.Title) { notOnGpu.Add($"title '{c.Name}'"); continue; }
+            using var source = c.Kind == ClipKind.SolidColor ? SolidTexture(c.SolidColor) : MediaTexture(layer, frameAt);
+            if (source == null) continue;                                     // missing media / no frame: the exporter skips it too
+
+            var fit = c.Kind == ClipKind.Media ? c.EffectiveFit(p.Settings) : FrameFit.Fit;
+            var fitted = Placement.Fitted(layer.Media, c.Kind, fit, width, height);
+            if (fit == FrameFit.Blur && (fitted.W < width - 2 || fitted.H < height - 2))
+                DrawBlurBackdrop(source, layer, width, height);
+
+            bool scaleAnimated = c.Params.TryGetValue(ParamIds.Scale, out var sc) && sc.IsAnimated;
+            var quad = Placement.Corners(width, height, fitted, layer.Scale, scaleAnimated, layer.Rotation, layer.X, layer.Y, posScale);
+            Draw(target, _ps, _alphaBlend, source, quad, FullUv(source.Rotation), Grade(layer, brightness: 0));
+        }
+        return new CompositeFrame(width, height, ReadBack(target), notOnGpu);
+    }
+
+    // ------------------------------------------------------------------ layers
+
+    /// <summary>
+    /// The Blur backdrop (exporter: scale to cover, crop, quarter-size area downscale, gblur, upscale, eq=brightness=-0.08),
+    /// drawn full-frame under the clip. Ignores position/scale/rotation; keeps grading, fades and opacity.
+    /// </summary>
+    private void DrawBlurBackdrop(SourceTexture source, VideoLayer layer, int width, int height)
+    {
+        int qw = EvenRound(width / 4.0), qh = EvenRound(height / 4.0);
+        var a = _quarterA = RenderTexture.Ensure(Device, _quarterA, qw, qh);
+        var b = _quarterB = RenderTexture.Ensure(Device, _quarterB, qw, qh);
+
+        // Cover-crop in display space, then down to quarter size.
+        double mw = layer.Media!.Width, mh = layer.Media.Height;
+        double s = Math.Max(width / mw, height / mh);
+        float cu = (float)(width / s / mw), cv = (float)(height / s / mh), u0 = (1 - cu) / 2, v0 = (1 - cv) / 2;
+        var crop = UvCorners(new Vector2(u0, v0), new Vector2(u0 + cu, v0 + cv), source.Rotation);
+        var fullQ = new Quad(new(0, 0), new(qw, 0), new(0, qh), new(qw, qh));
+        var texel = new Vector2(1f / source.Width, 1f / source.Height);
+        Draw(a, _psDown, _noBlend, source, fullQ, crop, Pass(texel));
+
+        // Separable Gaussian at quarter size: horizontal into B, vertical back into A.
+        float sigma = (float)Math.Max(2, Math.Min(qw, qh) / 22.0);
+        var identity = UvCorners(Vector2.Zero, Vector2.One, 0);
+        Draw(b, _psBlur, _noBlend, a, fullQ, identity, Pass(Vector2.Zero, new Vector2(1f / qw, 0), sigma));
+        Draw(a, _psBlur, _noBlend, b, fullQ, identity, Pass(Vector2.Zero, new Vector2(0, 1f / qh), sigma));
+
+        // Up to full frame, darkened, graded and faded like the clip.
+        var full = new Quad(new(0, 0), new(width, 0), new(0, height), new(width, height));
+        Draw(_target!, _ps, _alphaBlend, a, full, identity, Grade(layer, brightness: -0.08f));
+    }
+
+    private SourceTexture? MediaTexture(VideoLayer layer, Func<MediaAsset, long, DecodedFrame?> frameAt)
+    {
+        var media = layer.Media;
+        if (media == null || media.IsMissing || !media.HasVideo) return null;
+        var frame = frameAt(media, layer.SourceTime);
+        return frame == null ? null : SourceTexture.Upload(Device, frame.Bgra, frame.Width, frame.Height, media.Rotation);
+    }
+
+    private SourceTexture SolidTexture(string? hex)
+    {
+        var c = ParseColor(hex ?? "#000000");
+        byte[] px = [(byte)(c.Z * 255), (byte)(c.Y * 255), (byte)(c.X * 255), 255];
+        return SourceTexture.Upload(Device, px, 1, 1, 0);
+    }
+
+    private static LayerConstants Grade(VideoLayer l, float brightness)
+    {
+        // Same switches as the exporter: eq only when contrast/saturation (or the blur's brightness) differ,
+        // the channel mixer only when exposure/temperature/tint differ.
+        // FFmpeg's eq only touches a plane whose setting differs from neutral.
+        bool contrast = Math.Abs(l.Contrast - 1) > 1e-6, saturation = Math.Abs(l.Saturation - 1) > 1e-6;
+        bool mix = Math.Abs(l.Exposure) > 1e-6 || Math.Abs(l.Temperature) > 1e-6 || Math.Abs(l.Tint) > 1e-6;
+        double k = Math.Pow(2, l.Exposure);
+        return new LayerConstants
+        {
+            Grade = new Vector4((float)l.Opacity, (float)l.Contrast, (float)l.Saturation, brightness),
+            Mix = new Vector4((float)(k * (1 + l.Temperature / 400)), (float)(k * (1 - l.Tint / 400)), (float)(k * (1 - l.Temperature / 400)),
+                (contrast ? 1 : 0) | (mix ? 2 : 0) | (saturation ? 4 : 0) | (brightness != 0 ? 8 : 0)),
+        };
+    }
+
+    private static LayerConstants Pass(Vector2 texel, Vector2 blurStep = default, float sigma = 0) => new()
+    {
+        Grade = new Vector4(1, 1, 1, 0),
+        Target = new Vector4(0, 0, texel.X, texel.Y),
+        Blur = new Vector4(blurStep.X, blurStep.Y, sigma, MathF.Ceiling(sigma * 3)),
+    };
+
+    // ------------------------------------------------------------------ drawing
+
+    private void Draw(RenderTexture into, ID3D11PixelShader shader, ID3D11BlendState blend, ITextureSource from, Quad quad, Quad uv, LayerConstants k)
+    {
+        k.Pos01 = new Vector4(quad.TopLeft, quad.TopRight.X, quad.TopRight.Y);
+        k.Pos23 = new Vector4(quad.BottomLeft, quad.BottomRight.X, quad.BottomRight.Y);
+        k.Uv01 = new Vector4(uv.TopLeft, uv.TopRight.X, uv.TopRight.Y);
+        k.Uv23 = new Vector4(uv.BottomLeft, uv.BottomRight.X, uv.BottomRight.Y);
+        k.Target = new Vector4(into.Width, into.Height, k.Target.Z, k.Target.W);
+        Ctx.UpdateSubresource(in k, _constants);
+
+        Ctx.OMSetRenderTargets(into.Rtv);
+        Ctx.OMSetBlendState(blend);
+        Ctx.RSSetViewport(new Viewport(into.Width, into.Height));
+        Ctx.IASetPrimitiveTopology(PrimitiveTopology.TriangleStrip);
+        Ctx.VSSetShader(_vs);
+        Ctx.VSSetConstantBuffer(0, _constants);
+        Ctx.PSSetShader(shader);
+        Ctx.PSSetConstantBuffer(0, _constants);
+        Ctx.PSSetSampler(0, _linear);
+        Ctx.PSSetShaderResource(0, from.Srv);
+        Ctx.Draw(4, 0);
+        Ctx.PSSetShaderResource(0, null!);                                     // unbind: it may be a render target next
+        Ctx.OMSetRenderTargets((ID3D11RenderTargetView)null!);
+    }
+
+    private static Quad FullUv(int rotation) => UvCorners(Vector2.Zero, Vector2.One, rotation);
+
+    /// <summary>Source UVs for the corners of a display-space rectangle, honouring rotation metadata.</summary>
+    private static Quad UvCorners(Vector2 min, Vector2 max, int rotation) => new(
+        Placement.DisplayToSourceUv(new(min.X, min.Y), rotation), Placement.DisplayToSourceUv(new(max.X, min.Y), rotation),
+        Placement.DisplayToSourceUv(new(min.X, max.Y), rotation), Placement.DisplayToSourceUv(new(max.X, max.Y), rotation));
+
+    private byte[] ReadBack(RenderTexture target)
+    {
+        var desc = target.Texture.Description with { Usage = ResourceUsage.Staging, BindFlags = BindFlags.None, CPUAccessFlags = CpuAccessFlags.Read };
+        if (_staging == null || _staging.Description.Width != desc.Width || _staging.Description.Height != desc.Height)
+        {
+            _staging?.Dispose();
+            _staging = Device.CreateTexture2D(desc);
+        }
+        Ctx.CopyResource(_staging, target.Texture);
+        var map = Ctx.Map(_staging, 0, MapMode.Read);
+        try
+        {
+            int row = target.Width * 4;
+            var bgra = new byte[row * target.Height];
+            for (int y = 0; y < target.Height; y++)
+                Marshal.Copy(map.DataPointer + y * (nint)map.RowPitch, bgra, y * row, row);
+            for (int i = 3; i < bgra.Length; i += 4) bgra[i] = 255;            // the frame is opaque
+            return bgra;
+        }
+        finally { Ctx.Unmap(_staging, 0); }
+    }
+
+    private static Vector3 ParseColor(string hex)
+    {
+        hex = hex.TrimStart('#');
+        if (hex.Length < 6) return Vector3.Zero;
+        int v = Convert.ToInt32(hex[..6], 16);
+        return new Vector3(((v >> 16) & 255) / 255f, ((v >> 8) & 255) / 255f, (v & 255) / 255f);
+    }
+
+    /// <summary>Same rounding as the exporter's Even().</summary>
+    private static int EvenRound(double v) => Math.Max(2, (int)Math.Round(v / 2) * 2);
+
+    public void Dispose()
+    {
+        _target?.Dispose(); _quarterA?.Dispose(); _quarterB?.Dispose(); _staging?.Dispose();
+        _vs.Dispose(); _ps.Dispose(); _psDown.Dispose(); _psBlur.Dispose();
+        _constants.Dispose(); _linear.Dispose(); _alphaBlend.Dispose(); _noBlend.Dispose();
+    }
+
+    // ------------------------------------------------------------------ GPU resources
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LayerConstants
+    {
+        public Vector4 Pos01, Pos23, Uv01, Uv23, Target, Grade, Mix, Blur;
+    }
+
+    private interface ITextureSource { ID3D11ShaderResourceView Srv { get; } }
+
+    /// <summary>A decoded frame (or solid colour) uploaded for one render.</summary>
+    private sealed class SourceTexture : ITextureSource, IDisposable
+    {
+        public required ID3D11Texture2D Texture { get; init; }
+        public required ID3D11ShaderResourceView Srv { get; init; }
+        public required int Width { get; init; }
+        public required int Height { get; init; }
+        public required int Rotation { get; init; }
+
+        public static unsafe SourceTexture Upload(ID3D11Device device, byte[] bgra, int w, int h, int rotation)
+        {
+            var desc = new Texture2DDescription
+            {
+                Width = (uint)w, Height = (uint)h, MipLevels = 1, ArraySize = 1, Format = Format.B8G8R8A8_UNorm,
+                SampleDescription = new SampleDescription(1, 0), Usage = ResourceUsage.Immutable, BindFlags = BindFlags.ShaderResource,
+            };
+            fixed (byte* p = bgra)
+            {
+                var tex = device.CreateTexture2D(desc, new SubresourceData(p, (uint)(w * 4)));
+                return new SourceTexture { Texture = tex, Srv = device.CreateShaderResourceView(tex), Width = w, Height = h, Rotation = rotation };
+            }
+        }
+
+        public void Dispose() { Srv.Dispose(); Texture.Dispose(); }
+    }
+
+    /// <summary>A texture we render into and can also sample (target frame, blur scratch).</summary>
+    private sealed class RenderTexture : ITextureSource, IDisposable
+    {
+        public required ID3D11Texture2D Texture { get; init; }
+        public required ID3D11RenderTargetView Rtv { get; init; }
+        public required ID3D11ShaderResourceView Srv { get; init; }
+        public required int Width { get; init; }
+        public required int Height { get; init; }
+
+        public static RenderTexture Ensure(ID3D11Device device, RenderTexture? existing, int w, int h)
+        {
+            if (existing != null && existing.Width == w && existing.Height == h) return existing;
+            existing?.Dispose();
+            var tex = device.CreateTexture2D(new Texture2DDescription
+            {
+                Width = (uint)w, Height = (uint)h, MipLevels = 1, ArraySize = 1, Format = Format.B8G8R8A8_UNorm,
+                SampleDescription = new SampleDescription(1, 0), Usage = ResourceUsage.Default,
+                BindFlags = BindFlags.RenderTarget | BindFlags.ShaderResource,
+            });
+            return new RenderTexture { Texture = tex, Rtv = device.CreateRenderTargetView(tex), Srv = device.CreateShaderResourceView(tex), Width = w, Height = h };
+        }
+
+        public void Dispose() { Srv.Dispose(); Rtv.Dispose(); Texture.Dispose(); }
+    }
+}

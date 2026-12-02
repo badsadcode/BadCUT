@@ -1,0 +1,278 @@
+using System.Globalization;
+using System.Numerics;
+using BadCut.Core.Model;
+using BadCut.Core.Time;
+using BadCut.Decode;
+using BadCut.Export;
+using BadCut.Gpu;
+using BadCut.Media;
+using BadCut.Timeline;
+using static BadCut.Tests.TestUtil;
+
+namespace BadCut.Tests;
+
+/// <summary>The geometry rules, without a GPU.</summary>
+public class PlacementTests
+{
+    [Fact]
+    public void FitFillSizes_MatchTheExporter()
+    {
+        var tall = new MediaAsset { Width = 1080, Height = 1920, HasVideo = true };
+        Assert.Equal((100.0, 178.0), Placement.Fitted(tall, ClipKind.Media, FrameFit.Fit, 320, 178));     // 101.25 → even floor 100
+        Assert.Equal((320.0, 570.0), Placement.Fitted(tall, ClipKind.Media, FrameFit.Fill, 320, 178));    // 568.9 → even ceil 570
+        Assert.Equal((320.0, 180.0), Placement.Fitted(null, ClipKind.SolidColor, FrameFit.Fit, 320, 180));
+    }
+
+    [Fact]
+    public void Overlay_TruncatesToEvenPixels_LikeFfmpeg()
+    {
+        // 101 px wide clip in 320: (320 − 101)/2 = 109.5 → 109 → 108 (even).
+        var q = Placement.Corners(320, 180, (101, 180), 1, false, 0, 0, 0, 1);
+        Assert.Equal(108f, q.TopLeft.X);
+        Assert.Equal(-2, Placement.TruncEven(-1.5));                          // (int)−1.5 = −1 → & ~1 = −2
+    }
+
+    [Fact]
+    public void Rotation_IsClockwise_AboutTheCentre()
+    {
+        var q = Placement.Corners(200, 200, (100, 50), 1, false, 90, 0, 0, 1);
+        // The top-left corner of a 90° clockwise-rotated clip ends up top-RIGHT of the centre.
+        var centre = (q.TopLeft + q.BottomRight) / 2;
+        Assert.True(q.TopLeft.X > centre.X && q.TopLeft.Y < centre.Y, $"{q.TopLeft} vs centre {centre}");
+    }
+
+    [Fact]
+    public void RotationMetadata_MapsDisplayCornersToSourceCorners()
+    {
+        // Stored frame rotated 90° clockwise for display: display top-left shows the stored bottom-left.
+        Assert.Equal(new Vector2(0, 1), Placement.DisplayToSourceUv(new(0, 0), 90));
+        Assert.Equal(new Vector2(0, 0), Placement.DisplayToSourceUv(new(1, 0), 90));
+        Assert.Equal(new Vector2(1, 1), Placement.DisplayToSourceUv(new(0, 0), 180));
+        Assert.Equal(new Vector2(1, 0), Placement.DisplayToSourceUv(new(0, 0), 270));
+    }
+}
+
+/// <summary>
+/// Milestone 2 step 3: the GPU compositor must draw what the EXPORTER draws. Each case renders the same project at the
+/// same time through FrameRenderer (FFmpeg, export semantics) and through the D3D11 compositor, and compares pixels.
+/// FFmpeg composites in 4:2:0 YUV (half-resolution colour) and scales with bicubic; the GPU in full RGB with bilinear.
+/// The exporter's per-frame YUV→YUV scale also uses swscale's fast path (≈1 level off, chosen for export speed).
+/// So: raw mean difference, mean difference after a 4×4 box (hides colour-edge subsampling), and the share of boxes
+/// that are far off. Measured (RTX 3080 and WARP alike): 0.15–1.6 levels; the limits leave a little headroom.
+/// </summary>
+[Collection("media")]
+public class GpuCompositorTests(MediaFixture fx) : IDisposable
+{
+    private static GpuDevice? _gpu;
+    private static Compositor? _compositor;
+    private static readonly object Gate = new();
+    private readonly Dictionary<string, VideoDecoder> _decoders = [];
+
+    private bool Ready()
+    {
+        if (fx.Tools == null || !NativeFfmpeg.TryInitialize()) return false;
+        lock (Gate)
+        {
+            if (_gpu == null) { _gpu = GpuDevice.TryCreate(out _); if (_gpu != null) _compositor = new Compositor(_gpu); }
+        }
+        return _compositor != null;
+    }
+
+    private DecodedFrame FrameAt(MediaAsset m, long t)
+    {
+        if (!_decoders.TryGetValue(m.Path, out var d)) _decoders[m.Path] = d = VideoDecoder.Open(m.Path);
+        return d.GetFrameAt(t);
+    }
+
+    private async Task<(Project P, Sequence S, List<MediaAsset> M)> ProjectAsync(int w, int h, params string[] files)
+    {
+        var p = Project.CreateDefault("GPU test");
+        p.Settings.Width = w; p.Settings.Height = h;
+        var media = new List<MediaAsset>();
+        foreach (var f in files) { var m = await MediaProbe.ProbeAsync(fx.Tools!, f); p.Media.Add(m); media.Add(m); }
+        return (p, p.ActiveSequence, media);
+    }
+
+    private byte[] DecodePng(byte[] png, int w, int h)
+    {
+        string path = Path.Combine(fx.Dir, "ref_" + Guid.NewGuid().ToString("N")[..8] + ".png");
+        File.WriteAllBytes(path, png);
+        var r = fx.Tools!.RunFfmpegAsync(["-v", "error", "-i", path, "-f", "rawvideo", "-pix_fmt", "bgra", "pipe:1"], default, binaryStdout: true).GetAwaiter().GetResult();
+        File.Delete(path);
+        Assert.Equal(w * h * 4, r.StdOutBytes!.Length);
+        return r.StdOutBytes;
+    }
+
+    /// <summary>
+    /// Renders t both ways. Returns, in 8-bit levels: raw mean difference, mean difference of 4×4 box averages, and the
+    /// share of 4×4 boxes off by more than 12 levels (thin saturated detail where the exporter's 4:2:0 chroma differs).
+    /// </summary>
+    private async Task<(double Raw, double Boxed, double FarOff, CompositeFrame Gpu)> CompareAsync(Project p, Sequence s, double seconds, string name)
+    {
+        int w = p.Settings.Width, h = p.Settings.Height;
+        long t = FrameRates.SnapToFrame(Flicks.FromSeconds(seconds), p.Settings.FrameRate);
+        var png = await FrameRenderer.RenderPngAsync(fx.Tools!, p, s, t, w, h, default);
+        Assert.NotNull(png);
+        var reference = DecodePng(png!, w, h);
+        var gpu = _compositor!.Render(p, s, t, w, h, FrameAt);
+
+        double raw = 0;
+        for (int i = 0; i < reference.Length; i++) if (i % 4 != 3) raw += Math.Abs(reference[i] - gpu.Bgra[i]);
+        raw /= reference.Length / 4 * 3;
+        double boxed = 0; int boxes = 0, farOff = 0;
+        for (int by = 0; by + 4 <= h; by += 4)
+            for (int bx = 0; bx + 4 <= w; bx += 4)
+                for (int ch = 0; ch < 3; ch++)
+                {
+                    double a = 0, b = 0;
+                    for (int y = by; y < by + 4; y++)
+                        for (int x = bx; x < bx + 4; x++) { int i = (y * w + x) * 4 + ch; a += reference[i]; b += gpu.Bgra[i]; }
+                    double d = Math.Abs(a - b) / 16;
+                    boxed += d; boxes++;
+                    if (d > 12) farOff++;
+                }
+        boxed /= boxes;
+        // Keep both images for eyeballing failures (BADCUT_KEEP_GPU_IMAGES=dir copies them somewhere that survives the run).
+        string keep = Environment.GetEnvironmentVariable("BADCUT_KEEP_GPU_IMAGES") ?? fx.Dir;
+        Directory.CreateDirectory(keep);
+        File.WriteAllBytes(Path.Combine(keep, $"gpu_{name}_export.png"), png!);
+        string raw32 = Path.Combine(keep, $"gpu_{name}.bgra");
+        File.WriteAllBytes(raw32, gpu.Bgra);
+        await fx.Tools!.RunFfmpegAsync(["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", $"{w}x{h}", "-i", raw32, Path.Combine(keep, $"gpu_{name}_gpu.png")], default);
+        File.Delete(raw32);
+        return (raw, boxed, farOff / (double)boxes, gpu);
+    }
+
+    private static void AssertClose((double Raw, double Boxed, double FarOff, CompositeFrame _) r, string what, double boxedLimit = 2.0, double rawLimit = 2.5, double farOffLimit = 0.02)
+    {
+        string numbers = $"raw mean {r.Raw.ToString("0.00", CultureInfo.InvariantCulture)}, 4×4 mean {r.Boxed.ToString("0.00", CultureInfo.InvariantCulture)}, " +
+                         $"{(r.FarOff * 100).ToString("0.00", CultureInfo.InvariantCulture)} % of 4×4 boxes off by > 12 levels";
+        Console.WriteLine($"[GPU vs export] {what}: {numbers}");
+        Assert.True(r.Boxed < boxedLimit && r.Raw < rawLimit && r.FarOff < farOffLimit, $"{what}: GPU differs from export — {numbers}");
+    }
+
+    [Fact]
+    public async Task SameSizeVideo_MatchesExport()
+    {
+        if (!Ready()) return;
+        var (p, s, m) = await ProjectAsync(1280, 720, fx.Cfr60);
+        EditOps.PlaceMedia(p, s, m[0], 0, s.V1(), null);
+        AssertClose(await CompareAsync(p, s, 1.5, "same"), "1:1 video");
+    }
+
+    [Fact]
+    public async Task Fit_Fill_Blur_MatchExport()
+    {
+        if (!Ready()) return;
+        foreach (var fit in new[] { FrameFit.Fit, FrameFit.Fill, FrameFit.Blur })
+        {
+            var (p, s, m) = await ProjectAsync(180, 320, fx.WideRedBlue);
+            var c = EditOps.PlaceMedia(p, s, m[0], 0, s.V1(), null).Single();
+            c.Fit = fit;
+            if (fit == FrameFit.Fill) c.GetOrCreateParam(ParamIds.PositionX).Value = 60;
+            // Fill/Blur scale the hard red|blue edge up (bicubic vs bilinear), and Blur adds a 1 px seam where the sharp
+            // picture meets the backdrop.
+            AssertClose(await CompareAsync(p, s, 1.0, "fit_" + fit), fit.ToString(), farOffLimit: fit == FrameFit.Fit ? 0.02 : 0.04);
+        }
+    }
+
+    [Fact]
+    public async Task PositionScaleRotation_MatchExport()
+    {
+        if (!Ready()) return;
+        var (p, s, m) = await ProjectAsync(640, 360, fx.Cfr60);
+        var c = EditOps.PlaceMedia(p, s, m[0], 0, s.V1(), null).Single();
+        c.GetOrCreateParam(ParamIds.Scale).Value = 50;
+        c.GetOrCreateParam(ParamIds.PositionX).Value = 100;
+        c.GetOrCreateParam(ParamIds.PositionY).Value = -40;
+        c.GetOrCreateParam(ParamIds.Rotation).Value = 30;
+        // Downscaling a busy test pattern: FFmpeg's bicubic vs the GPU's bilinear differ on fine detail and rotated edges.
+        AssertClose(await CompareAsync(p, s, 2.0, "transform"), "scale + position + rotation", boxedLimit: 2.0, rawLimit: 3.0, farOffLimit: 0.05);
+    }
+
+    public static TheoryData<string, double> GradingControls => new()
+    {
+        { ParamIds.Exposure, 0.4 }, { ParamIds.Contrast, 1.3 }, { ParamIds.Saturation, 0.6 },
+        { ParamIds.Temperature, 25 }, { ParamIds.Tint, -15 },
+    };
+
+    [Theory, MemberData(nameof(GradingControls))]
+    public async Task EachColourControl_MatchesExport(string param, double value)
+    {
+        if (!Ready()) return;
+        var (p, s, m) = await ProjectAsync(1280, 720, fx.Cfr60);
+        var c = EditOps.PlaceMedia(p, s, m[0], 0, s.V1(), null).Single();
+        c.GetOrCreateParam(param).Value = value;
+        AssertClose(await CompareAsync(p, s, 1.0, "grade_" + param), $"{param} = {value}");
+    }
+
+    [Fact]
+    public async Task AllColourControlsTogether_MatchExport()
+    {
+        if (!Ready()) return;
+        var (p, s, m) = await ProjectAsync(1280, 720, fx.Cfr60);
+        var c = EditOps.PlaceMedia(p, s, m[0], 0, s.V1(), null).Single();
+        c.GetOrCreateParam(ParamIds.Exposure).Value = 0.4;
+        c.GetOrCreateParam(ParamIds.Contrast).Value = 1.3;
+        c.GetOrCreateParam(ParamIds.Saturation).Value = 0.6;
+        c.GetOrCreateParam(ParamIds.Temperature).Value = 25;
+        c.GetOrCreateParam(ParamIds.Tint).Value = -15;
+        AssertClose(await CompareAsync(p, s, 1.0, "grade_all"), "all colour controls");
+    }
+
+    [Fact]
+    public async Task OpacityOverSolid_AndAlphaMedia_MatchExport()
+    {
+        if (!Ready()) return;
+        var (p, s, m) = await ProjectAsync(320, 240, fx.Alpha);
+        var top = EditOps.AddTrack(s, TrackKind.Video);
+        var solid = EditOps.AddClip(s, s.V1(), new Clip { Kind = ClipKind.SolidColor, SolidColor = "#2040C0", Name = "blue", Duration = Sec(2) });
+        var a = EditOps.PlaceMedia(p, s, m[0], 0, top, null).Single();        // ProRes 4444, green at 50 % alpha
+        a.GetOrCreateParam(ParamIds.Opacity).Value = 70;
+        AssertClose(await CompareAsync(p, s, 0.5, "alpha"), "alpha media at 70 % over a solid");
+        Assert.NotNull(solid);
+    }
+
+    [Fact]
+    public async Task Crossfade_Midpoint_MatchesExport()
+    {
+        if (!Ready()) return;
+        var (p, s, m) = await ProjectAsync(320, 180, fx.Red, fx.Blue);
+        var red = EditOps.PlaceMedia(p, s, m[0], 0, s.V1(), null).Single();
+        var blue = EditOps.PlaceMedia(p, s, m[1], Sec(2), s.V1(), null).Single();   // red is 3 s: 1 s overlap
+        Assert.True(red.End > blue.Start);
+        AssertClose(await CompareAsync(p, s, 2.5, "crossfade"), "crossfade midpoint");
+    }
+
+    [Fact]
+    public async Task RotationMetadata_IsHonoured_LikeTheExporter()
+    {
+        if (!Ready()) return;
+        // A phone-style file: stored landscape red|blue, tagged "display rotated 90°".
+        string rotated = Path.Combine(fx.Dir, "phone_rotated.mp4");
+        if (!File.Exists(rotated))
+        {
+            var r = await fx.Tools!.RunFfmpegAsync(["-v", "error", "-display_rotation:v:0", "-90", "-i", fx.WideRedBlue, "-c", "copy", rotated], default);
+            Assert.True(r.ExitCode == 0, r.StdErr);
+        }
+        var (p, s, m) = await ProjectAsync(180, 320, rotated);
+        Assert.NotEqual(0, m[0].Rotation);
+        EditOps.PlaceMedia(p, s, m[0], 0, s.V1(), null);
+        AssertClose(await CompareAsync(p, s, 1.0, "rotmeta"), $"rotation metadata ({m[0].Rotation}°)");
+    }
+
+    [Fact]
+    public async Task Titles_AreReportedAsNotOnGpuYet()
+    {
+        if (!Ready()) return;
+        var (p, s, _) = await ProjectAsync(320, 180);
+        EditOps.AddClip(s, s.V1(), new Clip { Kind = ClipKind.Title, Name = "Hello", Title = new TitleSettings { Text = "Hello" }, Duration = Sec(2) });
+        var gpu = _compositor!.Render(p, s, Sec(1), 320, 180, FrameAt);
+        Assert.Contains(gpu.NotOnGpu, x => x.Contains("Hello"));
+    }
+
+    public void Dispose()
+    {
+        foreach (var d in _decoders.Values) d.Dispose();
+    }
+}

@@ -169,6 +169,27 @@ public class ExportTests(MediaFixture fx)
         var res = await ExportAsync(p, FastH264(), "missing");
         Assert.Contains(res.Warnings, w => w.Contains("missing"));
     }
+
+    [Fact]
+    public async Task Colours_SurviveExport_ForStillsAndTheChannelMixer()
+    {
+        // Regression: swscale's default fast RGB→YUV path darkened anything passing through RGB by 3–5 levels
+        // (a PNG logo, or any clip with exposure/temperature/tint, which run through the RGB-only colorchannelmixer).
+        if (fx.Tools == null) return;
+        string png = Path.Combine(fx.Dir, "flat_2040c0.png");
+        if (!File.Exists(png))
+            await fx.Tools.RunFfmpegAsync(["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x2040C0:s=320x180", "-frames:v", "1", png], default);
+        foreach (var (name, exposure) in new[] { ("still", 0.0), ("still_mixer", 0.0001) })
+        {
+            var (p, seq) = await NewProjectAsync(png);
+            var c = EditOps.PlaceMedia(p, seq, p.Media[0], 0, seq.V1(), null, Sec(1)).Single();
+            if (exposure != 0) c.GetOrCreateParam(ParamIds.Exposure).Value = exposure;          // mixer on, ~identity
+            var res = await ExportAsync(p, FastH264(), "colour_" + name);
+            var (r, g, b) = fx.FrameColor(res.OutputPath!, 0.5);
+            Assert.True(Math.Abs(r - 32) <= 2 && Math.Abs(g - 64) <= 2 && Math.Abs(b - 192) <= 2,
+                $"{name}: (32, 64, 192) came out as ({r:0}, {g:0}, {b:0})");
+        }
+    }
 }
 
 [Collection("media")]

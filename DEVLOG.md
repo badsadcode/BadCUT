@@ -127,3 +127,26 @@ scrubbing a 43-minute MKV lands the exact frame 40–90 ms after release. 16 new
 
 **Next:** step 3, the D3D11 compositor.
 
+## #9 — 2026-12-02 · "Milestone 2, step 3: the GPU learns to agree"
+
+**Built:** `BadCut.Gpu`, a Direct3D 11 compositor. For any time t it draws what the timeline evaluator says is on
+screen: Fit/Fill/Blur, position, scale, rotation, colour grading, fades, opacity, alpha media, phone rotation tags.
+Real GPU (RTX 3080) or WARP when there's none (so CI runs it too). 6.5–7.5 ms per 1080p frame.
+
+**The bar:** the GPU must draw what the EXPORTER draws. Each test renders a project both ways and compares pixels.
+Now 0.15–1.6 levels apart (of 255), ≈1.1 on the Nerah projects, and a side-by-side looks identical.
+
+**What agreeing dug up (three real exporter bugs):**
+- Blur blurred colour twice as wide as brightness: gblur ran on 4:2:0 YUV, whose colour planes are half size. Now
+  it blurs in RGB, with steps=4 so it's a real Gaussian.
+- FFmpeg's eq filter doesn't use the textbook contrast formula; its integer fast path is k·(Y − 128) + 127. The
+  shader now does exactly that.
+- swscale's default fast RGB→YUV path darkened anything through the RGB-only channel mixer (exposure, temperature,
+  tint) by 3–5 levels. Precise rounding now where RGB is involved, and only there: using it everywhere cost 40 %
+  export time. Exports came out slightly faster than before overall.
+
+**Blooper:** I "proved" the darkening was still there. It wasn't: my test's colour reader used the same fast swscale
+path. Fixed the reader; the regression test now passes on the fixed exporter and fails on the old one.
+
+**Next:** step 4, putting the GPU frame in the preview window.
+

@@ -279,7 +279,8 @@ public sealed unsafe class VideoDecoder : IDisposable
         _rgb->color_range = AVColorRange.AVCOL_RANGE_JPEG;
         _rgb->colorspace = AVColorSpace.AVCOL_SPC_RGB;
         NativeFfmpeg.ThrowIfError(ffmpeg.av_frame_get_buffer(_rgb, 0), "Allocate RGB frame");
-        _sws->flags = (uint)SwsFlags.SWS_BICUBIC;
+        // Accurate rounding + full chroma interpolation: the same precision the exporter uses (see FilterGraphBuilder.SwsPrecision).
+        _sws->flags = (uint)(SwsFlags.SWS_BICUBIC | SwsFlags.SWS_ACCURATE_RND | SwsFlags.SWS_FULL_CHR_H_INT);
         NativeFfmpeg.ThrowIfError(ffmpeg.sws_scale_frame(_sws, _rgb, src), "Convert to BGRA");
 
         int w = src->width, h = src->height, row = w * 4;

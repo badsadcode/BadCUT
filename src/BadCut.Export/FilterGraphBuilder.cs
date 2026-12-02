@@ -28,6 +28,14 @@ public sealed class ExportPlan
 /// </summary>
 public static class FilterGraphBuilder
 {
+    /// <summary>
+    /// swscale precision for conversions that touch RGB. swscale's default fast path biases RGB→YUV by 1–4 levels
+    /// (mid-grey 128 came back as 124 after a round trip), which darkened exposure/temperature/tint (colorchannelmixer
+    /// is RGB-only) and still images. Used ONLY there: on the per-frame YUV→YUV scale of every video clip it cost ~40 %
+    /// export time for a ~1-level shift nobody can see (measured on Tom's PC, 2026-12-02).
+    /// </summary>
+    private const string SwsPrecision = "+accurate_rnd+full_chroma_int";
+
     private static string N(double v) => v.ToString("0.#########", CultureInfo.InvariantCulture);
     private static string Sec(long flicks) => N(Flicks.ToSeconds(flicks));
 
@@ -107,7 +115,9 @@ public static class FilterGraphBuilder
                     layer++;
                 }
             }
-            g.Append($"{current}fps={fps},format={prof.PixelFormat}[vout];");
+            // RGB output (preview frames, PNG sequences): convert precisely; it's one conversion per frame at the end.
+            bool rgbOut = prof.PixelFormat.StartsWith("rgb") || prof.PixelFormat.StartsWith("bgr") || prof.PixelFormat.StartsWith("gbr");
+            g.Append($"{current}fps={fps},{(rgbOut ? $"scale=flags=bicubic{SwsPrecision}," : "")}format={prof.PixelFormat}[vout];");
             plan.InputCount = input;
         }
 
@@ -264,11 +274,13 @@ public static class FilterGraphBuilder
         if (blurBackground)
         {
             // Cover the frame exactly, then blur at quarter resolution (fast, and smoother) and darken a little so
-            // the sharp picture on top stands out.
+            // the sharp picture on top stands out. Blur in full-resolution RGB (gbrp): on 4:2:0 YUV, gblur would blur
+            // the half-size colour planes twice as wide as brightness. steps=4 makes gblur's recursive filter close to
+            // a true Gaussian. Both so the export matches the GPU compositor's Gaussian of the same sigma.
             int qw = Even(W / 4.0), qh = Even(H / 4.0);
             double sigma = Math.Max(2, Math.Min(qw, qh) / 22.0);
             sb.Append($",scale={W}:{H}:force_original_aspect_ratio=increase:out_color_matrix=bt709:out_range=tv:flags=bilinear,crop={W}:{H}");
-            sb.Append($",scale={qw}:{qh}:flags=area,gblur=sigma={N(sigma)},scale={W}:{H}:flags=bicubic,eq=brightness=-0.08");
+            sb.Append($",scale={qw}:{qh}:flags=area{SwsPrecision},format=gbrp,gblur=sigma={N(sigma)}:steps=4,scale={W}:{H}:flags=bicubic{SwsPrecision},eq=brightness=-0.08");
         }
         else if (c.Kind != ClipKind.Title && c.Kind != ClipKind.SolidColor)
         {
@@ -277,7 +289,8 @@ public static class FilterGraphBuilder
             // extra. Fill rounds UP so float error can never leave a sliver of bar. Then convert to Rec.709 limited.
             bool fill = c.EffectiveFit(p.Settings) == FrameFit.Fill;
             string fit = $"{(fill ? "max" : "min")}({W}/iw\\,{H}/ih)", round = fill ? "ceil" : "trunc";
-            sb.Append($",scale=w='{round}(iw*{fit}/2)*2':h='{round}(ih*{fit}/2)*2':out_color_matrix=bt709:out_range=tv:flags=bicubic");
+            string precision = media?.Kind == MediaKind.Image ? SwsPrecision : "";      // stills are usually RGB (PNG)
+            sb.Append($",scale=w='{round}(iw*{fit}/2)*2':h='{round}(ih*{fit}/2)*2':out_color_matrix=bt709:out_range=tv:flags=bicubic{precision}");
         }
         sb.Append(",format=yuva420p");
 
@@ -308,7 +321,7 @@ public static class FilterGraphBuilder
         else if (sc != null && Math.Abs(sc.Value - 100) > 1e-6)
         {
             string f = N(sc.Value / 100.0);
-            sb.Append($",scale=w='max(2\\,trunc(iw*{f}/2)*2)':h='max(2\\,trunc(ih*{f}/2)*2)'");
+            sb.Append($",scale=w='max(2\\,trunc(iw*{f}/2)*2)':h='max(2\\,trunc(ih*{f}/2)*2)':flags=bicubic");
         }
         if (rot != null && (rot.IsAnimated || Math.Abs(rot.Value) > 1e-6))
         {
@@ -332,7 +345,8 @@ public static class FilterGraphBuilder
         {
             double k = Math.Pow(2, exposure);
             double r = k * (1 + temp / 400.0), gC = k * (1 - tint / 400.0), b = k * (1 - temp / 400.0);
-            sb.Append($",colorchannelmixer=rr={N(r)}:gg={N(gC)}:bb={N(b)},format=yuva420p");
+            // colorchannelmixer is RGB-only: convert there and back explicitly, with precise rounding.
+            sb.Append($",scale=flags=bicubic{SwsPrecision},format=gbrap,colorchannelmixer=rr={N(r)}:gg={N(gC)}:bb={N(b)},scale=flags=bicubic{SwsPrecision},format=yuva420p");
         }
 
         // Fades / crossfades (alpha) and opacity — the same envelope rules as the evaluator.
