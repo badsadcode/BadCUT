@@ -1,0 +1,117 @@
+name: Build, test & package (Windows)
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write   # publish the nightly / tagged release
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      DOTNET_NOLOGO: 1
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Get FFmpeg (GPL build, shared)
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./build/get-ffmpeg.ps1 -Destination "$env:RUNNER_TEMP/ffmpeg"
+
+      - name: Build
+        run: dotnet build NoorCut.sln -c Release
+
+      - name: Test (unit + real-media integration)
+        shell: pwsh
+        env:
+          NOORCUT_REQUIRE_FFMPEG: '1'
+        run: |
+          $env:NOORCUT_FFMPEG_DIR = "$env:RUNNER_TEMP/ffmpeg"
+          dotnet test tests/NoorCut.Tests -c Release --no-build --logger "trx;LogFileName=results.trx" --logger "console;verbosity=normal"
+
+      - name: Publish app (self-contained win-x64)
+        shell: pwsh
+        run: |
+          dotnet publish src/NoorCut.App/NoorCut.App.csproj -c Release -r win-x64 --self-contained true -o out/NoorCut
+          Copy-Item -Recurse "$env:RUNNER_TEMP/ffmpeg" out/NoorCut/ffmpeg
+          Copy-Item README.md, LICENSE, THIRD-PARTY-NOTICES.md out/NoorCut/
+          Copy-Item -Recurse docs/user out/NoorCut/Docs
+
+      - name: Generate sample project (procedural CC0 media)
+        shell: pwsh
+        run: |
+          $env:NOORCUT_FFMPEG_DIR = "$env:RUNNER_TEMP/ffmpeg"
+          dotnet run --project tools/NoorCut.SampleGen -c Release -- out/NoorCut/Samples
+
+      - name: Smoke test — launch the real app, render, edit, screenshot
+        shell: pwsh
+        run: |
+          $smoke = Join-Path $pwd 'smoke'
+          $proj = Join-Path $pwd 'out/NoorCut/Samples/Northern Frontier (Demo).noorcut'
+          $p = Start-Process -FilePath out/NoorCut/NoorCut.exe -ArgumentList "--smoke-test `"$smoke`" `"$proj`"" -PassThru
+          if (-not $p.WaitForExit(240000)) { Stop-Process -Id $p.Id -Force; throw 'NoorCut did not finish the smoke test within 4 minutes' }
+          Get-Content (Join-Path $smoke 'smoke-report.json')
+          if ($p.ExitCode -ne 0) { throw "Smoke test failed with exit code $($p.ExitCode)" }
+
+      - name: Upload smoke-test screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-test
+          path: |
+            smoke/
+            ~/AppData/Local/NoorCut/Logs/
+          if-no-files-found: ignore
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: tests/NoorCut.Tests/TestResults/
+          if-no-files-found: ignore
+
+      - name: Zip
+        shell: pwsh
+        run: Compress-Archive -Path out/NoorCut/* -DestinationPath NoorCut-win-x64.zip -CompressionLevel Optimal
+
+      - name: Upload app artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NoorCut-win-x64
+          path: NoorCut-win-x64.zip
+
+      - name: Publish nightly release (main)
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete nightly --yes --cleanup-tag 2>$null
+          $sha = "${{ github.sha }}".Substring(0, 7)
+          gh release create nightly NoorCut-win-x64.zip --prerelease --target ${{ github.sha }} `
+            --title "NoorCut nightly ($sha)" `
+            --notes "Automatic build of main @ $sha. Unzip and run NoorCut.exe (no installer, no .NET install needed). Includes FFmpeg and a sample project. See Docs/ for shortcuts. This is alpha software: keep backups of anything precious."
+
+      - name: Publish tagged release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create ${{ github.ref_name }} NoorCut-win-x64.zip --title "NoorCut ${{ github.ref_name }}" --generate-notes

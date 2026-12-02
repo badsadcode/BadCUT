@@ -1,0 +1,59 @@
+using System.IO;
+using System.Text.Json;
+
+namespace NoorCut.App.Services;
+
+/// <summary>Machine/user-specific settings (NOT stored in projects): recent files, cache, preview, layout.</summary>
+public sealed class AppSettings
+{
+    public List<string> RecentProjects { get; set; } = [];
+    public string? CacheFolder { get; set; }
+    public long CacheLimitMB { get; set; } = 20_000;
+    public int PreviewQuality { get; set; } = 2;  // 1 = full, 2 = half, 4 = quarter
+    public int AutosaveMinutes { get; set; } = 2;
+    public double LeftPanelWidth { get; set; } = 470;
+    public double RightPanelWidth { get; set; } = 420;
+    public double TimelineHeight { get; set; } = 360;
+    public string LastExportFolder { get; set; } = "";
+    public string LastExportPreset { get; set; } = "YouTube 1080p";
+    public bool SnapEnabled { get; set; } = true;
+    public bool RippleEnabled { get; set; }
+    public bool RippleAllTracks { get; set; } = true;
+
+    public static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NoorCut");
+    private static string FilePath => Path.Combine(Folder, "settings.json");
+
+    public static AppSettings Load()
+    {
+        try
+        {
+            if (File.Exists(FilePath)) return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new();
+        }
+        catch (Exception ex)
+        {
+            App.Log("SETTINGS", "Could not read settings, using defaults: " + ex.Message);
+        }
+        return new AppSettings();
+    }
+
+    public void Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(Folder);
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch (Exception ex)
+        {
+            App.Log("SETTINGS", ex.Message);
+        }
+    }
+
+    public void AddRecent(string path)
+    {
+        RecentProjects.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase));
+        RecentProjects.Insert(0, path);
+        if (RecentProjects.Count > 12) RecentProjects.RemoveRange(12, RecentProjects.Count - 12);
+        Save();
+    }
+}

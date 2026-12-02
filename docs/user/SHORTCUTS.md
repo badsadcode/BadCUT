@@ -1,0 +1,53 @@
+# NoorCut keyboard shortcuts
+
+Vegas-inspired defaults. Press **F1** in the app for the live list, **Ctrl+Shift+P** to search every command.
+Customise in `%APPDATA%\NoorCut\keybindings.json` (Tools › Customize keyboard shortcuts), e.g. `{ "edit.split": "S" }`.
+
+| Action | Keys |
+|---|---|
+| Play / pause | Space |
+| Stop & return to start position / Play / Back 1 s | K / L / J |
+| Previous / next frame | ← / → |
+| Previous / next edit point | Ctrl+← / Ctrl+→ |
+| Go to start / end | Home / End |
+| Loop playback on/off | Q |
+| Set loop start / end | I / O |
+| Prerender preview | Shift+B |
+| Split at playhead | S |
+| Delete / ripple delete | Delete / Shift+Delete |
+| Trim start / end to playhead | Alt+[ / Alt+] |
+| Cut / copy / paste / duplicate | Ctrl+X / Ctrl+C / Ctrl+V / Ctrl+D |
+| Undo / redo | Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) |
+| Select all / deselect | Ctrl+A / Esc (Esc during a drag cancels it) |
+| Group / unlink | G / U |
+| Add marker / named region from loop | M / R |
+| Insert title | Ctrl+T |
+| Add video track / audio track | Ctrl+Shift+Q / Ctrl+Q |
+| Snapping on/off | F8 |
+| Auto-ripple on/off | Ctrl+L |
+| Zoom in / out / fit | ↑ / ↓ / Ctrl+Shift+F |
+| Import / export / export frame | Ctrl+I / Ctrl+M / Ctrl+Shift+E |
+| New / open / save / save as | Ctrl+N / Ctrl+O / Ctrl+S / Ctrl+Shift+S |
+| Command palette | Ctrl+Shift+P |
+| Full-screen preview | F11 |
+| Help: shortcuts | F1 |
+
+## Mouse
+
+| Gesture | Does |
+|---|---|
+| Wheel / Shift+Wheel / Ctrl+Wheel | Zoom around cursor / scroll time / scroll tracks |
+| Drag clip | Move (also between tracks of the same kind); linked audio follows |
+| Drag clip edge | Trim (auto-ripple applies to end-trims) |
+| Ctrl+drag edge | Change speed (stretch) |
+| Shift+drag edge at a cut | Roll edit |
+| Alt+drag clip | Slip (change source in/out, clip stays put) |
+| Ctrl+Alt+drag clip | Slide (neighbours adjust) |
+| Drag a top corner triangle | Fade in / out |
+| Drag the thin line on a clip | Opacity (video) / gain (audio) |
+| Overlap two clips | Crossfade |
+| Click empty timeline | Move playhead |
+| Drag on empty timeline | Rubber-band select |
+| Shift+drag on the ruler | Set loop region |
+| Double-click marker | Rename / delete |
+| Right-click | Context menu |

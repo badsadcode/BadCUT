@@ -1,0 +1,465 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using NoorCut.App.Services;
+using NoorCut.Core.Model;
+using Track = NoorCut.Core.Model.Track;
+using NoorCut.Core.Time;
+using NoorCut.Timeline;
+
+namespace NoorCut.App.Controls;
+
+/// <summary>
+/// Context-sensitive inspector: clip (transform, playback, colour, audio, fades, title), track, or project.
+/// Slider drags are one undo transaction; typing a value is one step. With keyframes present, edits
+/// set a keyframe at the playhead (standard NLE behaviour).
+/// </summary>
+public sealed class InspectorPanel : ScrollViewer
+{
+    private readonly StackPanel _root = new() { Margin = new Thickness(12, 6, 12, 16) };
+    private EditorSession _s = null!;
+    private AssetService _assets = null!;
+    private readonly List<Action> _refreshers = [];
+    private string _structureKey = "";
+    private bool _editing;
+
+    public InspectorPanel()
+    {
+        Content = _root;
+        VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+        HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
+    }
+
+    public void Attach(EditorSession s, AssetService assets)
+    {
+        _s = s;
+        _assets = assets;
+        s.SelectionChanged += Rebuild;
+        s.ProjectChanged += () => { if (!_editing) Refresh(); };
+        s.PlayheadChanged += () => { if (!_editing) Refresh(); };
+        Rebuild();
+    }
+
+    private string CurrentKey()
+    {
+        var c = _s.PrimaryClip;
+        if (c != null) return $"clip:{c.Id}:{c.Kind}:{_s.Sequence.FindTrackOf(c)?.Kind}";
+        if (_s.SelectedTrackId is Guid t && _s.Sequence.FindTrack(t) is { } tr) return $"track:{t}:{tr.Kind}";
+        return "project";
+    }
+
+    private void Refresh()
+    {
+        if (CurrentKey() != _structureKey) { Rebuild(); return; }
+        foreach (var r in _refreshers) r();
+    }
+
+    private void Rebuild()
+    {
+        _root.Children.Clear();
+        _refreshers.Clear();
+        _structureKey = CurrentKey();
+        var clip = _s.PrimaryClip;
+        if (clip != null) BuildClip(clip);
+        else if (_s.SelectedTrackId is Guid tid && _s.Sequence.FindTrack(tid) is { } track) BuildTrack(track);
+        else BuildProject();
+    }
+
+    // ------------------------------------------------------------------ builders
+    private void BuildClip(Clip clip)
+    {
+        Guid id = clip.Id;
+        var track = _s.Sequence.FindTrackOf(clip)!;
+        var media = _s.Project.FindMedia(clip.MediaId);
+
+        // Header: thumbnail + name + media summary
+        var header = new Grid { Margin = new Thickness(0, 6, 0, 6) };
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(72) });
+        header.ColumnDefinitions.Add(new ColumnDefinition());
+        var img = new Image { Width = 64, Height = 36, Stretch = Stretch.UniformToFill, Margin = new Thickness(0, 0, 8, 0) };
+        if (media != null) img.Source = _assets.Thumbnail(media, clip.SourceIn);
+        header.Children.Add(new Border { Child = img, CornerRadius = new CornerRadius(4), Background = Res("Bg3"), Width = 64, Height = 36, HorizontalAlignment = HorizontalAlignment.Left, ClipToBounds = true });
+        var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        var nameBox = new TextBox { Text = clip.Name, FontWeight = FontWeights.SemiBold, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(0) };
+        nameBox.LostFocus += (_, _) => { if (nameBox.Text != Get(id)?.Name) _s.Execute("Rename clip", p => C(p, id).Name = nameBox.Text); };
+        nameBox.KeyDown += (_, e) => { if (e.Key == Key.Enter) Keyboard.ClearFocus(); };
+        info.Children.Add(nameBox);
+        string summary = clip.Kind switch
+        {
+            ClipKind.Title => "Title",
+            ClipKind.SolidColor => "Solid colour",
+            _ => media == null ? "Media not found" : media.Summary + "   " + Timecode.Format(media.Duration, media.FrameRate),
+        };
+        info.Children.Add(new TextBlock { Text = summary, Style = (Style)FindResource("Dim"), FontSize = 11 });
+        Grid.SetColumn(info, 1);
+        header.Children.Add(info);
+        _root.Children.Add(header);
+        if (media is { IsMissing: true }) _root.Children.Add(Note($"⚠ Missing file: {media.Path}\nUse File › Relink Missing Media…", "Bad"));
+        if (media is { IsVariableFrameRate: true }) _root.Children.Add(Note("Variable frame rate source — timestamps are respected, frames are conformed to the project rate on output.", "Warn"));
+        if (media?.IsHdr == true) _root.Children.Add(Note("HDR source: HDR→SDR tone mapping is not implemented yet, so colours will look flat.", "Warn"));
+
+        if (track.Kind == TrackKind.Video)
+        {
+            Section("Transform", () => _s.Execute("Reset transform", p => { foreach (var k in new[] { ParamIds.PositionX, ParamIds.PositionY, ParamIds.Scale, ParamIds.Rotation, ParamIds.Opacity }) C(p, id).Params.Remove(k); }));
+            foreach (var d in ParamIds.Video.Where(d => d.Group == "Transform")) ParamRow(id, d);
+        }
+
+        if (clip.Kind == ClipKind.Media && media?.Kind != MediaKind.Image)
+        {
+            Section("Playback", null);
+            var speed = Row("Playback rate");
+            var speedBox = NumberBox(clip.Speed.ToString("0.###", CultureInfo.InvariantCulture), v => _s.Execute("Playback rate", p =>
+            {
+                foreach (var c in EditOps.WithLinked(p.ActiveSequence, [C(p, id)])) EditOps.SetSpeed(p, c, v);
+            }));
+            speed.Children.Add(Place(speedBox, 1));
+            _refreshers.Add(() => { if (!speedBox.IsKeyboardFocused) speedBox.Text = Get(id)?.Speed.ToString("0.###", CultureInfo.InvariantCulture) ?? ""; });
+            var presets = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(110, 2, 0, 4) };
+            foreach (var v in new[] { 0.25, 0.5, 1.0, 1.5, 2.0, 4.0 })
+            {
+                var b = new Button { Content = $"{v}×", Padding = new Thickness(6, 1, 6, 1), MinHeight = 20, FontSize = 11, Margin = new Thickness(0, 0, 3, 0) };
+                b.Click += (_, _) => _s.Execute($"Speed {v}×", p => { foreach (var c in EditOps.WithLinked(p.ActiveSequence, [C(p, id)])) EditOps.SetSpeed(p, c, v); });
+                presets.Children.Add(b);
+            }
+            _root.Children.Add(presets);
+            Check("Reverse", () => Get(id)?.Reverse ?? false, v => _s.Execute("Reverse", p => { foreach (var c in EditOps.WithLinked(p.ActiveSequence, [C(p, id)])) c.Reverse = v; }));
+            if (media?.HasAudio == true)
+                Check("Maintain pitch", () => Get(id)?.PreservePitch ?? true, v => _s.Execute("Maintain pitch", p => { foreach (var c in EditOps.WithLinked(p.ActiveSequence, [C(p, id)])) c.PreservePitch = v; }));
+            _root.Children.Add(Note("Frame blending / optical-flow interpolation: not implemented yet (planned).", "TextFaint"));
+        }
+
+        if (track.Kind == TrackKind.Video && clip.Kind != ClipKind.Title)
+        {
+            Section("Color Grading", () => _s.Execute("Reset colour", p => { foreach (var d in ParamIds.Video.Where(d => d.Group == "Color Grading")) C(p, id).Params.Remove(d.Id); }));
+            foreach (var d in ParamIds.Video.Where(d => d.Group == "Color Grading")) ParamRow(id, d);
+        }
+
+        if (clip.Kind == ClipKind.Title) BuildTitle(id, clip);
+
+        if (track.Kind == TrackKind.Audio)
+        {
+            Section("Audio", () => _s.Execute("Reset audio", p => { C(p, id).Params.Remove(ParamIds.Volume); C(p, id).Params.Remove(ParamIds.Pan); }));
+            foreach (var d in ParamIds.Audio) ParamRow(id, d);
+        }
+
+        Section("Fades", null);
+        SecondsRow("Fade in (s)", () => Get(id)?.FadeIn ?? 0, v => _s.Execute("Fade in", p => EditOps.SetFadeIn(C(p, id), v)));
+        SecondsRow("Fade out (s)", () => Get(id)?.FadeOut ?? 0, v => _s.Execute("Fade out", p => EditOps.SetFadeOut(C(p, id), v)));
+        var curve = Row("Curve");
+        var combo = new ComboBox { ItemsSource = Enum.GetValues<FadeCurve>(), SelectedItem = clip.FadeCurve };
+        combo.SelectionChanged += (_, _) => { if (combo.SelectedItem is FadeCurve fc && Get(id)?.FadeCurve != fc) _s.Execute("Fade curve", p => C(p, id).FadeCurve = fc); };
+        curve.Children.Add(Place(combo, 1, 3));
+        _root.Children.Add(Note("Tip: drag the small triangles on a clip's top corners to fade. Overlap two clips on a track for a crossfade.", "TextFaint"));
+
+        Section("Timing", null);
+        var timing = new TextBlock { Style = (Style)FindResource("Dim"), FontFamily = (FontFamily)FindResource("MonoFont"), FontSize = 11.5 };
+        void UpdateTiming()
+        {
+            var c = Get(id);
+            if (c == null) return;
+            timing.Text = $"Start      {Timecode.Format(c.Start, _s.Fps)}\nEnd        {Timecode.Format(c.End, _s.Fps)}\nDuration   {Timecode.Format(c.Duration, _s.Fps)}\nSource in  {Timecode.Format(c.SourceIn, _s.Fps)}";
+        }
+        UpdateTiming();
+        _refreshers.Add(UpdateTiming);
+        _root.Children.Add(timing);
+    }
+
+    private void BuildTitle(Guid id, Clip clip)
+    {
+        Section("Title", null);
+        var t = clip.Title ?? new TitleSettings();
+        var text = new TextBox { Text = t.Text, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 60, VerticalContentAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 6) };
+        text.LostFocus += (_, _) => { if (Get(id)?.Title?.Text != text.Text) _s.Execute("Title text", p => { var c = C(p, id); c.Title ??= new(); c.Title.Text = text.Text; c.Name = text.Text.Split('\n')[0]; }); };
+        _root.Children.Add(text);
+        var fontRow = Row("Font");
+        var fonts = new ComboBox { ItemsSource = new[] { "Segoe UI", "Arial", "Bahnschrift", "Impact", "Georgia", "Consolas", "Times New Roman", "Verdana" }, SelectedItem = t.FontFamily };
+        fonts.SelectionChanged += (_, _) => { if (fonts.SelectedItem is string f) _s.Execute("Title font", p => C(p, id).Title!.FontFamily = f); };
+        fontRow.Children.Add(Place(fonts, 1, 3));
+        Slider1("Size", 8, 400, () => Get(id)?.Title?.FontSize ?? 96, v => C(_s.Project, id).Title!.FontSize = Math.Round(v), "Title size");
+        Slider1("Vertical position", 0, 1, () => Get(id)?.Title?.VerticalAnchor ?? 0.5, v => C(_s.Project, id).Title!.VerticalAnchor = Math.Round(v, 3), "Title position");
+        Slider1("Outline", 0, 20, () => Get(id)?.Title?.OutlineWidth ?? 0, v => C(_s.Project, id).Title!.OutlineWidth = Math.Round(v, 1), "Title outline");
+        TextRow("Colour (#RRGGBB)", () => Get(id)?.Title?.Color ?? "#FFFFFF", v => _s.Execute("Title colour", p => C(p, id).Title!.Color = v));
+        TextRow("Box colour", () => Get(id)?.Title?.BackgroundColor ?? "", v => _s.Execute("Title box", p => C(p, id).Title!.BackgroundColor = string.IsNullOrWhiteSpace(v) ? null : v));
+        Check("Bold", () => Get(id)?.Title?.Bold ?? true, v => _s.Execute("Title bold", p => C(p, id).Title!.Bold = v));
+        Check("Drop shadow", () => Get(id)?.Title?.Shadow ?? true, v => _s.Execute("Title shadow", p => C(p, id).Title!.Shadow = v));
+        var presets = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+        void Preset(string name, Action<TitleSettings> apply)
+        {
+            var b = new Button { Content = name, Style = (Style)FindResource("SecondaryButton"), Margin = new Thickness(0, 0, 4, 4), Padding = new Thickness(8, 2, 8, 2) };
+            b.Click += (_, _) => _s.Execute("Title preset: " + name, p => apply(C(p, id).Title!));
+            presets.Children.Add(b);
+        }
+        Preset("Centered", s => { s.VerticalAnchor = 0.5; s.FontSize = 110; s.BackgroundColor = null; });
+        Preset("Lower third", s => { s.VerticalAnchor = 0.85; s.FontSize = 54; s.BackgroundColor = "#000000AA"; s.Bold = true; });
+        Preset("Credits", s => { s.VerticalAnchor = 0.5; s.FontSize = 44; s.Bold = false; s.BackgroundColor = null; });
+        _root.Children.Add(presets);
+        _root.Children.Add(Note("Title animation presets: use Opacity / Position / Scale keyframes for now.", "TextFaint"));
+    }
+
+    private void BuildTrack(Track track)
+    {
+        Guid id = track.Id;
+        _root.Children.Add(new TextBlock { Text = $"Track — {track.Name}", Style = (Style)FindResource("SectionHeader"), FontSize = 14 });
+        TextRow("Name", () => T(id)?.Name ?? "", v => _s.Execute("Rename track", p => p.ActiveSequence.FindTrack(id)!.Name = v));
+        TextRow("Colour", () => T(id)?.Color ?? "", v => _s.Execute("Track colour", p => p.ActiveSequence.FindTrack(id)!.Color = v));
+        if (track.Kind == TrackKind.Audio)
+        {
+            Slider1("Volume (dB)", -60, 12, () => T(id)?.VolumeDb ?? 0, v => _s.Project.ActiveSequence.FindTrack(id)!.VolumeDb = Math.Round(v, 1), "Track volume");
+            Slider1("Pan", -1, 1, () => T(id)?.Pan ?? 0, v => _s.Project.ActiveSequence.FindTrack(id)!.Pan = Math.Round(v, 2), "Track pan");
+        }
+        else
+        {
+            Slider1("Opacity (%)", 0, 100, () => T(id)?.Opacity ?? 100, v => _s.Project.ActiveSequence.FindTrack(id)!.Opacity = Math.Round(v, 1), "Track opacity");
+        }
+        Slider1("Height", 28, 240, () => T(id)?.Height ?? 56, v => _s.Project.ActiveSequence.FindTrack(id)!.Height = Math.Round(v), "Track height");
+        _root.Children.Add(Note("Track-level effect chains are planned; today effects live on clips.", "TextFaint"));
+    }
+
+    private void BuildProject()
+    {
+        var p = _s.Project;
+        _root.Children.Add(new TextBlock { Text = "Project", Style = (Style)FindResource("SectionHeader"), FontSize = 14 });
+        TextRow("Name", () => _s.Project.Name, v => _s.Execute("Rename project", pr => pr.Name = v));
+        TextRow("Width", () => _s.Project.Settings.Width.ToString(), v => { if (int.TryParse(v, out var w) && w >= 16 && w <= 8192) _s.Execute("Project width", pr => pr.Settings.Width = w / 2 * 2); });
+        TextRow("Height", () => _s.Project.Settings.Height.ToString(), v => { if (int.TryParse(v, out var h) && h >= 16 && h <= 8192) _s.Execute("Project height", pr => pr.Settings.Height = h / 2 * 2); });
+        var fpsRow = Row("Frame rate");
+        var fps = new ComboBox { ItemsSource = FrameRates.Common.Select(r => FrameRates.Describe(r)).ToList(), SelectedItem = FrameRates.Describe(p.Settings.FrameRate) };
+        fps.SelectionChanged += (_, _) =>
+        {
+            int i = fps.SelectedIndex;
+            if (i >= 0 && FrameRates.Common[i] != _s.Project.Settings.FrameRate) _s.Execute("Project frame rate", pr => pr.Settings.FrameRate = FrameRates.Common[i]);
+        };
+        fpsRow.Children.Add(Place(fps, 1, 3));
+        var presets = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
+        foreach (var (name, w, h) in new[] { ("1080p", 1920, 1080), ("4K", 3840, 2160), ("Vertical", 1080, 1920), ("Square", 1080, 1080), ("720p", 1280, 720) })
+        {
+            var b = new Button { Content = name, Style = (Style)FindResource("SecondaryButton"), Margin = new Thickness(0, 0, 4, 4), Padding = new Thickness(8, 2, 8, 2) };
+            b.Click += (_, _) => _s.Execute($"Project {name}", pr => { pr.Settings.Width = w; pr.Settings.Height = h; });
+            presets.Children.Add(b);
+        }
+        _root.Children.Add(presets);
+        var stats = new TextBlock { Style = (Style)FindResource("Dim"), Margin = new Thickness(0, 10, 0, 0) };
+        void Update() => stats.Text = $"{_s.Project.Media.Count} media files · {_s.Sequence.AllClips.Count()} clips · {_s.Sequence.Tracks.Count} tracks\nDuration {Timecode.Format(_s.Sequence.Duration, _s.Fps)} · Audio {_s.Project.Settings.SampleRate / 1000.0:0.#} kHz stereo";
+        Update();
+        _refreshers.Add(Update);
+        _root.Children.Add(stats);
+        _root.Children.Add(Note("Select a clip to edit transform, speed, colour, audio and fades. Select a track header for track settings.", "TextFaint"));
+    }
+
+    // ------------------------------------------------------------------ row helpers
+    private Clip? Get(Guid id) => _s.Sequence.FindClip(id);
+    private static Clip C(Project p, Guid id) => p.ActiveSequence.FindClip(id) ?? throw new InvalidOperationException("Clip no longer exists.");
+    private Track? T(Guid id) => _s.Sequence.FindTrack(id);
+    private Brush Res(string key) => (Brush)FindResource(key);
+
+    private void Section(string title, Action? reset)
+    {
+        var g = new Grid { Margin = new Thickness(0, 12, 0, 2) };
+        g.Children.Add(new TextBlock { Text = "▾  " + title, Style = (Style)FindResource("SectionHeader"), Margin = new Thickness(0) });
+        if (reset != null)
+        {
+            var b = new Button { Content = new TextBlock { Text = "", Style = (Style)FindResource("Icon"), FontSize = 12 }, HorizontalAlignment = HorizontalAlignment.Right, ToolTip = "Reset section", MinHeight = 20, Padding = new Thickness(4, 1, 4, 1) };
+            b.Click += (_, _) => reset();
+            g.Children.Add(b);
+        }
+        _root.Children.Add(g);
+        _root.Children.Add(new Border { Height = 1, Background = Res("BorderBrush"), Margin = new Thickness(0, 2, 0, 4) });
+    }
+
+    private TextBlock Note(string text, string brush) =>
+        new() { Text = text, Style = (Style)FindResource("Dim"), Foreground = Res(brush), FontSize = 11, Margin = new Thickness(0, 4, 0, 4) };
+
+    private Grid Row(string label)
+    {
+        var g = new Grid { Margin = new Thickness(0, 2, 0, 2), MinHeight = 26 };
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) });
+        g.ColumnDefinitions.Add(new ColumnDefinition());
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(64) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(26) });
+        g.Children.Add(new TextBlock { Text = label, Foreground = Res("TextDim"), VerticalAlignment = VerticalAlignment.Center, FontSize = 12 });
+        _root.Children.Add(g);
+        return g;
+    }
+
+    private static UIElement Place(UIElement e, int col, int span = 1)
+    {
+        Grid.SetColumn(e, col);
+        Grid.SetColumnSpan(e, span);
+        return e;
+    }
+
+    private TextBox NumberBox(string text, Action<double> commit)
+    {
+        var tb = new TextBox { Text = text, HorizontalContentAlignment = HorizontalAlignment.Right, Margin = new Thickness(6, 0, 0, 0) };
+        void Apply()
+        {
+            if (double.TryParse(tb.Text.Replace(',', '.').TrimEnd('%', '×', 'x', '°'), NumberStyles.Float, CultureInfo.InvariantCulture, out var v)) commit(v);
+        }
+        tb.KeyDown += (_, e) => { if (e.Key == Key.Enter) { Apply(); Keyboard.ClearFocus(); } };
+        tb.LostKeyboardFocus += (_, _) => Apply();
+        return tb;
+    }
+
+    /// <summary>A keyframeable parameter: slider + number box + keyframe diamond.</summary>
+    private void ParamRow(Guid id, ParamDescriptor d)
+    {
+        var row = Row(d.Label);
+        var slider = new Slider { Minimum = d.Min, Maximum = d.Max, VerticalAlignment = VerticalAlignment.Center, SmallChange = d.Step, LargeChange = (d.Max - d.Min) / 20 };
+        // Position sliders: show a useful range around zero rather than ±4000 px.
+        if (d.Id is ParamIds.PositionX) { slider.Minimum = -_s.Project.Settings.Width; slider.Maximum = _s.Project.Settings.Width; }
+        if (d.Id is ParamIds.PositionY) { slider.Minimum = -_s.Project.Settings.Height; slider.Maximum = _s.Project.Settings.Height; }
+        bool updating = false;
+        double Current() => Get(id) is { } c ? c.Param(d.Id, Math.Clamp(_s.Playhead, c.Start, c.End)) : d.Default;
+        var box = NumberBox("", v => _s.Execute(d.Label, p => SetParam(p, id, d.Id, Math.Clamp(v, d.Min, d.Max))));
+        var key = new ToggleButton { Content = new TextBlock { Text = "", Style = (Style)FindResource("Icon"), FontSize = 11 }, ToolTip = "Toggle keyframe at playhead", MinHeight = 20, Padding = new Thickness(3, 1, 3, 1), Margin = new Thickness(4, 0, 0, 0) };
+        slider.PreviewMouseLeftButtonDown += (_, _) => { if (!_s.History.InTransaction) { _editing = true; _s.History.Begin(d.Label); } };
+        slider.PreviewMouseLeftButtonUp += (_, _) => { if (_editing) { _editing = false; _s.History.Commit(); Refresh(); } };
+        slider.LostMouseCapture += (_, _) => { if (_editing && Mouse.LeftButton != MouseButtonState.Pressed) { _editing = false; _s.History.Commit(); Refresh(); } };
+        slider.ValueChanged += (_, e) =>
+        {
+            if (updating) return;
+            double v = Math.Round(e.NewValue / d.Step) * d.Step;
+            if (_editing) { SetParam(_s.Project, id, d.Id, v); _s.History.NotifyLiveChange(); box.Text = Format(v, d); }
+            else _s.Execute(d.Label, p => SetParam(p, id, d.Id, v));
+        };
+        key.Click += (_, _) => _s.Execute("Keyframe " + d.Label, p =>
+        {
+            var c = C(p, id);
+            var av = c.GetOrCreateParam(d.Id);
+            long local = Math.Clamp(FrameRates.SnapToFrame(_s.Playhead, p.Settings.FrameRate), c.Start, c.End) - c.Start;
+            var existing = av.Keyframes.FirstOrDefault(k => k.Time == local);
+            if (existing != null)
+            {
+                av.Keyframes.Remove(existing);
+                if (av.Keyframes.Count == 0) av.Value = existing.Value;
+            }
+            else
+            {
+                av.SetKeyframe(local, av.Evaluate(local), Interpolation.Smooth);
+            }
+        });
+        var interp = new ContextMenu();
+        foreach (var mode in Enum.GetValues<Interpolation>())
+        {
+            var mi = new MenuItem { Header = $"Interpolation: {mode}" };
+            mi.Click += (_, _) => _s.Execute("Keyframe interpolation", p =>
+            {
+                var c = C(p, id);
+                if (!c.Params.TryGetValue(d.Id, out var av)) return;
+                long local = _s.Playhead - c.Start;
+                // Applies to the segment the playhead is in (or the key at the playhead).
+                var k = av.Keyframes.LastOrDefault(k => k.Time <= local) ?? av.Keyframes.FirstOrDefault();
+                if (k != null) k.Interp = mode;
+            });
+            interp.Items.Add(mi);
+        }
+        var clear = new MenuItem { Header = "Remove all keyframes" };
+        clear.Click += (_, _) => _s.Execute("Clear keyframes", p => { var c = C(p, id); if (c.Params.TryGetValue(d.Id, out var av)) { av.Value = av.Evaluate(_s.Playhead - c.Start); av.Keyframes.Clear(); } });
+        interp.Items.Add(new Separator());
+        interp.Items.Add(clear);
+        key.ContextMenu = interp;
+
+        row.Children.Add(Place(slider, 1));
+        row.Children.Add(Place(box, 2));
+        row.Children.Add(Place(key, 3));
+        void Update()
+        {
+            updating = true;
+            double v = Current();
+            slider.Value = Math.Clamp(v, slider.Minimum, slider.Maximum);
+            if (!box.IsKeyboardFocused) box.Text = Format(v, d);
+            var c = Get(id);
+            var av = c != null && c.Params.TryGetValue(d.Id, out var a) ? a : null;
+            long local = c == null ? 0 : FrameRates.SnapToFrame(_s.Playhead, _s.Fps) - c.Start;
+            key.IsChecked = av?.Keyframes.Any(k => k.Time == local) == true;
+            key.Opacity = av?.IsAnimated == true ? 1 : 0.45;
+            updating = false;
+        }
+        Update();
+        _refreshers.Add(Update);
+    }
+
+    private void SetParam(Project p, Guid id, string paramId, double v)
+    {
+        var c = C(p, id);
+        var av = c.GetOrCreateParam(paramId);
+        if (av.IsAnimated)
+        {
+            long local = Math.Clamp(FrameRates.SnapToFrame(_s.Playhead, p.Settings.FrameRate), c.Start, c.End) - c.Start;
+            var existing = av.Keyframes.FirstOrDefault(k => k.Time == local);
+            if (existing != null) existing.Value = v; else av.SetKeyframe(local, v, Interpolation.Smooth);
+        }
+        else
+        {
+            av.Value = v;
+        }
+    }
+
+    private static string Format(double v, ParamDescriptor d) =>
+        (d.Step >= 1 ? v.ToString("0", CultureInfo.InvariantCulture) : d.Step >= 0.1 ? v.ToString("0.0", CultureInfo.InvariantCulture) : v.ToString("0.00", CultureInfo.InvariantCulture)) + (d.Unit is "%" or "°" ? d.Unit : "");
+
+    /// <summary>Non-keyframed slider for plain properties (title size, track volume…).</summary>
+    private void Slider1(string label, double min, double max, Func<double> get, Action<double> setLive, string undoLabel)
+    {
+        var row = Row(label);
+        var slider = new Slider { Minimum = min, Maximum = max, VerticalAlignment = VerticalAlignment.Center };
+        var box = NumberBox("", v => _s.Execute(undoLabel, _ => setLive(Math.Clamp(v, min, max))));
+        bool updating = false;
+        slider.PreviewMouseLeftButtonDown += (_, _) => { if (!_s.History.InTransaction) { _editing = true; _s.History.Begin(undoLabel); } };
+        slider.PreviewMouseLeftButtonUp += (_, _) => { if (_editing) { _editing = false; _s.History.Commit(); Refresh(); } };
+        slider.ValueChanged += (_, e) =>
+        {
+            if (updating) return;
+            if (_editing) { setLive(e.NewValue); _s.History.NotifyLiveChange(); box.Text = get().ToString("0.##", CultureInfo.InvariantCulture); }
+            else _s.Execute(undoLabel, _ => setLive(e.NewValue));
+        };
+        row.Children.Add(Place(slider, 1));
+        row.Children.Add(Place(box, 2));
+        void Update()
+        {
+            updating = true;
+            slider.Value = Math.Clamp(get(), min, max);
+            if (!box.IsKeyboardFocused) box.Text = get().ToString("0.##", CultureInfo.InvariantCulture);
+            updating = false;
+        }
+        Update();
+        _refreshers.Add(Update);
+    }
+
+    private void SecondsRow(string label, Func<long> get, Action<long> set)
+    {
+        var row = Row(label);
+        var box = NumberBox("", v => set(Flicks.FromSeconds(Math.Max(0, v))));
+        row.Children.Add(Place(box, 2));
+        void Update() { if (!box.IsKeyboardFocused) box.Text = Flicks.ToSeconds(get()).ToString("0.00", CultureInfo.InvariantCulture); }
+        Update();
+        _refreshers.Add(Update);
+    }
+
+    private void TextRow(string label, Func<string> get, Action<string> set)
+    {
+        var row = Row(label);
+        var tb = new TextBox();
+        tb.KeyDown += (_, e) => { if (e.Key == Key.Enter) Keyboard.ClearFocus(); };
+        tb.LostKeyboardFocus += (_, _) => { if (tb.Text != get()) set(tb.Text.Trim()); };
+        row.Children.Add(Place(tb, 1, 3));
+        void Update() { if (!tb.IsKeyboardFocused) tb.Text = get(); }
+        Update();
+        _refreshers.Add(Update);
+    }
+
+    private void Check(string label, Func<bool> get, Action<bool> set)
+    {
+        var cb = new CheckBox { Content = label, Margin = new Thickness(110, 4, 0, 4) };
+        bool updating = false;
+        cb.Checked += (_, _) => { if (!updating) set(true); };
+        cb.Unchecked += (_, _) => { if (!updating) set(false); };
+        _root.Children.Add(cb);
+        void Update() { updating = true; cb.IsChecked = get(); updating = false; }
+        Update();
+        _refreshers.Add(Update);
+    }
+}

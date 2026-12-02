@@ -1,0 +1,24 @@
+# NoorCut devlog
+
+The pretty version lives at the GitHub Pages site (`docs/site/`). This is the short version for the repo.
+
+## #1 — 2026-12-02 · "We built a video editor on a Wednesday. Mostly."
+
+**Built:** rational/flick time model, project format with atomic saves + backups + autosave/crash recovery, snapshot
+undo/redo with drag transactions, edit operations (split/trim/ripple/roll/slip/slide/crossfade/speed/keyframes),
+FFmpeg media probing + thumbnail/waveform cache, real hardware-encoder detection, a filter-graph export engine with
+presets/queue/cancel/validation, a WPF editor (timeline, inspector, mixer, bins, palette, shortcuts), a procedural
+sample-project generator, Windows CI that builds, tests, launches the app and screenshots it.
+
+**Proved with tests (72):** an hour of 29.97 fps lands on the exact frame; A/V sync survives trim + offset + export
+within one frame; a 5 s/60 fps export has exactly 300 frames; crossfade midpoints are actually blended; cancelled
+exports leave no files; existing files are never silently overwritten; projects survive save/reload/relocation.
+
+**Bloopers:** titles rendered as opaque black boxes (FFmpeg colour source drops `@0` alpha unless `format=rgba`
+follows); computed properties doubled the project file (91 KB → 21 KB); the sync test's beep was 1/8 volume;
+loop-region drags weren't undoable (mutation before `Begin`); the "VFR" test clip was CFR.
+
+**Interim / not yet:** preview is exact-frame-when-paused + prerendered playback, not real-time GPU; no meters,
+scopes or NoorFX effects yet. FFmpeg ≥7 code path (`-/filter_complex`) is exercised by Windows CI, not locally.
+
+**Next:** Milestone 2 — native decode → D3D11 compositor → WASAPI-clocked real-time playback.

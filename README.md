@@ -1,0 +1,72 @@
+# NoorCut
+
+**A non-destructive video editor for game trailers, devlogs and everyday cuts.** Windows · C#/.NET 8 · WPF · FFmpeg.
+A Bad Ideas Works production — *where bad ideas receive suspiciously serious engineering.*
+
+> **Status: Milestone 1 (alpha).** The full edit → save → reopen → export loop works on real media.
+> The real-time GPU preview engine is **not** built yet — see [What works today](#what-works-today) and the [roadmap](docs/ROADMAP.md).
+
+## Download
+
+Every push to `main` builds a ready-to-run zip on GitHub Actions:
+**Releases → `nightly` → `NoorCut-win-x64.zip`**. Unzip, run `NoorCut.exe`. No installer, no .NET install, no login.
+FFmpeg and a sample project (`Samples/Northern Frontier (Demo).noorcut`) are included.
+
+## What works today
+
+| Area | Status |
+|---|---|
+| Projects | New / open / save / save-as, versioned `.noorcut` JSON, **atomic saves** + 3 rotating backups, autosave + crash recovery, relative paths (move the folder, it still opens), relink missing media, collect-media archive |
+| Media | Import via FFmpeg probe (MP4/MOV/MKV/AVI/WebM, H.264/HEVC/AV1/ProRes/DNxHR…, WAV/FLAC/MP3/AAC, PNG/JPEG/TIFF/EXR), container vs codec shown separately, VFR detection, alpha, HDR flagged, bins/search/tags/favorites/unused/missing, cached thumbnails + waveforms |
+| Timeline | Multiple video/audio tracks, mute/solo/lock/hide/height, drag from bin or Explorer, linked A/V, split (S), trim, ripple (with scope + locked-track protection), roll, slip, slide, move across tracks, snapping, copy/paste/duplicate, markers, named regions, loop range, zoom around cursor |
+| Fades & crossfades | Fade handles on clip corners, overlap = crossfade (video dissolve / equal-power audio), opacity & gain lines you drag directly on the clip |
+| Speed | 0.05×–20×, Ctrl-drag edge to stretch, reverse, pitch-preserving audio |
+| Effects | Transform (position, scale, rotation, opacity), colour (exposure, contrast, saturation, temperature, tint) — all **keyframeable** (linear / hold / smooth / bezier) |
+| Titles | Text, font, size, colour, outline, shadow, box, lower-third/credits presets |
+| Audio | Clip gain/pan, track volume/pan, master, mixer panel |
+| Export | MP4 H.264/HEVC/AV1, WebM VP9/AV1, MOV ProRes (incl. 4444 alpha) / DNxHR, FFV1 MKV, PNG sequence, WAV/FLAC/MP3; presets (YouTube 1080p/4K, trailer 1080p60, vertical, Discord 10 MB, archival); **hardware encoders are tested for real** (NVENC/AMF/QSV) with honest software fallback; render queue, cancel, renders to a temp file and never silently overwrites; output duration validated |
+| Preview | *Interim:* exact composited frame while paused (same render path as export); playback via a fast prerender with synced audio |
+| UI | Dark graphite theme, command palette (Ctrl+Shift+P), Vegas-style shortcuts (customisable JSON), context menus, full-screen preview on a 2nd monitor |
+
+**Not yet (and not faked):** real-time GPU compositor & hardware decode, audio engine/meters/LUFS, scopes, the NoorFX effect library (blur, LUT, VHS…), masks/keying, nested sequences, proxies, transcription, subtitles. See [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## Build & run
+
+Requirements: Windows 10/11 x64, [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0), FFmpeg (`ffmpeg.exe` + `ffprobe.exe`).
+
+```powershell
+git clone https://github.com/badsadcode/NoortCut
+cd NoortCut
+./build/get-ffmpeg.ps1 -Destination src/NoorCut.App/bin/Debug/net8.0-windows/win-x64/ffmpeg   # or put FFmpeg on PATH
+dotnet run --project src/NoorCut.App
+```
+
+Tests (also run on Linux — the core is UI-free):
+
+```bash
+dotnet test tests/NoorCut.Tests
+```
+
+Integration tests generate real media with FFmpeg (60 fps, 29.97 fps MKV, VFR, ProRes 4444 alpha, stills, WAV) and render/measure real exports (A/V sync, crossfade pixels, exact durations). Set `NOORCUT_REQUIRE_FFMPEG=1` to fail instead of skip when FFmpeg is missing.
+
+Sample project + rendered demo trailer:
+
+```bash
+dotnet run --project tools/NoorCut.SampleGen -- ./Samples --render
+```
+
+## Repository map
+
+```
+src/NoorCut.Core       time (rational/flicks), domain model, JSON format, undo/redo   — no UI, no FFmpeg
+src/NoorCut.Timeline   edit operations, snapping, deterministic timeline evaluation
+src/NoorCut.Project    save/load/migrate, backups, autosave/recovery, relink, collect
+src/NoorCut.Media      FFmpeg location, probing, thumbnail/waveform cache, encoder detection
+src/NoorCut.Export     filter-graph compiler, export runner + queue, frame renderer, presets
+src/NoorCut.App        WPF shell: timeline, inspector, preview, mixer, dialogs
+tests/NoorCut.Tests    unit + real-media integration tests
+tools/NoorCut.SampleGen  procedural CC0 sample media + demo project
+docs/                  architecture, roadmap, user docs, devlog site
+```
+
+More: [Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) · [Shortcuts](docs/user/SHORTCUTS.md) · [Getting started](docs/user/GETTING-STARTED.md) · [Devlog](DEVLOG.md) · [Third-party notices](THIRD-PARTY-NOTICES.md)

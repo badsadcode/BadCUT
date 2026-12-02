@@ -1,0 +1,65 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Threading;
+
+namespace NoorCut.App;
+
+public partial class App : Application
+{
+    public static string LogDir { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NoorCut", "Logs");
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        Directory.CreateDirectory(LogDir);
+        DispatcherUnhandledException += OnUnhandled;
+        AppDomain.CurrentDomain.UnhandledException += (_, a) => Log("FATAL", a.ExceptionObject?.ToString() ?? "unknown");
+        TaskScheduler.UnobservedTaskException += (_, a) => { Log("TASK", a.Exception.ToString()); a.SetObserved(); };
+        base.OnStartup(e);
+        var win = new MainWindow();
+        MainWindow = win;
+        if (e.Args.Length >= 2 && e.Args[0] == "--smoke-test")
+        {
+            // CI: launch the real UI, exercise it, screenshot it, exit with a status code. No dialogs.
+            IsSmokeTest = true;
+            win.Show();
+            _ = RunSmokeAsync(win, e.Args[1], e.Args.Length > 2 ? e.Args[2] : null);
+            return;
+        }
+        win.Show();
+        win.StartupWithArgs(e.Args);
+    }
+
+    public static bool IsSmokeTest { get; private set; }
+
+    private async Task RunSmokeAsync(MainWindow win, string outDir, string? project)
+    {
+        int code = await win.RunSmokeTestAsync(outDir, project);
+        Shutdown(code);
+    }
+
+    private void OnUnhandled(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        Log("UI", e.Exception.ToString());
+        if (IsSmokeTest)
+        {
+            Console.Error.WriteLine(e.Exception);
+            Environment.Exit(3);
+        }
+        // Keep the editor alive: the autosave is the safety net. Tell the user what happened.
+        MessageBox.Show($"Something went wrong, but NoorCut kept running:\n\n{e.Exception.Message}\n\nDetails were written to:\n{LogDir}",
+            "NoorCut", MessageBoxButton.OK, MessageBoxImage.Warning);
+        e.Handled = true;
+    }
+
+    public static void Log(string category, string message)
+    {
+        try
+        {
+            File.AppendAllText(Path.Combine(LogDir, $"noorcut_{DateTime.Now:yyyyMMdd}.log"), $"[{DateTime.Now:HH:mm:ss}] {category}: {message}{Environment.NewLine}");
+        }
+        catch
+        {
+            // logging must never crash the app
+        }
+    }
+}

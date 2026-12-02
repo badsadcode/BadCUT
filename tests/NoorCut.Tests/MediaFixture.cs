@@ -1,0 +1,111 @@
+using System.Buffers.Binary;
+using NoorCut.Media;
+
+namespace NoorCut.Tests;
+
+/// <summary>
+/// Generates representative real media with FFmpeg once per test run: CFR 60 fps with audio, 29.97 fps MKV,
+/// a variable-frame-rate "phone" clip, a 4:4:4:4 ProRes clip with alpha, a PNG still, a WAV, a corrupt file,
+/// and a sync clip (white flash + 1 kHz beep at exactly 2.000 s).
+/// Integration tests are skipped (early return) when FFmpeg is absent, unless NOORCUT_REQUIRE_FFMPEG=1.
+/// </summary>
+public sealed class MediaFixture : IDisposable
+{
+    public FfmpegTools? Tools { get; }
+    public string Dir { get; } = Path.Combine(Path.GetTempPath(), "noorcut-media-" + Guid.NewGuid().ToString("N")[..8], "Mëdia 🎞");
+    public string Cfr60 => Path.Combine(Dir, "gameplay_60fps.mp4");
+    public string Ntsc => Path.Combine(Dir, "camera_29.97.mkv");
+    public string Vfr => Path.Combine(Dir, "phone_vfr.mp4");
+    public string Alpha => Path.Combine(Dir, "overlay_alpha.mov");
+    public string Still => Path.Combine(Dir, "still.png");
+    public string Wav => Path.Combine(Dir, "music.wav");
+    public string Corrupt => Path.Combine(Dir, "corrupt.mp4");
+    public string Sync => Path.Combine(Dir, "sync_flash_beep.mp4");
+    public string Red => Path.Combine(Dir, "red.mp4");
+    public string Blue => Path.Combine(Dir, "blue.mp4");
+
+    public MediaFixture()
+    {
+        Tools = FfmpegTools.TryLocate();
+        if (Tools == null)
+        {
+            if (Environment.GetEnvironmentVariable("NOORCUT_REQUIRE_FFMPEG") == "1")
+                throw new InvalidOperationException("NOORCUT_REQUIRE_FFMPEG=1 but FFmpeg was not found.");
+            return;
+        }
+        Directory.CreateDirectory(Dir);
+        Gen("-f lavfi -i testsrc2=s=1280x720:r=60:d=6 -f lavfi -i sine=f=330:d=6:sample_rate=48000 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 120 -c:a aac -shortest", Cfr60);
+        Gen("-f lavfi -i testsrc=s=640x360:r=30000/1001:d=5 -f lavfi -i sine=f=550:d=5:sample_rate=44100 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a flac -shortest", Ntsc);
+        Gen("-f lavfi -i testsrc2=s=480x854:r=60:d=4 -vf \"select='lt(n\\,60)+not(mod(n\\,3))'\" -fps_mode vfr -c:v libx264 -preset ultrafast -pix_fmt yuv420p", Vfr);
+        Gen("-f lavfi -i \"color=c=green@0.5:s=320x240:r=30:d=2,format=yuva444p10le\" -c:v prores_ks -profile:v 4444 -pix_fmt yuva444p10le", Alpha);
+        Gen("-f lavfi -i color=c=orange:s=1920x1080 -frames:v 1", Still);
+        Gen("-f lavfi -i sine=f=220:d=8:sample_rate=48000 -ac 2 -c:a pcm_s16le", Wav);
+        Gen("-f lavfi -i color=c=red:s=320x180:r=30:d=3 -f lavfi -i sine=f=200:d=3 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -shortest", Red);
+        Gen("-f lavfi -i color=c=blue:s=320x180:r=30:d=3 -f lavfi -i sine=f=300:d=3 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -shortest", Blue);
+        // Sync clip: black video with a white frame at 2.000 s, silence with a 1 kHz beep starting at 2.000 s.
+        Gen("-f lavfi -i \"color=c=black:s=320x180:r=60:d=4,drawbox=c=white:t=fill:enable='between(t,2,2.016)'\" " +
+            "-f lavfi -i \"sine=f=1000:sample_rate=48000:d=4,volume='if(between(t,2,2.1),1,0)':eval=frame\" " +
+            "-c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 30 -c:a pcm_s16le -shortest", Sync.Replace(".mp4", ".mov"));
+        File.Move(Sync.Replace(".mp4", ".mov"), Sync);
+        File.WriteAllBytes(Corrupt, [0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    }
+
+    private void Gen(string args, string output)
+    {
+        var argList = SplitArgs(args).Prepend("-y").Prepend("error").Prepend("-v").Append(output).ToArray();
+        var r = FfmpegTools.RunAsync(Tools!.FfmpegPath, argList, false, CancellationToken.None).GetAwaiter().GetResult();
+        if (r.ExitCode != 0) throw new InvalidOperationException($"Could not generate {Path.GetFileName(output)}: {r.StdErr}");
+    }
+
+    private static IEnumerable<string> SplitArgs(string s)
+    {
+        var cur = new System.Text.StringBuilder();
+        bool q = false;
+        foreach (char ch in s)
+        {
+            if (ch == '"') { q = !q; continue; }
+            if (ch == ' ' && !q) { if (cur.Length > 0) { yield return cur.ToString(); cur.Clear(); } continue; }
+            cur.Append(ch);
+        }
+        if (cur.Length > 0) yield return cur.ToString();
+    }
+
+    /// <summary>Average luma per frame (tiny 16x9 gray decode).</summary>
+    public double[] FrameLuma(string file)
+    {
+        var r = Tools!.RunFfmpegAsync(["-v", "error", "-i", file, "-vf", "scale=16:9,format=gray", "-f", "rawvideo", "pipe:1"], default, binaryStdout: true).GetAwaiter().GetResult();
+        var b = r.StdOutBytes!;
+        int n = b.Length / 144;
+        var res = new double[n];
+        for (int i = 0; i < n; i++) { double s = 0; for (int j = 0; j < 144; j++) s += b[i * 144 + j]; res[i] = s / 144; }
+        return res;
+    }
+
+    /// <summary>Average RGB of one frame at time t.</summary>
+    public (double R, double G, double B) FrameColor(string file, double t)
+    {
+        var r = Tools!.RunFfmpegAsync(["-v", "error", "-ss", t.ToString(System.Globalization.CultureInfo.InvariantCulture), "-i", file, "-frames:v", "1", "-vf", "scale=8:8,format=rgb24", "-f", "rawvideo", "pipe:1"], default, binaryStdout: true).GetAwaiter().GetResult();
+        var b = r.StdOutBytes!;
+        double R = 0, G = 0, B = 0;
+        for (int i = 0; i < 64; i++) { R += b[i * 3]; G += b[i * 3 + 1]; B += b[i * 3 + 2]; }
+        return (R / 64, G / 64, B / 64);
+    }
+
+    /// <summary>Mono 48 kHz samples of the audio track.</summary>
+    public float[] Audio(string file)
+    {
+        var r = Tools!.RunFfmpegAsync(["-v", "error", "-i", file, "-vn", "-ac", "1", "-ar", "48000", "-f", "s16le", "pipe:1"], default, binaryStdout: true).GetAwaiter().GetResult();
+        var b = r.StdOutBytes!;
+        var s = new float[b.Length / 2];
+        for (int i = 0; i < s.Length; i++) s[i] = BinaryPrimitives.ReadInt16LittleEndian(b.AsSpan(i * 2)) / 32768f;
+        return s;
+    }
+
+    public void Dispose()
+    {
+        try { Directory.Delete(Path.GetDirectoryName(Dir)!, true); } catch { }
+    }
+}
+
+[CollectionDefinition("media")]
+public class MediaCollection : ICollectionFixture<MediaFixture> { }

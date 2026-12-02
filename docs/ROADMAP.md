@@ -1,0 +1,44 @@
+# Roadmap
+
+Honest status. ✅ done · 🟡 partial/interim · ⬜ not started.
+
+## Milestone 1 — "the loop works" (this release)
+✅ Rational/flick time, project model, snapshot undo/redo with transactions
+✅ Edit ops: split, trim, ripple (scoped, lock-protected), roll, slip, slide, move, duplicate, copy/paste, insert gap, overwrite
+✅ Crossfades by overlap, fade handles, opacity/gain lines, speed/reverse, keyframes (linear/hold/smooth/bezier)
+✅ Save/load/migrate, atomic save, backups, autosave, crash recovery, relative paths, relink, collect media
+✅ FFmpeg probe, thumbnails, waveforms, cache with invalidation + clean command
+✅ Export: containers/codecs/presets, HW-encoder detection with real test encodes, queue, cancel, validation, batch regions
+✅ Titles (drawtext), solid colours, markers, regions, loop range
+✅ WPF shell: timeline, inspector, mixer, bins, palette, shortcuts, full-screen preview
+🟡 Preview: exact frames while paused + prerendered playback (not real-time compositing)
+🟡 Audio mixer: volume/pan/mute/solo; no meters yet
+
+## Milestone 2 — real-time engine
+⬜ Native FFmpeg (libav*) demux/decode via maintained bindings, D3D11VA/NVDEC hardware decode with per-stage CPU fallback
+⬜ Frame cache with generation IDs, bounded async queues, accurate seek (keyframe → decode forward), B-frame handling
+⬜ D3D11 compositor + D3DImage/shared-surface preview; device-loss handling
+⬜ WASAPI playback with audio-driven clock, drift correction; peak meters, LUFS (integrated/short-term), true peak
+⬜ Voice-over recording, ducking, audio effect chains (EQ, compressor, limiter, gate, reverb, delay, de-esser, NR)
+⬜ Proxies (auto/on-demand), background prerender of complex regions
+
+## Milestone 3 — NoorFX & finishing
+⬜ HLSL effect API with typed params/presets, sandboxed shader failures
+⬜ Curves, wheels, LUT (.cube), blur/sharpen/glow/vignette/grain/CA/pixelate/lens/shake, VHS/CRT/old film/glitch/PS1
+⬜ Masks (rect/ellipse/polygon, feather), chroma key, blend modes, perspective
+⬜ Scopes (histogram, parade, waveform, vectorscope, spectrum) measured on the composited GPU frame
+⬜ Wipes and other transitions with easing curves
+⬜ Freeze frame, variable speed curves, frame blending / optical flow (labelled quality modes)
+
+## Milestone 4 — quality of life
+⬜ Nested sequences / compound clips (recursion-safe), alternative takes
+⬜ Scene-change & silence detection with editable proposed cuts, optional whisper.cpp transcription
+⬜ Subtitles (SRT/VTT import/export, burn-in, soft subs)
+⬜ Dockable/detachable panels & workspace presets, light theme, in-app shortcut editor, recent-project thumbnails
+⬜ Smart rendering / stream copy when provably safe
+⬜ Validated HDR workflow
+
+## Distribution checklist (before any public release)
+⬜ Choose NoorCut's own licence (currently "all rights reserved")
+⬜ Decide GPL vs LGPL FFmpeg build and fulfil its obligations (see THIRD-PARTY-NOTICES.md)
+⬜ Code signing, installer (optional — the zip already works)
