@@ -219,3 +219,22 @@ public class TitleTests(MediaFixture fx)
         Assert.True(c.R > 180 && c.G < 90, $"footage should show through the title, got {c}");
     }
 }
+
+public class FilterGraphTests
+{
+    [Fact]
+    public void AnimatedScale_KeepsFrameSizeConstant()
+    {
+        // FFmpeg >= 7 errors on mid-stream frame-size changes ("Invalid argument"); animated scale must use
+        // the fixed-size pad+zoompan path, never a per-frame scale.
+        var (p, seq, m) = ProjectWithMedia(10, audio: false);
+        var c = EditOps.PlaceMedia(p, seq, m, 0, seq.V1(), null)[0];
+        c.GetOrCreateParam(ParamIds.Scale).SetKeyframe(0, 100);
+        c.GetOrCreateParam(ParamIds.Scale).SetKeyframe(Sec(2), 150);
+        var prof = new ExportProfile { Width = 320, Height = 180, AudioCodec = AudioCodec.None, PreferHardware = false };
+        var plan = FilterGraphBuilder.Build(p, seq, prof, new EncoderInfo("libx264", VideoCodecFamily.H264, false, "CPU"), 0, seq.Duration, Path.GetTempPath());
+        Assert.Contains("zoompan=", plan.FilterGraph);
+        Assert.Contains("s=480x270", plan.FilterGraph);          // 320x180 fitted * 1.5 max scale
+        Assert.DoesNotContain("eval=frame", plan.FilterGraph.Split("[v0]")[0]);
+    }
+}

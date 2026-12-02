@@ -232,11 +232,32 @@ public static class FilterGraphBuilder
         }
         sb.Append(",format=yuva420p");
 
-        // Scale (+keyframes) relative to the fitted size.
-        if (c.Params.TryGetValue(ParamIds.Scale, out var sc) && (sc.IsAnimated || Math.Abs(sc.Value - 100) > 1e-6))
+        // Scale relative to the fitted size.
+        if (c.Params.TryGetValue(ParamIds.Scale, out var sc) && sc.IsAnimated)
         {
-            string se = ExprBuilder.Build(sc, "t");
-            sb.Append($",scale=w='max(2\\,trunc(iw*({se})/100/2)*2)':h='max(2\\,trunc(ih*({se})/100/2)*2)'{(sc.IsAnimated ? ":eval=frame" : "")}");
+            // Animated scale must NOT change the frame size per frame: FFmpeg >= 7 rejects mid-stream size
+            // changes. Pad onto a fixed transparent canvas and zoom with zoompan, whose output size is constant.
+            var (fw, fh) = FittedSize(c, media, W, H);
+            double maxS = 0, minS = double.MaxValue;
+            for (int i = 0; i <= 64; i++)
+            {
+                double v = sc.Evaluate(c.Duration * i / 64) / 100.0;
+                maxS = Math.Max(maxS, v); minS = Math.Min(minS, v);
+            }
+            foreach (var k in sc.Keyframes) { maxS = Math.Max(maxS, k.Value / 100.0); minS = Math.Min(minS, k.Value / 100.0); }
+            maxS = Math.Max(maxS, 0.02);
+            if (minS < maxS / 8) { plan.Warnings.Add($"'{c.Name}': scale animation range limited to 8:1 in export."); minS = maxS / 8; }
+            minS = Math.Max(minS, 0.0025);
+            int ow = Even(fw * maxS), oh = Even(fh * maxS);
+            int pw = Even(fw * maxS / minS), ph = Even(fh * maxS / minS);
+            string se = ExprBuilder.Build(sc, "it", v => Math.Max(v / 100.0, minS) / minS);
+            sb.Append($",pad=w={pw}:h={ph}:x=(ow-iw)/2:y=(oh-ih)/2:color=black@0");
+            sb.Append($",zoompan=z='{se}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s={ow}x{oh}:fps={fps},format=yuva420p");
+        }
+        else if (sc != null && Math.Abs(sc.Value - 100) > 1e-6)
+        {
+            string f = N(sc.Value / 100.0);
+            sb.Append($",scale=w='max(2\\,trunc(iw*{f}/2)*2)':h='max(2\\,trunc(ih*{f}/2)*2)'");
         }
         if (c.Params.TryGetValue(ParamIds.Rotation, out var rot) && (rot.IsAnimated || Math.Abs(rot.Value) > 1e-6))
         {
@@ -280,6 +301,14 @@ public static class FilterGraphBuilder
             if (o < 0.9999) sb.Append($",colorchannelmixer=aa={N(Math.Clamp(o, 0, 1))}");
         }
         return sb.ToString();
+    }
+
+    /// <summary>The clip's size after "fit into frame" — mirrors the scale expression used in the chain.</summary>
+    private static (int W, int H) FittedSize(Clip c, MediaAsset? media, int W, int H)
+    {
+        if (c.Kind != ClipKind.Media || media == null || media.Width <= 0 || media.Height <= 0) return (W, H);
+        double fit = Math.Min(W / (double)media.Width, H / (double)media.Height);
+        return ((int)Math.Floor(media.Width * fit / 2) * 2, (int)Math.Floor(media.Height * fit / 2) * 2);
     }
 
     private static string AddVideoEncoderArgs(ExportPlan plan, ExportProfile prof, EncoderInfo? enc, Rational fps, long len)

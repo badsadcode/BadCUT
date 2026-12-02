@@ -10,7 +10,7 @@ FFmpeg media probing + thumbnail/waveform cache, real hardware-encoder detection
 presets/queue/cancel/validation, a WPF editor (timeline, inspector, mixer, bins, palette, shortcuts), a procedural
 sample-project generator, Windows CI that builds, tests, launches the app and screenshots it.
 
-**Proved with tests (72):** an hour of 29.97 fps lands on the exact frame; A/V sync survives trim + offset + export
+**Proved with tests (73):** an hour of 29.97 fps lands on the exact frame; A/V sync survives trim + offset + export
 within one frame; a 5 s/60 fps export has exactly 300 frames; crossfade midpoints are actually blended; cancelled
 exports leave no files; existing files are never silently overwritten; projects survive save/reload/relocation.
 
@@ -22,3 +22,6 @@ loop-region drags weren't undoable (mutation before `Begin`); the "VFR" test cli
 scopes or NoorFX effects yet. FFmpeg ≥7 code path (`-/filter_complex`) is exercised by Windows CI, not locally.
 
 **Next:** Milestone 2 — native decode → D3D11 compositor → WASAPI-clocked real-time playback.
+
+**Post-credits blooper (first Windows CI run):** 71/72 green on Windows + FFmpeg 8.1, but animated scale changed the
+frame size every frame, which FFmpeg 7+ refuses. Now padded onto a fixed canvas and zoomed with `zoompan` (constant size).
