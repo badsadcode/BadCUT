@@ -1,0 +1,61 @@
+# Milestone 2 plan — the real-time engine (to do on Tom's PC)
+
+Goal: press Space and watch the edit play **in real time, at full quality, with sound**, scrub smoothly, and see
+live meters. No "Preparing playback…" prerender. Export keeps working throughout.
+
+Why on the PC: this needs a real GPU (D3D11, hardware decode), a real sound card (WASAPI) and real footage
+(OBS recordings, phone VFR clips, 4K). None of that exists in the Linux sandbox.
+
+## What already exists and gets reused
+
+* `TimelineEvaluator` — for any time *t*: which clips are visible/audible, their source time (loops included),
+  opacity incl. fades/crossfades, transform and colour values. **This is the engine's contract.**
+* `ClipTiming`, `AnimatedValue` (keyframes), flick time maths, `EditHistory.Revision` (cache invalidation).
+* `LoudnessMeter` (streaming BS.1770) → feed it live samples for real meters.
+* The FFmpeg-CLI exporter stays as the export path and as the reference renderer for tests
+  ("does the GPU frame match the export frame?").
+
+## Decisions to confirm on the day (check versions/licences then, not from memory)
+
+| Topic | Leaning | Check |
+|---|---|---|
+| FFmpeg in-process bindings | `FFmpeg.AutoGen` (LGPL wrapper, generated) pinned to the **same major** as the shipped DLLs | Latest AutoGen major vs. available Windows shared builds (BtbN / gyan). Bindings and DLLs must match exactly. |
+| D3D11 from C# | `Vortice.Windows` (MIT) | Current version, .NET 8 support |
+| Showing D3D11 in WPF | Start with `D3DImage` + D3D11→D3D9Ex shared surface (no airspace problems, overlays keep working). Fallback: `HwndHost` swap chain (faster, but WPF can't draw over it) | Measure frame time at 1080p60 and 4K on Tom's GPU |
+| Audio out | WASAPI shared mode via `NAudio` (MIT) | Latency + reported device position for the clock |
+| Shaders | HLSL compiled at build time (fxc/dxc), loaded as bytecode | — |
+
+## Build order (each step ends with something visible and a test)
+
+1. **Native decode, CPU, one clip.** Open a file with libavformat, decode with libavcodec, accurate seek
+   (keyframe → decode forward → exact frame), PTS → flicks. *Test:* frame N via native decode == frame N via the CLI
+   exporter (pixel diff), on OBS MKV, phone VFR MP4, 29.97 fps, ProRes alpha.
+2. **Frame cache + decode workers.** Bounded queues, one decoder per active clip, generation IDs so a scrub cancels
+   stale work, look-ahead in play direction. *Test:* scrub storm doesn't leak or deadlock; memory stays bounded.
+3. **D3D11 compositor.** Upload frames to textures (NV12/P010 → RGB in a shader, Rec.709/601, full/limited range),
+   then transform, opacity, colour grade and alpha blend in track order per `TimelineEvaluator`. Titles rendered to a texture.
+   *Test:* GPU frame vs export frame within a small tolerance on the demo project.
+4. **Preview surface in WPF.** Replace the interim PNG preview with the D3D surface; keep the interim path as the fallback
+   with the reason shown ("GPU preview unavailable: …").
+5. **Audio engine.** Mix clips at timeline sample positions (gain, pan, fades, crossfades, speed with tempo), resample
+   to the device rate, WASAPI out. **The audio clock drives the playhead**; video drops frames to keep up, never audio.
+   Seek = flush + generation bump. *Test:* A/V sync in live playback with the flash+beep clip (camera on screen + mic,
+   or loopback capture).
+6. **Hardware decode.** D3D11VA (works for NVIDIA/AMD/Intel) with zero-copy into the compositor where formats allow;
+   per-codec fallback to CPU with the reason shown in Diagnostics. *Test:* 4K HEVC/AV1 playback CPU vs HW.
+7. **Live meters + scopes groundwork.** Peak/LUFS meters in the mixer fed from the mix bus; the composited frame is
+   already on the GPU, so the histogram/waveform scopes become cheap compute shaders later (M3).
+8. **Device loss & stress.** Driver reset/TDR, GPU switch, sleep/resume, unplugging the audio device mid-play.
+
+## Footage to bring (Tom)
+
+* An OBS recording (MKV, 60 fps, ideally with two audio tracks), a long one (10+ min) too.
+* A phone video (variable frame rate), a portrait one.
+* Something 4K (HEVC if possible), something 29.97.
+* A PNG with transparency, a music track, a voice-over WAV.
+
+## Definition of done for M2
+
+Open the demo + Tom's footage, press Space → plays in real time at full res with synced audio and moving meters;
+scrubbing is responsive; editing during playback updates what you see within a frame or two; Diagnostics shows which
+stages are on the GPU and why any fell back; export output still matches the preview.

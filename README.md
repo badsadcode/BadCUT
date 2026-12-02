@@ -72,4 +72,4 @@ tools/NoorCut.SampleGen  procedural CC0 sample media + demo project
 docs/                  architecture, roadmap, user docs, devlog site
 ```
 
-More: [Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) · [Shortcuts](docs/user/SHORTCUTS.md) · [Getting started](docs/user/GETTING-STARTED.md) · [Devlog](DEVLOG.md) · [Third-party notices](THIRD-PARTY-NOTICES.md)
+More: [Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) · [Milestone 2 plan](docs/MILESTONE-2-PLAN.md) · [Shortcuts](docs/user/SHORTCUTS.md) · [Getting started](docs/user/GETTING-STARTED.md) · [Devlog](DEVLOG.md) · [Third-party notices](THIRD-PARTY-NOTICES.md)
