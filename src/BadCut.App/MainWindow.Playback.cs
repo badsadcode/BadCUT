@@ -108,19 +108,14 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// Real-time playback: the sound card's clock drives the playhead, the GPU draws the frames. Needs the GPU preview
-    /// and no titles on screen-able tracks (titles still need the FFmpeg renderer); otherwise <paramref name="why"/>
-    /// says why and the prerender path is used.
+    /// Real-time playback: the sound card's clock drives the playhead, the GPU draws the frames. Needs the GPU preview;
+    /// otherwise <paramref name="why"/> says why and the prerender path is used.
     /// </summary>
     private bool TryStartLivePlayback(out string why)
     {
         why = "";
         if (_preview.Gpu == null) { why = _preview.GpuStatus; return false; }
-        if (_s.Sequence.VideoTracks.Any(t => !t.Hidden && t.Clips.Any(c => c.Kind == Core.Model.ClipKind.Title)))
-        {
-            why = "titles are not drawn on the GPU yet";
-            return false;
-        }
+        _preview.PrewarmTitles();
         if (_s.Playhead >= _s.Sequence.Duration - _s.FrameDuration) _s.Playhead = _loopPlayback && _s.Sequence.LoopStart is long ls ? ls : 0;
         _playStartPosition = _s.Playhead;
         if (!StartLiveAt(_s.Playhead, out why)) return false;

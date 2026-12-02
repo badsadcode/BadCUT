@@ -30,6 +30,7 @@ public sealed class PreviewController : IDisposable
     private bool _gpuTried;
     private string _gpuUnavailable = "";
     private WriteableBitmap? _gpuBitmap;
+    private TitleImageCache? _titleCache;
     private (long Revision, Project Snapshot)? _snapshot;
 
     public PreviewController(EditorSession s) => _s = s;
@@ -48,6 +49,12 @@ public sealed class PreviewController : IDisposable
             {
                 _gpuTried = true;
                 _gpu = GpuPreviewRenderer.TryCreate(out _gpuUnavailable);
+                if (_gpu != null && _s.Tools != null)
+                {
+                    var titles = new TitleImageCache(_s.Tools);                     // exporter's drawtext, drawn once per title
+                    _gpu.TitleImages = titles.Get;
+                    _titleCache = titles;
+                }
                 App.Log("PREVIEW", _gpu != null ? $"GPU preview on {_gpu.DeviceDescription}" : "GPU preview unavailable: " + _gpuUnavailable);
             }
             return _gpu;
@@ -133,7 +140,7 @@ public sealed class PreviewController : IDisposable
         if (frame == null || gen != _generation) return true;      // superseded by a newer request
         if (frame.NotOnGpu.Count > 0)
         {
-            LastFrameSource = $"CPU preview ({string.Join(", ", frame.NotOnGpu)} not on the GPU yet)";
+            LastFrameSource = $"CPU preview ({string.Join(", ", frame.NotOnGpu)} could not be drawn on the GPU)";
             return false;
         }
         if (_gpuBitmap == null || _gpuBitmap.PixelWidth != frame.Width || _gpuBitmap.PixelHeight != frame.Height)
@@ -199,6 +206,15 @@ public sealed class PreviewController : IDisposable
         stats.Shown++;
         stats.LagSumMs += lagMs;
         stats.LagMaxMs = Math.Max(stats.LagMaxMs, lagMs);
+    }
+
+    /// <summary>Draws every title on the timeline ahead (once each), so live playback never waits for FFmpeg.</summary>
+    public void PrewarmTitles()
+    {
+        if (_titleCache == null) return;
+        int w = Math.Max(160, _s.Project.Settings.Width / QualityDivisor), h = Math.Max(90, _s.Project.Settings.Height / QualityDivisor);
+        var titles = _s.Sequence.VideoTracks.Where(t => !t.Hidden).SelectMany(t => t.Clips).Where(c => c.Kind == ClipKind.Title && c.Title != null).Select(c => c.Title!).ToList();
+        Parallel.ForEach(titles, t => _titleCache.Get(t, w, h));
     }
 
     /// <summary>Keeps the next ~0.6 s of every clip on screen now (or about to be) decoded ahead.</summary>

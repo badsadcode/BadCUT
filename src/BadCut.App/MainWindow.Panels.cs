@@ -324,13 +324,13 @@ public partial class MainWindow
             ? $"               native in-process decoder ready (M2 step 1): {Decode.NativeFfmpeg.Status}; not driving the preview yet (step 4)"
             : $"               native in-process decoder unavailable: {Decode.NativeFfmpeg.Status}");
         sb.AppendLine("               hardware decode (D3D11VA/NVDEC) is M2 step 6");
-        sb.AppendLine("  Compositing: CPU via FFmpeg filter graph for preview and export");
+        sb.AppendLine("  Compositing: GPU (D3D11) for preview and playback; FFmpeg filter graph for export and as the fallback");
         using (var gpu = Gpu.GpuDevice.TryCreate(out var gpuWhy))
             sb.AppendLine(gpu != null
-                ? $"               D3D11 compositor ready (M2 step 3) on {gpu.Description}; not driving the preview yet (step 4); titles not on GPU yet"
+                ? $"               D3D11 compositor ready on {gpu.Description}; titles drawn once by the exporter's drawtext, then composited on the GPU"
                 : $"               D3D11 compositor unavailable: {gpuWhy}");
-        sb.AppendLine($"  Preview:     {_preview.GpuStatus} while paused/scrubbing (titles fall back to the CPU render)");
-        sb.AppendLine($"  Playback:    {(_preview.Gpu != null ? "live: sound card clock + GPU frames (timelines with titles use the prerendered proxy)" : "prerendered proxy (" + _preview.GpuStatus + ")")}");
+        sb.AppendLine($"  Preview:     {_preview.GpuStatus} while paused/scrubbing");
+        sb.AppendLine($"  Playback:    {(_preview.Gpu != null ? "live: sound card clock + GPU frames" : "prerendered proxy (" + _preview.GpuStatus + ")")}");
         if (_s.Tools != null)
         {
             var caps = await EncoderCapabilities.DetectAsync(_s.Tools);

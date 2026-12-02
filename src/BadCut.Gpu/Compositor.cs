@@ -19,8 +19,9 @@ public sealed record CompositeFrame(int Width, int Height, byte[] Bgra, IReadOnl
 /// uploads each layer's decoded frame, and draws the layers bottom to top: Fit/Fill/Blur, position, scale, rotation,
 /// colour grading, fades/opacity, with the exporter's maths (see <see cref="Placement"/> and <see cref="Shaders"/>).
 ///
-/// Not on the GPU yet (reported in <see cref="CompositeFrame.NotOnGpu"/> so the caller can fall back): titles
-/// (FFmpeg drawtext today). Not thread-safe: one compositor per GPU device context.
+/// Titles come in as images (drawn once by the exporter's drawtext, see BadCut.Export.TitleImageCache) through
+/// <c>titleAt</c>; without it, or if a title can't be drawn, it is reported in <see cref="CompositeFrame.NotOnGpu"/> so
+/// the caller can fall back. Not thread-safe: one compositor per GPU device context.
 /// </summary>
 public sealed class Compositor : IDisposable
 {
@@ -63,7 +64,9 @@ public sealed class Compositor : IDisposable
 
     /// <summary>Composites the frame at <paramref name="time"/> at <paramref name="width"/>×<paramref name="height"/>.</summary>
     /// <param name="frameAt">Decoded frame of a media file at a source time (the frame server in the app, a decoder in tests).</param>
-    public CompositeFrame Render(Project p, Sequence seq, long time, int width, int height, Func<MediaAsset, long, DecodedFrame?> frameAt)
+    /// <param name="titleAt">A title as straight-alpha BGRA at the frame size (null = can't draw titles).</param>
+    public CompositeFrame Render(Project p, Sequence seq, long time, int width, int height, Func<MediaAsset, long, DecodedFrame?> frameAt,
+        Func<TitleSettings, int, int, byte[]?>? titleAt = null)
     {
         var target = _target = RenderTexture.Ensure(Device, _target, width, height);
         var notOnGpu = new List<string>();
@@ -74,8 +77,15 @@ public sealed class Compositor : IDisposable
         foreach (var layer in TimelineEvaluator.EvaluateVideo(p, seq, time))
         {
             var c = layer.Clip;
-            if (c.Kind == ClipKind.Title) { notOnGpu.Add($"title '{c.Name}'"); continue; }
-            using var source = c.Kind == ClipKind.SolidColor ? SolidTexture(c.SolidColor) : MediaTexture(layer, frameAt);
+            SourceTexture? titleTexture = null;
+            if (c.Kind == ClipKind.Title)
+            {
+                var image = titleAt?.Invoke(c.Title ?? new TitleSettings(), width, height);
+                if (image == null) { notOnGpu.Add($"title '{c.Name}'"); continue; }
+                titleTexture = TitleTexture(image, width, height);
+            }
+            using var owned = titleTexture == null ? (c.Kind == ClipKind.SolidColor ? SolidTexture(c.SolidColor) : MediaTexture(layer, frameAt)) : null;
+            var source = titleTexture ?? owned;
             if (source == null) continue;                                     // missing media / no frame: the exporter skips it too
 
             var fit = c.Kind == ClipKind.Media ? c.EffectiveFit(p.Settings) : FrameFit.Fit;
@@ -224,10 +234,38 @@ public sealed class Compositor : IDisposable
     }
 
     /// <summary>Same rounding as the exporter's Even().</summary>
+    // Title images stay on the GPU while they're in use: a title is one unchanging image, so uploading 8 MB of it on every
+    // frame of playback would be wasted bus time. Keyed by the image array itself (the title cache hands out the same one).
+    private readonly Dictionary<byte[], (SourceTexture Texture, long LastUsed)> _titleTextures = new(ReferenceEqualityComparer.Instance);
+    private long _renderCount;
+    private const int MaxResidentTitles = 8;
+
+    private SourceTexture TitleTexture(byte[] image, int width, int height)
+    {
+        long now = ++_renderCount;
+        if (_titleTextures.TryGetValue(image, out var hit) && hit.Texture.Width == width && hit.Texture.Height == height)
+        {
+            _titleTextures[image] = (hit.Texture, now);
+            return hit.Texture;
+        }
+        if (_titleTextures.Remove(image, out var stale)) stale.Texture.Dispose();
+        while (_titleTextures.Count >= MaxResidentTitles)
+        {
+            var oldest = _titleTextures.MinBy(kv => kv.Value.LastUsed);
+            oldest.Value.Texture.Dispose();
+            _titleTextures.Remove(oldest.Key);
+        }
+        var tex = SourceTexture.Upload(Device, image, width, height, 0);
+        _titleTextures[image] = (tex, now);
+        return tex;
+    }
+
     private static int EvenRound(double v) => Math.Max(2, (int)Math.Round(v / 2) * 2);
 
     public void Dispose()
     {
+        foreach (var t in _titleTextures.Values) t.Texture.Dispose();
+        _titleTextures.Clear();
         _target?.Dispose(); _quarterA?.Dispose(); _quarterB?.Dispose(); _staging?.Dispose();
         _vs.Dispose(); _ps.Dispose(); _psDown.Dispose(); _psBlur.Dispose();
         _constants.Dispose(); _linear.Dispose(); _alphaBlend.Dispose(); _noBlend.Dispose();

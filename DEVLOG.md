@@ -203,3 +203,16 @@ screen, then closes. All shortcuts work from it (Space played the timeline from 
 **Fixed on the way:** the old full screen mirrored the whole preview panel, badge included. The output window
 shows the picture only: the main preview's own bitmap (GPU frames, live playback), or the prerender player.
 
+## #14 — 2026-12-02 · "Every timeline plays live"
+
+**Built:** titles on the GPU, first item of the agreed plan. Each title is drawn ONCE by the exporter's own drawtext
+filter (same font, shadow, box, outline; same pixel-format chain) into a transparent image, cached by its settings
+and size. The GPU treats it as one more layer: moves, scales, rotates, grades and fades it. Titles don't change
+over time, so one image per title is exact. Live playback no longer refuses timelines with titles; it draws every
+title ahead before starting.
+
+**Measured:** GPU vs export on title cases: boxed 0.66–1.49 levels; text over video 2.8–3.0 raw (antialiased
+edges, checked side by side). In the app (Nerah + two titles, RTX 3080): 600 of 603 frames shown, 0 underruns.
+
+**Fixed on the way:** the first try re-uploaded the 8 MB title image every frame and dropped 23 of 477 frames.
+Titles now stay on the GPU while they're in use (up to 8, least recently used goes first).

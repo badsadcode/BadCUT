@@ -2,6 +2,21 @@
 
 Honest status. ✅ done · 🟡 partial/interim · ⬜ not started.
 
+## Agreed direction (Tom, 2026-12-02)
+
+Keep the Vegas feel, fix what drives Vegas users away (GPU support tied to buying new versions, crashes), borrow good
+ideas elsewhere, and stay friendly to beginners and modest PCs (a friend editing in Blender's sequencer is a target user).
+
+**Next, in order:** ~~titles on the GPU~~ ✅ (every timeline plays live) · Trimmer window (preview a file, mark in/out,
+drag the part in) · NoorVox voice import (idea only: agree a versioned file interchange first, NoorVox's formats will
+change) · auto-ducking (music dips under voice) · offline auto-captions (whisper.cpp) · first Vegas-style effects
+(per clip and per track: blur, sharpen, LUT, vignette, glow, shake). Remaining M2 steps fit in between as needed.
+
+**Ideas list:** track volume/pan envelopes · audio track FX (EQ, compressor, gate) · Event Pan/Crop window · nested
+projects · silence removal / jump cuts · beat markers on music · Shorts safe-zone overlay · speed ramps, freeze frame,
+flash/glitch transitions, cinematic bars · proxies · scopes · "New Short / New Trailer" starters · undo history panel ·
+generate a voice line via NoorVox · optional, opt-in AI assistant.
+
 ## Milestone 1 — "the loop works" (this release)
 ✅ Rational/flick time, project model, snapshot undo/redo with transactions
 ✅ Edit ops: split, trim, ripple (scoped, lock-protected), roll, slip, slide, move, duplicate, copy/paste, insert gap, overwrite
@@ -18,7 +33,7 @@ Honest status. ✅ done · 🟡 partial/interim · ⬜ not started.
 ## Milestone 2 — real-time engine
 🟡 Native FFmpeg (libav*) demux/decode via FFmpeg.AutoGen 9 — **CPU decode + frame-accurate seek done** (step 1; pixel-identical to the CLI); D3D11VA/NVDEC hardware decode with per-stage CPU fallback still to do (step 6)
 ✅ Frame cache with generation IDs, per-file decode workers, protected look-ahead, accurate seek (keyframe → decode forward), B-frame order (step 2; reverse look-ahead later)
-🟡 D3D11 compositor **done** (step 3: Fit/Fill/Blur, transform, grading, fades, alpha, rotation metadata; ≈1 level from export; WARP fallback). Step 4 done: paused/scrub preview drawn by the GPU (render thread, latest request wins, per-frame CPU fallback for titles/decode failures; shown via WriteableBitmap — a zero-copy D3DImage surface only if real-time playback needs it). Titles on GPU and device-loss handling to do
+🟡 D3D11 compositor **done** (step 3: Fit/Fill/Blur, transform, grading, fades, alpha, rotation metadata; ≈1 level from export; WARP fallback). Step 4 done: paused/scrub preview drawn by the GPU (render thread, latest request wins, per-frame CPU fallback for decode failures; shown via WriteableBitmap — a zero-copy D3DImage surface only if real-time playback needs it). Titles on the GPU done (drawn once by the exporter's drawtext, kept on the GPU, ≈1.5 levels from export). Device-loss handling to do
 🟡 WASAPI playback with audio-driven clock **done** (step 5: in-process mixer matched to the export WAV to 16-bit precision; 60 fps, video ~7 ms behind the clock, 0 underruns on Tom's PC). To do: live peak meters (the BS.1770 meter in BadCut.Audio already streams), pitch-preserving speed and reversed audio live, an audio-latency offset for Bluetooth
 ⬜ Voice-over recording, ducking, audio effect chains (EQ, compressor, limiter, gate, reverb, delay, de-esser, NR)
 ⬜ Proxies (auto/on-demand), background prerender of complex regions
@@ -40,6 +55,6 @@ Honest status. ✅ done · 🟡 partial/interim · ⬜ not started.
 ⬜ Validated HDR workflow
 
 ## Distribution checklist (before any public release)
-⬜ Choose BadCUT's own licence (currently "all rights reserved")
+⬜ Choose BadCUT's own licence (currently "all rights reserved"). Needed before sharing a build even with a friend: the build loads GPL FFmpeg in-process; putting BadCUT under the GPL is the simple route
 ⬜ Decide GPL vs LGPL FFmpeg build and fulfil its obligations (see THIRD-PARTY-NOTICES.md). **More pressing since M2:** the FFmpeg DLLs are now loaded in-process for decoding
 ⬜ Code signing, installer (optional — the zip already works)

@@ -67,6 +67,8 @@ public class GpuCompositorTests(MediaFixture fx) : IDisposable
     private static Compositor? _compositor;
     private static readonly object Gate = new();
     private readonly Dictionary<string, VideoDecoder> _decoders = [];
+    private TitleImageCache? _titles;
+    private byte[]? TitleAt(TitleSettings t, int w, int h) => (_titles ??= new TitleImageCache(fx.Tools!, Path.Combine(fx.Dir, "titles"))).Get(t, w, h);
 
     private bool Ready()
     {
@@ -114,7 +116,8 @@ public class GpuCompositorTests(MediaFixture fx) : IDisposable
         var png = await FrameRenderer.RenderPngAsync(fx.Tools!, p, s, t, w, h, default);
         Assert.NotNull(png);
         var reference = DecodePng(png!, w, h);
-        var gpu = _compositor!.Render(p, s, t, w, h, FrameAt);
+        var gpu = _compositor!.Render(p, s, t, w, h, FrameAt, TitleAt);
+        Assert.Empty(gpu.NotOnGpu);
 
         double raw = 0;
         for (int i = 0; i < reference.Length; i++) if (i % 4 != 3) raw += Math.Abs(reference[i] - gpu.Bgra[i]);
@@ -262,13 +265,58 @@ public class GpuCompositorTests(MediaFixture fx) : IDisposable
     }
 
     [Fact]
-    public async Task Titles_AreReportedAsNotOnGpuYet()
+    public async Task Titles_WithoutATitleSource_AreReported()
     {
         if (!Ready()) return;
         var (p, s, _) = await ProjectAsync(320, 180);
         EditOps.AddClip(s, s.V1(), new Clip { Kind = ClipKind.Title, Name = "Hello", Title = new TitleSettings { Text = "Hello" }, Duration = Sec(2) });
         var gpu = _compositor!.Render(p, s, Sec(1), 320, 180, FrameAt);
         Assert.Contains(gpu.NotOnGpu, x => x.Contains("Hello"));
+    }
+
+    private static Clip AddTitle(Sequence s, Track track, TitleSettings t, double startSec = 0, double durSec = 3) =>
+        EditOps.AddClip(s, track, new Clip { Kind = ClipKind.Title, Name = t.Text, Title = t, Start = Sec(startSec), Duration = Sec(durSec) });
+
+    [Fact]
+    public async Task CentredTitleWithShadow_OverVideo_MatchesExport()
+    {
+        if (!Ready()) return;
+        var (p, s, m) = await ProjectAsync(640, 360, fx.Cfr60);
+        EditOps.PlaceMedia(p, s, m[0], 0, s.V1(), null);
+        var top = EditOps.AddTrack(s, TrackKind.Video);
+        AddTitle(s, top, new TitleSettings { Text = "NORTHERN FRONTIER", FontSize = 96, Bold = true, Shadow = true });
+        // Raw allowance for text over video: the exporter blends glyph edges in 4:2:0 (half-res colour), the GPU in RGB,
+        // so white edges over saturated colours differ per pixel. Same font, place and shadow (checked side by side).
+        AssertClose(await CompareAsync(p, s, 1.5, "title_centred"), "centred title with shadow over video", rawLimit: 3.5);
+    }
+
+    [Fact]
+    public async Task LowerThirdWithBoxAndOutline_MatchesExport()
+    {
+        if (!Ready()) return;
+        var (p, s, _) = await ProjectAsync(640, 360);
+        EditOps.AddClip(s, s.V1(), new Clip { Kind = ClipKind.SolidColor, SolidColor = "#304060", Name = "bg", Duration = Sec(3) });
+        var top = EditOps.AddTrack(s, TrackKind.Video);
+        AddTitle(s, top, new TitleSettings
+        {
+            Text = "Nerah · lore keeper", FontSize = 54, Color = "#FFD040", OutlineWidth = 3, OutlineColor = "#202020",
+            VerticalAnchor = 0.85, BackgroundColor = "#000000AA", Shadow = false,
+        });
+        AssertClose(await CompareAsync(p, s, 1.0, "title_lower_third"), "lower third with box and outline");
+    }
+
+    [Fact]
+    public async Task TransformedTitle_MidFade_MatchesExport()
+    {
+        if (!Ready()) return;
+        var (p, s, m) = await ProjectAsync(640, 360, fx.Cfr60);
+        EditOps.PlaceMedia(p, s, m[0], 0, s.V1(), null);
+        var top = EditOps.AddTrack(s, TrackKind.Video);
+        var t = AddTitle(s, top, new TitleSettings { Text = "COMING SOON", FontSize = 120 }, startSec: 1, durSec: 3);
+        EditOps.SetFadeIn(t, Sec(1));
+        t.GetOrCreateParam(ParamIds.PositionY).Value = -120;
+        t.GetOrCreateParam(ParamIds.Scale).Value = 80;
+        AssertClose(await CompareAsync(p, s, 1.5, "title_transformed"), "moved, scaled title halfway through its fade", rawLimit: 3.5);
     }
 
     public void Dispose()

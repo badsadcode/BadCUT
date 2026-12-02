@@ -34,6 +34,8 @@ public sealed class GpuPreviewRenderer : IDisposable
     private bool _stop;
 
     public FrameServer Frames { get; }
+    /// <summary>Title images (exporter's drawtext, cached). Null: titles are reported as not on the GPU.</summary>
+    public Func<TitleSettings, int, int, byte[]?>? TitleImages { get; set; }
     public string DeviceDescription => _gpu.Description;
     public bool IsSoftware => _gpu.IsSoftware;
 
@@ -90,7 +92,7 @@ public sealed class GpuPreviewRenderer : IDisposable
             try
             {
                 var seq = r.Project.Sequences.First(s => s.Id == r.SequenceId);
-                var frame = _compositor.Render(r.Project, seq, r.Time, r.Width, r.Height, (media, t) => FrameFor(r, media, t));
+                var frame = _compositor.Render(r.Project, seq, r.Time, r.Width, r.Height, (media, t) => FrameFor(r, media, t), TitleImages);
                 r.Done.TrySetResult(r.Superseded ? null : frame);
             }
             catch (Exception) when (r.Superseded) { r.Done.TrySetResult(null); }

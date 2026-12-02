@@ -75,6 +75,22 @@ public class GpuPreviewRendererTests(MediaFixture fx)
     }
 
     [Fact]
+    public async Task Titles_WithATitleSource_DrawOnTheGpu()
+    {
+        using var r = Create();
+        if (r == null) return;
+        var cache = new BadCut.Export.TitleImageCache(fx.Tools!);
+        r.TitleImages = cache.Get;
+        var (p, s) = await ProjectAsync(320, 180);
+        EditOps.AddClip(s, s.V1(), new Clip { Kind = ClipKind.Title, Name = "Hi", Title = new TitleSettings { Text = "Hi" }, Duration = Sec(2) });
+        var f = await r.RenderAsync(p, s.Id, Sec(1), 320, 180);
+        Assert.NotNull(f);
+        Assert.Empty(f!.NotOnGpu);
+        Assert.Contains(Enumerable.Range(0, 320 * 180), i => f.Bgra[i * 4] > 128);           // some white text was drawn
+        Assert.Equal(1, cache.Count);
+    }
+
+    [Fact]
     public async Task UndecodableMedia_Fails_SoThePreviewCanFallBack()
     {
         using var r = Create();
