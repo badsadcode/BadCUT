@@ -37,7 +37,7 @@ public static class TimelineEvaluator
                 var env = ClipTiming.GetEnvelope(track, c);
                 double opacity = c.Param(ParamIds.Opacity, t) / 100.0 * ClipTiming.VideoFadeFactor(c, env, t) * track.Opacity / 100.0;
                 if (opacity <= 0) continue;
-                layers.Add(new VideoLayer(track, c, p.FindMedia(c.MediaId), c.SourceTimeAt(t), Math.Clamp(opacity, 0, 1),
+                layers.Add(new VideoLayer(track, c, p.FindMedia(c.MediaId), c.SourceTimeAt(t, p.FindMedia(c.MediaId)?.Duration ?? 0), Math.Clamp(opacity, 0, 1),
                     c.Param(ParamIds.PositionX, t), c.Param(ParamIds.PositionY, t), c.Param(ParamIds.Scale, t) / 100.0,
                     c.Param(ParamIds.Rotation, t), c.Param(ParamIds.Exposure, t), c.Param(ParamIds.Contrast, t),
                     c.Param(ParamIds.Saturation, t), c.Param(ParamIds.Temperature, t), c.Param(ParamIds.Tint, t)));
@@ -57,7 +57,7 @@ public static class TimelineEvaluator
             {
                 var env = ClipTiming.GetEnvelope(track, c);
                 double g = DbToGain(c.Param(ParamIds.Volume, t)) * ClipTiming.AudioFadeFactor(c, env, t) * trackGain;
-                result.Add(new AudioSource(track, c, p.FindMedia(c.MediaId), c.SourceTimeAt(t), g,
+                result.Add(new AudioSource(track, c, p.FindMedia(c.MediaId), c.SourceTimeAt(t, p.FindMedia(c.MediaId)?.Duration ?? 0), g,
                     Math.Clamp(track.Pan + c.Param(ParamIds.Pan, t), -1, 1)));
             }
         }

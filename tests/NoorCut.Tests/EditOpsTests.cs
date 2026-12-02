@@ -82,6 +82,7 @@ public class EditOpsTests
     {
         var (p, seq, m) = ProjectWithMedia(10);
         var v = EditOps.PlaceMedia(p, seq, m, 0, seq.V1(), null)[0];
+        v.Loop = false;
         EditOps.TrimEnd(p, v, Sec(100));
         Assert.Equal(Sec(10), v.Duration);
         EditOps.TrimEnd(p, v, -Sec(5));
@@ -297,5 +298,57 @@ public class StillSpeedTests
         var c = EditOps.PlaceMedia(p, seq, m, 0, seq.V1(), null)[0];
         EditOps.StretchEnd(p, c, Sec(5));
         Assert.Equal(2.0, c.Speed, 3);
+    }
+}
+
+public class LoopTests
+{
+    [Fact]
+    public void TrimPastEnd_Loops_WithNotchesAndWrappedSourceTime()
+    {
+        var (p, seq, m) = ProjectWithMedia(4, audio: false);
+        var c = EditOps.PlaceMedia(p, seq, m, Sec(1), seq.V1(), null)[0];
+        c.SourceIn = Sec(1);
+        EditOps.TrimEnd(p, c, Sec(1) + Sec(10));
+        Assert.Equal(Sec(10), c.Duration);
+        Assert.True(c.IsLooping(m.Duration));
+        // Source 1..4 s plays first, then wraps to 0 at timeline 1 + 3 = 4 s, and again at 8 s.
+        Assert.Equal([Sec(4), Sec(8)], c.LoopPoints(m.Duration));
+        Assert.Equal(Sec(3.5), c.SourceTimeAt(Sec(3.5), m.Duration));
+        Assert.Equal(Sec(0.5), c.SourceTimeAt(Sec(4.5), m.Duration));
+        Assert.Equal(Sec(2), c.SourceTimeAt(Sec(10), m.Duration));
+    }
+
+    [Fact]
+    public void LoopPoints_RespectSpeed_AndNoneWhenNotLooping()
+    {
+        var (p, seq, m) = ProjectWithMedia(4, audio: false);
+        var c = EditOps.PlaceMedia(p, seq, m, 0, seq.V1(), null)[0];
+        Assert.Empty(c.LoopPoints(m.Duration));
+        EditOps.SetSpeed(p, c, 2);                 // 4 s of media now plays in 2 s
+        EditOps.TrimEnd(p, c, Sec(5));
+        Assert.Equal([Sec(2), Sec(4)], c.LoopPoints(m.Duration));
+    }
+
+    [Fact]
+    public void Slip_OnLongLoop_RotatesInsteadOfClamping()
+    {
+        var (p, seq, m) = ProjectWithMedia(4, audio: false);
+        var c = EditOps.PlaceMedia(p, seq, m, 0, seq.V1(), null)[0];
+        EditOps.TrimEnd(p, c, Sec(10));
+        EditOps.Slip(p, c, Sec(5));
+        Assert.Equal(Sec(1), c.SourceIn);
+        EditOps.Slip(p, c, -Sec(2));
+        Assert.Equal(Sec(3), c.SourceIn);
+    }
+
+    [Fact]
+    public void LoopOff_ClampsToMedia()
+    {
+        var (p, seq, m) = ProjectWithMedia(4, audio: false);
+        var c = EditOps.PlaceMedia(p, seq, m, 0, seq.V1(), null)[0];
+        c.Loop = false;
+        EditOps.TrimEnd(p, c, Sec(10));
+        Assert.Equal(Sec(4), c.Duration);
     }
 }

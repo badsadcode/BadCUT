@@ -39,7 +39,8 @@ Customise in `%APPDATA%\NoorCut\keybindings.json` (Tools › Customize keyboard 
 | Wheel / Shift+Wheel / Ctrl+Wheel | Zoom around cursor / scroll time / scroll tracks |
 | Middle-button drag | Pan the timeline (time and tracks) |
 | Drag clip | Move (also between tracks of the same kind); linked audio follows |
-| Drag clip edge | Trim (auto-ripple applies to end-trims) |
+| Drag clip edge | Trim (auto-ripple applies to end-trims); past the end of the media it loops — notches mark each loop |
+| Ctrl+click / Shift+click | Add/remove clip from selection / select a range (then drag any selected clip to move all) |
 | Ctrl+drag edge | Change speed (stretch) |
 | Shift+drag edge at a cut | Roll edit |
 | Alt+drag clip | Slip (change source in/out, clip stays put) |

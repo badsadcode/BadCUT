@@ -510,7 +510,7 @@ public partial class MainWindow
     {
         var lines = _commands.All.Where(c => c.Gesture != null).GroupBy(c => c.Category)
             .Select(g => g.Key + "\n" + string.Join("\n", g.Select(c => $"    {c.GestureText,-16} {c.Title}")));
-        string mouse = "Mouse\n    Wheel            Zoom around cursor\n    Shift+Wheel      Scroll timeline\n    Ctrl+Wheel       Scroll tracks\n    Middle-drag      Pan timeline\n    Drag clip edge   Trim\n    Ctrl+drag edge   Change speed (stretch)\n    Shift+drag edge  Roll edit (adjacent clips)\n    Alt+drag clip    Slip\n    Ctrl+Alt+drag    Slide\n    Drag top corner  Fade in / out\n    Drag level line  Opacity / clip gain\n    Shift+drag ruler Set loop region\n    Overlap clips    Crossfade";
+        string mouse = "Mouse\n    Wheel            Zoom around cursor\n    Shift+Wheel      Scroll timeline\n    Ctrl+Wheel       Scroll tracks\n    Middle-drag      Pan timeline\n    Drag clip edge   Trim (past media end = loop)\n    Ctrl+click       Add/remove from selection\n    Shift+click      Select range\n    Ctrl+drag edge   Change speed (stretch)\n    Shift+drag edge  Roll edit (adjacent clips)\n    Alt+drag clip    Slip\n    Ctrl+Alt+drag    Slide\n    Drag top corner  Fade in / out\n    Drag level line  Opacity / clip gain\n    Shift+drag ruler Set loop region\n    Overlap clips    Crossfade";
         TextViewer.Show(this, "Keyboard shortcuts", string.Join("\n\n", lines) + "\n\n" + mouse + $"\n\nCustomize: Tools › Customize keyboard shortcuts\n{CommandRegistry.KeybindingsPath}");
     }
 }

@@ -238,3 +238,31 @@ public class FilterGraphTests
         Assert.DoesNotContain("eval=frame", plan.FilterGraph.Split("[v0]")[0]);
     }
 }
+
+[Collection("media")]
+public class LoopExportTests(MediaFixture fx)
+{
+    [Fact]
+    public async Task LoopedClip_ExportsWrappedFrames()
+    {
+        if (fx.Tools == null) return;
+        var p = Project.CreateDefault("Loop");
+        p.Settings.Width = 320; p.Settings.Height = 180;
+        p.Media.Add(await MediaProbe.ProbeAsync(fx.Tools, fx.Cfr60));       // 6 s testsrc2 (frames all differ)
+        var seq = p.ActiveSequence;
+        var c = EditOps.PlaceMedia(p, seq, p.Media[0], 0, seq.V1(), seq.A1());
+        foreach (var x in c) EditOps.TrimEnd(p, x, Sec(9));
+        var prof = new ExportProfile { Name = "T", Width = 320, Height = 180, FrameRate = "60", Preset = "ultrafast", Quality = 18, PreferHardware = false };
+        var job = new ExportJob(p, seq.Id, prof, Path.Combine(fx.Dir, "out", "loop.mp4"), 0, seq.Duration);
+        var res = await ExportRunner.RunAsync(fx.Tools, job, null, CancellationToken.None, Path.Combine(fx.Dir, "logs"));
+        Assert.True(res.Success, res.Error);
+        Assert.InRange(res.MeasuredDurationSeconds!.Value, 8.95, 9.05);
+        var luma = fx.FrameLuma(res.OutputPath!);
+        Assert.Equal(540, luma.Length);
+        // Second 7 of the timeline is second 1 of the media again; second 4 is genuinely different footage.
+        double same = Math.Abs(luma[7 * 60] - luma[1 * 60]);
+        double diff = Math.Abs(luma[4 * 60] - luma[1 * 60]);
+        Assert.True(same < 1.5, $"looped frame should match: |{luma[420]:0.0} - {luma[60]:0.0}|");
+        Assert.True(diff > same, $"control frame should differ more ({diff:0.00} vs {same:0.00})");
+    }
+}

@@ -125,6 +125,14 @@ public sealed class InspectorPanel : ScrollViewer
                 presets.Children.Add(b);
             }
             _root.Children.Add(presets);
+            Check("Loop past end of media", () => Get(id)?.Loop ?? true, v => _s.Execute(v ? "Loop on" : "Loop off", p =>
+            {
+                foreach (var c in EditOps.WithLinked(p.ActiveSequence, [C(p, id)]))
+                {
+                    c.Loop = v;
+                    if (!v && EditOps.SourceDurationOf(p, c) is long sd && c.SourceIn + c.SourceLength > sd) EditOps.TrimEnd(p, c, c.End);   // re-clamp
+                }
+            }));
             Check("Reverse", () => Get(id)?.Reverse ?? false, v => _s.Execute("Reverse", p => { foreach (var c in EditOps.WithLinked(p.ActiveSequence, [C(p, id)])) c.Reverse = v; }));
             if (media?.HasAudio == true)
                 Check("Maintain pitch", () => Get(id)?.PreservePitch ?? true, v => _s.Execute("Maintain pitch", p => { foreach (var c in EditOps.WithLinked(p.ActiveSequence, [C(p, id)])) c.PreservePitch = v; }));

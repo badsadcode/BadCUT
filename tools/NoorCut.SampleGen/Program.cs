@@ -87,6 +87,9 @@ EditOps.SetFadeOut(theme, S(3));
 music.VolumeDb = -3;
 foreach (var t in new[] { 6.6, 12.6, 20.8 })
     EditOps.PlaceMedia(p, seq, M("Whoosh.wav"), S(t), null, sfx);
+// Vegas-style loop: drag the last whoosh past the end of its media so it repeats (notches mark the loops).
+var lastWhoosh = sfx.Clips.Last();
+EditOps.TrimEnd(p, lastWhoosh, lastWhoosh.Start + S(3.4));
 sfx.VolumeDb = -8;
 _ = a1;
 

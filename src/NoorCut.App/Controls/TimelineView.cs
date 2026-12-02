@@ -33,6 +33,7 @@ public sealed class TimelineView : FrameworkElement
     private readonly Brush _text = Palette.B("C.Text"), _dim = Palette.B("C.TextDim"), _faint = Palette.B("C.TextFaint");
     private readonly Brush _accent = Palette.B("C.Accent"), _bad = Palette.B("C.Bad"), _warn = Palette.B("C.Warn");
     private readonly Pen _zigzagPen = Palette.P(Palette.B("C.Warn"), 1.3);
+    private readonly Pen _loopPen = Palette.P(Palette.B(Colors.White, 0.35), 1);
     private readonly Pen _border, _tick, _tickMinor, _selPen, _white1, _fadePen, _levelPen, _snapPen;
 
     public TimelineView()
@@ -247,7 +248,7 @@ public sealed class TimelineView : FrameworkElement
             for (double x = r.Left; x < r.Right && x < ActualWidth; x += step)
             {
                 if (x + thumbW < HeaderWidth) continue;
-                long st = c.SourceTimeAt(Math.Clamp(TimeAt(x), c.Start, c.End - 1));
+                long st = c.SourceTimeAt(Math.Clamp(TimeAt(x), c.Start, c.End - 1), media.Duration);
                 var bmp = _assets.Thumbnail(media, st);
                 if (bmp != null) dc.DrawImage(bmp, new Rect(x, contentTop, Math.Min(thumbW, r.Right - x), thumbH));
                 if (r.Width < step) break;
@@ -322,6 +323,27 @@ public sealed class TimelineView : FrameworkElement
 
         // Level line (opacity for video, gain for audio)
         if (r.Height > 30) DrawLevelLine(dc, track, c, r);
+
+        // Loop notches: where the media wraps back to its start (Vegas style).
+        if (media != null && media.Kind != MediaKind.Image)
+        {
+            foreach (var lt in c.LoopPoints(media.Duration))
+            {
+                double lx = X(lt);
+                if (lx < Math.Max(r.Left, HeaderWidth) || lx > Math.Min(r.Right, ActualWidth)) continue;
+                var notch = new StreamGeometry();
+                using (var ctx = notch.Open())
+                {
+                    ctx.BeginFigure(new Point(lx - 4, r.Top), true, true);
+                    ctx.PolyLineTo([new Point(lx + 4, r.Top), new Point(lx, r.Top + 6)], true, false);
+                    ctx.BeginFigure(new Point(lx - 4, r.Bottom), true, true);
+                    ctx.PolyLineTo([new Point(lx + 4, r.Bottom), new Point(lx, r.Bottom - 6)], true, false);
+                }
+                notch.Freeze();
+                dc.DrawGeometry(Brushes.White, null, notch);
+                dc.DrawLine(_loopPen, new Point(lx, r.Top + 6), new Point(lx, r.Bottom - 6));
+            }
+        }
 
         // Keyframe diamonds
         var keyTimes = c.Params.Values.SelectMany(v => v.Keyframes).Select(k => k.Time).Distinct();
@@ -428,7 +450,7 @@ public sealed class TimelineView : FrameworkElement
         for (double x = x0; x <= x1; x += step)
         {
             long ta = Math.Clamp(TimeAt(x), c.Start, c.End - 1), tb = Math.Clamp(TimeAt(x + step), c.Start, c.End - 1);
-            long sa = c.SourceTimeAt(ta), sb = c.SourceTimeAt(tb);
+            long sa = c.SourceTimeAt(ta, m.Duration), sb = c.SourceTimeAt(tb, m.Duration);
             if (sa > sb) (sa, sb) = (sb, sa);
             int ia = (int)(sa * MediaCachePeaks / Flicks.PerSecond), ib = (int)(sb * MediaCachePeaks / Flicks.PerSecond);
             float peak = 0;
@@ -651,12 +673,14 @@ public sealed class TimelineView : FrameworkElement
         else if (topZone && Math.Abs(p.X - fadeOutX) < 7) mode = DragMode.FadeOut;
         else if (p.X < r.Left + EdgeGrab) mode = mods.HasFlag(ModifierKeys.Shift) && Neighbor(track, clip, left: true) != null ? DragMode.Roll : DragMode.TrimStart;
         else if (p.X > r.Right - EdgeGrab) mode = mods.HasFlag(ModifierKeys.Control) && EditOps.HasPlaybackRate(_s.Project, clip) ? DragMode.Stretch : mods.HasFlag(ModifierKeys.Shift) && Neighbor(track, clip, left: false) != null ? DragMode.Roll : DragMode.TrimEnd;
-        else if (r.Height > 30 && Math.Abs(p.Y - LevelY(track, clip, r)) < 4 && !IsLevelAnimated(track, clip)) mode = DragMode.Level;
+        else if (mods == ModifierKeys.Control || mods == ModifierKeys.Shift) mode = DragMode.Move;   // selection clicks, never the level line
+        else if (r.Height > 30 && Math.Abs(p.Y - LevelY(track, clip, r)) < 3 && !IsLevelAnimated(track, clip)) mode = DragMode.Level;
         else if (mods == (ModifierKeys.Control | ModifierKeys.Alt)) mode = DragMode.Slide;
         else if (mods == ModifierKeys.Alt) mode = DragMode.Slip;
         else mode = DragMode.Move;
 
-        if (mode == DragMode.Move && mods.HasFlag(ModifierKeys.Control)) { _s.Toggle(clip); return; }
+        if (mode == DragMode.Move && mods == ModifierKeys.Control) { _s.Toggle(clip); return; }
+        if (mode == DragMode.Move && mods == ModifierKeys.Shift) { RangeSelect(clip); return; }
         if (!_s.SelectedClipIds.Contains(clip.Id)) _s.Select([clip]);
         else if (mode == DragMode.Move) _s.Select(_s.SelectedClips.Prepend(clip).Distinct(), includeLinked: false);
 
@@ -694,6 +718,21 @@ public sealed class TimelineView : FrameworkElement
     }
 
     private static Track Track(Project p, Guid id) => p.ActiveSequence.FindTrack(id)!;
+
+    /// <summary>Shift+click (Vegas): select every clip in the rectangle spanned by the anchor clip and this one.</summary>
+    private void RangeSelect(Clip clip)
+    {
+        var anchor = _s.PrimaryClip;
+        if (anchor == null || anchor == clip) { _s.Select([clip]); return; }
+        var tracks = _s.Sequence.Tracks;
+        int a = tracks.IndexOf(_s.Sequence.FindTrackOf(anchor)!), b = tracks.IndexOf(_s.Sequence.FindTrackOf(clip)!);
+        long from = Math.Min(anchor.Start, clip.Start), to = Math.Max(anchor.End, clip.End);
+        var hits = new List<Clip>();
+        for (int i = Math.Min(a, b); i <= Math.Max(a, b); i++)
+            hits.AddRange(tracks[i].Clips.Where(c => c.End > from && c.Start < to));
+        // Keep the anchor as the primary so further Shift+clicks extend from the same place.
+        _s.Select(hits.OrderBy(c => c == anchor ? 0 : 1));
+    }
 
     private bool IsLevelAnimated(Track t, Clip c) =>
         c.Params.TryGetValue(t.Kind == TrackKind.Video ? ParamIds.Opacity : ParamIds.Volume, out var v) && v.IsAnimated;
@@ -960,7 +999,7 @@ public sealed class TimelineView : FrameworkElement
             var (clip, track, r) = hit;
             if (p.Y < r.Top + 9) c = Cursors.Hand;
             else if (p.X < r.Left + EdgeGrab || p.X > r.Right - EdgeGrab) c = Cursors.SizeWE;
-            else if (r.Height > 30 && Math.Abs(p.Y - LevelY(track, clip, r)) < 4 && !IsLevelAnimated(track, clip)) c = Cursors.SizeNS;
+            else if (r.Height > 30 && Math.Abs(p.Y - LevelY(track, clip, r)) < 3 && !IsLevelAnimated(track, clip)) c = Cursors.SizeNS;
             else c = Cursors.SizeAll;
         }
         Cursor = c;

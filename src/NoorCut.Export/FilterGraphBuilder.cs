@@ -113,7 +113,7 @@ public static class FilterGraphBuilder
                     var media = p.FindMedia(c.MediaId);
                     if (media == null || media.IsMissing || !media.HasAudio) continue;
                     int idx = input;
-                    AddInput("-ss", Sec(c.SourceIn), "-t", Sec(c.SourceLength + p.FrameDuration), "-i", media.Path);
+                    AddInput(SourceInputArgs(c, media, p.FrameDuration));
                     long durSamples = Flicks.ToSamplesFloor(c.Duration, sr);
                     var env = ClipTiming.GetEnvelope(track, c);
                     var a = new StringBuilder($"[{idx}:a]aresample={sr},aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=PTS-STARTPTS");
@@ -212,7 +212,7 @@ public static class FilterGraphBuilder
         else
         {
             int idx = inputIndex();
-            addInput(["-ss", Sec(c.SourceIn), "-t", Sec(c.SourceLength + p.FrameDuration), "-i", media.Path]);
+            addInput(SourceInputArgs(c, media, p.FrameDuration));
             sb.Append($"[{idx}:v]setpts=PTS-STARTPTS");
             if (c.Reverse)
             {
@@ -301,6 +301,17 @@ public static class FilterGraphBuilder
             if (o < 0.9999) sb.Append($",colorchannelmixer=aa={N(Math.Clamp(o, 0, 1))}");
         }
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// Input arguments for a media clip. A looping clip (trimmed past the end of its media) reads the file
+    /// with -stream_loop: the first pass starts at the clip's source in-point, later passes from the start.
+    /// </summary>
+    private static string[] SourceInputArgs(Clip c, MediaAsset media, long frame)
+    {
+        if (c.IsLooping(media.Duration))
+            return ["-stream_loop", "-1", "-ss", Sec(c.SourceIn % media.Duration), "-t", Sec(c.SourceLength + frame), "-i", media.Path];
+        return ["-ss", Sec(c.SourceIn), "-t", Sec(c.SourceLength + frame), "-i", media.Path];
     }
 
     /// <summary>The clip's size after "fit into frame" — mirrors the scale expression used in the chain.</summary>

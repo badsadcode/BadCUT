@@ -40,6 +40,8 @@ public sealed class Clip
     public double Speed { get; set; } = 1.0;
     public bool Reverse { get; set; }
     public bool PreservePitch { get; set; } = true;
+    /// <summary>Vegas-style looping: trimming past the end of the media wraps back to its start.</summary>
+    public bool Loop { get; set; } = true;
     public long FadeIn { get; set; }
     public long FadeOut { get; set; }
     public FadeCurve FadeCurve { get; set; } = FadeCurve.Smooth;
@@ -62,10 +64,28 @@ public sealed class Clip
     public bool Contains(long t) => t >= Start && t < End;
 
     /// <summary>Source time displayed at timeline time <paramref name="t"/>.</summary>
-    public long SourceTimeAt(long t)
+    /// <param name="loopLength">The media's duration. When &gt; 0 and the clip loops, source time wraps around it.</param>
+    public long SourceTimeAt(long t, long loopLength = 0)
     {
         long local = (long)Math.Round((t - Start) * Speed, MidpointRounding.AwayFromZero);
-        return Reverse ? SourceIn + SourceLength - local : SourceIn + local;
+        if (Reverse) return SourceIn + SourceLength - local;
+        long s = SourceIn + local;
+        return loopLength > 0 && s >= loopLength ? s % loopLength : s;
+    }
+
+    /// <summary>True when this clip plays past the end of its media and wraps around.</summary>
+    public bool IsLooping(long mediaDuration) => Loop && !Reverse && mediaDuration > 0 && SourceIn + SourceLength > mediaDuration;
+
+    /// <summary>Timeline times where the media wraps back to its start (drawn as notches, like Vegas).</summary>
+    public IEnumerable<long> LoopPoints(long mediaDuration)
+    {
+        if (!Loop || Reverse || mediaDuration <= 0) yield break;
+        for (long k = SourceIn / mediaDuration + 1; ; k++)
+        {
+            long t = Start + (long)Math.Round((k * mediaDuration - SourceIn) / Speed);
+            if (t >= End) yield break;
+            if (t > Start) yield return t;
+        }
     }
 
     public double Param(string id, long timelineTime) =>

@@ -195,10 +195,11 @@ public static class EditOps
                 long newSrcLen = (long)Math.Round(dur * c.Speed, MidpointRounding.AwayFromZero);
                 c.SourceIn = c.SourceIn + c.SourceLength - newSrcLen;
             }
-            else
+            else if (!c.Loop)
             {
                 dur = Math.Min(dur, (long)Math.Floor(availableSrc / c.Speed));
             }
+            // else: looping clips may extend past the end of the media; it wraps (Vegas behaviour).
         }
         c.Duration = Math.Max(min, dur);
         ClampFades(c);
@@ -235,7 +236,7 @@ public static class EditOps
         c.Speed = speed;
         c.Duration = Math.Max(MinClipDuration(p), FrameRates.SnapToFrame((long)Math.Round(src / speed), p.Settings.FrameRate));
         // Never consume more source than exists after rounding.
-        if (SourceDurationOf(p, c) is long sd && !c.Reverse && c.SourceIn + c.SourceLength > sd)
+        if (SourceDurationOf(p, c) is long sd && !c.Reverse && !c.Loop && c.SourceIn + c.SourceLength > sd)
             c.Duration = Math.Max(MinClipDuration(p), (long)Math.Floor((sd - c.SourceIn) / speed));
         ClampFades(c);
     }
@@ -246,7 +247,13 @@ public static class EditOps
     public static void Slip(Project p, Clip c, long sourceDelta)
     {
         long? sd = SourceDurationOf(p, c);
-        long max = sd is long d ? Math.Max(0, d - c.SourceLength) : long.MaxValue;
+        if (sd is long d && c.Loop && !c.Reverse && c.SourceLength >= d)
+        {
+            // Looping clip longer than its media: slipping just rotates where the loop starts.
+            c.SourceIn = ((c.SourceIn + sourceDelta) % d + d) % d;
+            return;
+        }
+        long max = sd is long d2 ? Math.Max(0, d2 - c.SourceLength) : long.MaxValue;
         c.SourceIn = Math.Clamp(c.SourceIn + sourceDelta, 0, max);
     }
 
