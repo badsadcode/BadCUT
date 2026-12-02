@@ -725,8 +725,8 @@ public sealed class TimelineView : FrameworkElement
         {
             if (e.MiddleButton != MouseButtonState.Pressed) { _drag = DragMode.None; if (IsMouseCaptured) ReleaseMouseCapture(); return; }
             // Grab-and-drag: content follows the mouse.
-            long dt = (long)((p.X - _downPos.X) / _pps * Flicks.PerSecond);
-            SetScroll(_panStartScroll - dt, _panStartScrollY - (p.Y - _downPos.Y));
+            long panDelta = (long)((p.X - _downPos.X) / _pps * Flicks.PerSecond);
+            SetScroll(_panStartScroll - panDelta, _panStartScrollY - (p.Y - _downPos.Y));
             return;
         }
         if (e.LeftButton != MouseButtonState.Pressed) { FinishDrag(commit: true); return; }
