@@ -114,7 +114,8 @@ public partial class MainWindow
         c.Add("view.zoomout", "Zoom out", "View", "Down", () => Timeline.ZoomAround(Timeline.X(_s.Playhead), 1 / 1.4));
         c.Add("view.fit", "Zoom to fit project", "View", "Ctrl+Shift+F", Timeline.ZoomToFit);
         c.Add("view.palette", "Command palette", "View", "Ctrl+Shift+P", ShowPalette);
-        c.Add("view.fullscreen", "Full-screen preview", "View", "F11", ShowFullscreenPreview);
+        c.Add("view.fullscreen", "Full-screen preview (other monitor)", "View", "F11", ShowFullscreenPreview);
+        c.Add("view.popout", "Pop out preview window", "View", "Shift+F11", TogglePreviewPopout);
         c.Add("view.quality.full", "Preview quality: Full", "View", null, () => SetQuality(1));
         c.Add("view.quality.half", "Preview quality: Half", "View", null, () => SetQuality(2));
         c.Add("view.quality.quarter", "Preview quality: Quarter", "View", null, () => SetQuality(4));
@@ -195,7 +196,7 @@ public partial class MainWindow
         var view = Top("_View");
         foreach (var id in new[] { "view.zoomin", "view.zoomout", "view.fit" }) Item(view, id);
         Sep(view);
-        foreach (var id in new[] { "view.quality.full", "view.quality.half", "view.quality.quarter", "view.fullscreen" }) Item(view, id);
+        foreach (var id in new[] { "view.quality.full", "view.quality.half", "view.quality.quarter", "view.fullscreen", "view.popout" }) Item(view, id);
         Sep(view); Item(view, "view.palette"); Item(view, "view.resetlayout");
 
         var insert = Top("_Insert");

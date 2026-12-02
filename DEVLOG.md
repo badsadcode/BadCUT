@@ -193,3 +193,13 @@ installs 10.0.x. Nothing else had to change except the name of a deliberately su
 **Not taken:** NAudio 3. It builds, but deprecates WasapiOut for a new player API; that's its own change, with the
 playback measurements redone, not a drive-by upgrade.
 
+## #13 — 2026-12-02 · "Preview, anywhere"
+
+**Built:** Tom's request: the preview in its own window. Shift+F11 (or the new button under the preview) pops it out
+into a window you can drag anywhere and resize; it remembers where it was. Double-click or F11 inside it: full
+screen on whichever monitor it's on. F11 in the editor: full screen on the monitor BadCUT is NOT on. Esc leaves full
+screen, then closes. All shortcuts work from it (Space played the timeline from the pop-out).
+
+**Fixed on the way:** the old full screen mirrored the whole preview panel, badge included. The output window
+shows the picture only: the main preview's own bitmap (GPU frames, live playback), or the prerender player.
+

@@ -30,7 +30,8 @@ Customise in `%APPDATA%\BadCUT\keybindings.json` (Tools › Customize keyboard s
 | Import / export / export frame | Ctrl+I / Ctrl+M / Ctrl+Shift+E |
 | New / open / save / save as | Ctrl+N / Ctrl+O / Ctrl+S / Ctrl+Shift+S |
 | Command palette | Ctrl+Shift+P |
-| Full-screen preview | F11 |
+| Preview full screen on the other monitor (F11 again / Esc to leave) | F11 |
+| Pop out the preview into its own window (move, resize; double-click for full screen there) | Shift+F11 |
 | Help: shortcuts | F1 |
 
 ## Mouse

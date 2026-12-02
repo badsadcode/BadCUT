@@ -19,6 +19,10 @@ public sealed class AppSettings
     public bool SnapEnabled { get; set; } = true;
     public bool RippleEnabled { get; set; }
     public bool RippleAllTracks { get; set; } = true;
+    /// <summary>Where the pop-out preview window was last (WPF units); null = never opened.</summary>
+    public WindowBounds? PreviewWindow { get; set; }
+
+    public sealed record WindowBounds(double Left, double Top, double Width, double Height);
 
     public static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BadCUT");
     private static string FilePath => Path.Combine(Folder, "settings.json");

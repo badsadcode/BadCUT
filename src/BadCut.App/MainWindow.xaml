@@ -176,7 +176,8 @@
                                 <ComboBox x:Name="QualityCombo" Width="84" Margin="0,0,8,0" ToolTip="Preview quality"/>
                                 <TextBlock Text="&#xE767;" Style="{StaticResource Icon}" Foreground="{StaticResource TextDim}" Margin="0,0,4,0"/>
                                 <Slider x:Name="VolumeSlider" Width="64" Minimum="0" Maximum="1" Value="0.9" ToolTip="Preview volume"/>
-                                <Button x:Name="FullscreenButton" ToolTip="Full-screen preview (F11)" Margin="6,0,0,0"><TextBlock Text="&#xE740;" Style="{StaticResource Icon}"/></Button>
+                                <Button x:Name="PopoutButton" ToolTip="Pop out the preview: a window to move and resize anywhere (Shift+F11)" Margin="6,0,0,0"><TextBlock Text="&#xE8A7;" Style="{StaticResource Icon}"/></Button>
+                                <Button x:Name="FullscreenButton" ToolTip="Preview full screen on the other monitor (F11)" Margin="6,0,0,0"><TextBlock Text="&#xE740;" Style="{StaticResource Icon}"/></Button>
                             </StackPanel>
                         </Grid>
                     </Border>

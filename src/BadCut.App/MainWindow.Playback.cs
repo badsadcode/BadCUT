@@ -42,6 +42,7 @@ public partial class MainWindow
         QualityCombo.SelectionChanged += (_, _) => SetQuality(QualityCombo.SelectedIndex switch { 0 => 1, 2 => 4, _ => 2 });
         VolumeSlider.ValueChanged += (_, _) => PreviewMedia.Volume = VolumeSlider.Value;
         FullscreenButton.Click += (_, _) => ShowFullscreenPreview();
+        PopoutButton.Click += (_, _) => TogglePreviewPopout();
         SnapshotButton.Click += (_, _) => _commands.Run("file.exportframe");
         PreviewProgressCancel.Click += (_, _) => { _preview.CancelPrerender(); _wantPlayAfterPrerender = false; };
     }
@@ -237,28 +238,35 @@ public partial class MainWindow
         if (_playing && _preview.PrerenderPath != null) PreviewMedia.Position = ToSpan(_s.Playhead - _preview.PrerenderStart);
     }
 
+    private PreviewOutputWindow? _output;
+
+    /// <summary>
+    /// F11: the preview picture full screen on another monitor (the one BadCUT isn't on; the same one if there is only
+    /// one). Pressing it again while it's full screen closes it.
+    /// </summary>
     private void ShowFullscreenPreview()
     {
-        // Mirrors the preview host (frame or playback) onto a borderless window. Esc / F11 closes it.
-        var screens = System.Windows.Forms.Screen.AllScreens;
-        var target = screens.FirstOrDefault(sc => !sc.Primary) ?? screens[0];
-        // Screen bounds are physical pixels; WPF positions in DIPs.
-        var dpi = VisualTreeHelper.GetDpi(this);
-        var win = new Window
-        {
-            WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, Background = Brushes.Black, ShowInTaskbar = false, Owner = this,
-            Left = target.Bounds.Left / dpi.DpiScaleX, Top = target.Bounds.Top / dpi.DpiScaleY,
-            Width = target.Bounds.Width / dpi.DpiScaleX, Height = target.Bounds.Height / dpi.DpiScaleY,
-            Content = new Rectangle { Fill = new VisualBrush(PreviewHost) { Stretch = Stretch.Uniform } },
-        };
-        win.KeyDown += (_, e) =>
-        {
-            if (e.Key is System.Windows.Input.Key.Escape or System.Windows.Input.Key.F11) win.Close();
-            else if (e.Key == System.Windows.Input.Key.Space) TogglePlayback();
-        };
-        win.Loaded += (_, _) => win.WindowState = WindowState.Maximized;
-        win.Show();
-        SetStatus(screens.Length > 1 ? "Full-screen preview on secondary monitor (Esc to close)" : "Full-screen preview (Esc to close)");
+        if (_output is { IsFullScreen: true }) { _output.Close(); return; }
+        var here = System.Windows.Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle);
+        var target = System.Windows.Forms.Screen.AllScreens.FirstOrDefault(sc => !sc.DeviceName.Equals(here.DeviceName)) ?? here;
+        OutputWindow().ShowFullScreenOn(target.Bounds);
+        SetStatus(target.DeviceName != here.DeviceName ? "Preview full screen on the other monitor (Esc or F11 to leave)" : "Preview full screen (Esc or F11 to leave)");
+    }
+
+    /// <summary>Shift+F11: the preview in its own window, to move and resize anywhere. Again closes it.</summary>
+    private void TogglePreviewPopout()
+    {
+        if (_output is { IsFullScreen: false }) { _output.Close(); return; }
+        OutputWindow().ShowFloating();
+        SetStatus("Preview popped out: drag it anywhere, resize it, double-click for full screen");
+    }
+
+    private PreviewOutputWindow OutputWindow()
+    {
+        if (_output != null) return _output;
+        _output = new PreviewOutputWindow(this, PreviewImage, PreviewMedia, _settings, e => OnPreviewKeyDown(this, e));
+        _output.Closed += (_, _) => _output = null;
+        return _output;
     }
 
     private void WireTimelineScrolling()
