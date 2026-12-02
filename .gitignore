@@ -4,4 +4,4 @@ obj/
 *.user
 TestResults/
 artifacts/
-*.noorcut.autosave
+*.badcut.autosave

@@ -3,7 +3,7 @@
 # and falls back to the master build. Prints the version it installed.
 param([Parameter(Mandatory)] [string] $Destination)
 $ErrorActionPreference = 'Stop'
-$headers = @{ 'User-Agent' = 'noorcut-ci' }
+$headers = @{ 'User-Agent' = 'badcut-ci' }
 if ($env:GITHUB_TOKEN) { $headers['Authorization'] = "Bearer $env:GITHUB_TOKEN" }
 $release = Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/tags/latest'
 $asset = $release.assets |

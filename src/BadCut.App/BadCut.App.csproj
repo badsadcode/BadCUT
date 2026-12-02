@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <!-- Only for Screen enumeration (secondary-monitor preview). -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>BadCUT</AssemblyName>
+    <RootNamespace>BadCut.App</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\badcut.ico</ApplicationIcon>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <!-- WFAC010: DPI awareness is declared in app.manifest on purpose (this is a WPF app; WinForms is only used for Screen). -->
+    <NoWarn>$(NoWarn);WFAC010</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\BadCut.Core\BadCut.Core.csproj" />
+    <ProjectReference Include="..\BadCut.Timeline\BadCut.Timeline.csproj" />
+    <ProjectReference Include="..\BadCut.Project\BadCut.Project.csproj" />
+    <ProjectReference Include="..\BadCut.Media\BadCut.Media.csproj" />
+    <ProjectReference Include="..\BadCut.Export\BadCut.Export.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- WinForms is referenced for Screen only; keep its types out of global usings to avoid WPF name clashes. -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="Assets\badcut.ico" />
+  </ItemGroup>
+</Project>

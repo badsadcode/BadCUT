@@ -1,7 +1,7 @@
-# NoorCut keyboard shortcuts
+# BadCUT keyboard shortcuts
 
 Vegas-inspired defaults. Press **F1** in the app for the live list, **Ctrl+Shift+P** to search every command.
-Customise in `%APPDATA%\NoorCut\keybindings.json` (Tools › Customize keyboard shortcuts), e.g. `{ "edit.split": "S" }`.
+Customise in `%APPDATA%\BadCUT\keybindings.json` (Tools › Customize keyboard shortcuts), e.g. `{ "edit.split": "S" }`.
 
 | Action | Keys |
 |---|---|

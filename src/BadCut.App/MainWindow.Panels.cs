@@ -1,0 +1,335 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using Microsoft.Win32;
+using BadCut.App.Dialogs;
+using BadCut.Core.Model;
+using Track = BadCut.Core.Model.Track;
+using BadCut.Core.Time;
+using BadCut.Export;
+using BadCut.Media;
+using BadCut.Timeline;
+
+namespace BadCut.App;
+
+public partial class MainWindow
+{
+    // ------------------------------------------------------------------ effects (honest list)
+    private void BuildEffectsPanel()
+    {
+        var sp = new StackPanel { Margin = new Thickness(14, 8, 14, 14) };
+        TextBlock H(string t) => new() { Text = t, Style = (Style)FindResource("SectionHeader") };
+        TextBlock D(string t) => new() { Text = t, Style = (Style)FindResource("Dim"), Margin = new Thickness(0, 0, 0, 6) };
+
+        sp.Children.Add(H("Built into every clip"));
+        sp.Children.Add(D("Select a clip and use the Inspector. Every value can be keyframed (◇ button) and renders identically in preview and export."));
+        foreach (var (name, desc) in new[]
+        {
+            ("Transform", "Position, scale, rotation, opacity — picture-in-picture, pan & zoom via keyframes"),
+            ("Color Grading", "Exposure, contrast, saturation, temperature, tint"),
+            ("Playback", "Speed 0.05×–20×, reverse, pitch-preserving audio"),
+            ("Fades & crossfades", "Clip edge fade handles; overlap clips for a dissolve"),
+            ("Audio", "Clip gain & pan, track volume & pan, master"),
+            ("Titles", "Text, font, outline, shadow, box, lower-third preset"),
+        })
+        {
+            var b = new Border { Background = (System.Windows.Media.Brush)FindResource("Bg2"), CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 0, 0, 4) };
+            var inner = new StackPanel();
+            inner.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.SemiBold });
+            inner.Children.Add(new TextBlock { Text = desc, Style = (Style)FindResource("Dim"), FontSize = 11.5 });
+            b.Child = inner;
+            sp.Children.Add(b);
+        }
+
+        sp.Children.Add(H("Generators"));
+        var gens = new WrapPanel();
+        foreach (var (label, cmd) in new[] { ("+ Title", "insert.title"), ("+ Solid colour", "insert.solid") })
+        {
+            var btn = new Button { Content = label, Style = (Style)FindResource("SecondaryButton"), Margin = new Thickness(0, 0, 6, 6) };
+            btn.Click += (_, _) => _commands.Run(cmd);
+            gens.Children.Add(btn);
+        }
+        sp.Children.Add(gens);
+
+        sp.Children.Add(H("Planned (not available yet)"));
+        sp.Children.Add(D("These are deliberately NOT shown as working buttons. They need the GPU effect stack (BadFX, Milestone 3):"));
+        sp.Children.Add(new TextBlock
+        {
+            Text = "Curves · lift/gamma/gain wheels · LUT (.cube) · blur · sharpen · bloom/glow · vignette · film grain · chromatic aberration · pixelate · lens distortion · camera shake · VHS · CRT · old film · night vision · glitch · PS1 retro · chroma key · masks · blend modes · stabilization · motion tracking",
+            Style = (Style)FindResource("Dim"), Foreground = (System.Windows.Media.Brush)FindResource("TextFaint"), FontSize = 11.5,
+        });
+        EffectsHost.Content = sp;
+    }
+
+    private void BuildTransitionsPanel()
+    {
+        var sp = new StackPanel { Margin = new Thickness(14, 8, 14, 14) };
+        sp.Children.Add(new TextBlock { Text = "Dissolve (crossfade)", Style = (Style)FindResource("SectionHeader") });
+        sp.Children.Add(new TextBlock { Text = "Drag one clip so it overlaps the previous clip on the same track — the overlap becomes a crossfade (video dissolve, equal-power audio). Drag the overlap wider or narrower to change its duration.", Style = (Style)FindResource("Dim") });
+        var row = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+        foreach (var sec in new[] { 0.5, 1.0, 2.0 })
+        {
+            var b = new Button { Content = $"Crossfade {sec:0.#} s at playhead cut", Style = (Style)FindResource("SecondaryButton"), Margin = new Thickness(0, 0, 6, 6) };
+            b.Click += (_, _) => CrossfadeAtPlayhead(Flicks.FromSeconds(sec));
+            row.Children.Add(b);
+        }
+        sp.Children.Add(row);
+        sp.Children.Add(new TextBlock { Text = "Fade to/from black", Style = (Style)FindResource("SectionHeader") });
+        sp.Children.Add(new TextBlock { Text = "Use the fade handles on a clip's top corners (or right-click › Fades).", Style = (Style)FindResource("Dim") });
+        sp.Children.Add(new TextBlock { Text = "Planned", Style = (Style)FindResource("SectionHeader") });
+        sp.Children.Add(new TextBlock { Text = "Wipes, slides, zoom, glitch transitions and per-transition easing curves arrive with the GPU compositor.", Style = (Style)FindResource("Dim"), Foreground = (System.Windows.Media.Brush)FindResource("TextFaint") });
+        TransitionsHost.Content = sp;
+    }
+
+    private void CrossfadeAtPlayhead(long length)
+    {
+        long cut = _s.Playhead;
+        bool done = false;
+        _s.Execute("Add crossfade", p =>
+        {
+            foreach (var track in p.ActiveSequence.Tracks.Where(t => !t.Locked))
+            {
+                // Find the cut nearest to the playhead (within half a second).
+                var pairs = track.Clips.SelectMany(a => track.Clips.Where(b => b.Start == a.End).Select(b => (a, b)))
+                    .Where(x => Math.Abs(x.a.End - cut) < Flicks.PerSecond / 2).ToList();
+                foreach (var (a, b) in pairs)
+                {
+                    long at = a.End;
+                    EditOps.TrimEnd(p, a, at + length / 2);               // extend left clip into the right one (uses handles)
+                    EditOps.TrimStart(p, b, at - length / 2);             // extend right clip back over the left one
+                    if (a.End <= b.Start) { EditOps.TrimEnd(p, a, at); b.Start -= Math.Min(length, b.Start); }   // no handles: overlap by moving
+                    done = true;
+                }
+            }
+        });
+        SetStatus(done ? "Crossfade added" : "No cut between two adjacent clips near the playhead", warn: !done);
+    }
+
+    // ------------------------------------------------------------------ mixer
+    private string _mixerKey = "";
+
+    private void BuildMixer() => RefreshMixer();
+
+    private void RefreshMixer()
+    {
+        string key = string.Join(",", _s.Sequence.AudioTracks.Select(t => t.Id)) + _s.Project.GetHashCode();
+        if (key == _mixerKey && MixerHost.Content != null) { RefreshMixerValues(); return; }
+        _mixerKey = key;
+        _mixerRefreshers.Clear();
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10) };
+        foreach (var t in _s.Sequence.AudioTracks) row.Children.Add(Strip(t.Id, t.Name, false));
+        row.Children.Add(new Border { Width = 1, Background = (System.Windows.Media.Brush)FindResource("Bg4"), Margin = new Thickness(6, 0, 6, 0) });
+        row.Children.Add(Strip(Guid.Empty, "Master", true));
+        var outer = new DockPanel();
+        var note = new TextBlock { Text = "Live peak/LUFS meters while playing, per-track effect chains, ducking and voice-over recording arrive with the real-time audio engine (Milestone 2).", Style = (Style)FindResource("Dim"), FontSize = 11, Margin = new Thickness(12, 0, 12, 10) };
+        DockPanel.SetDock(note, Dock.Bottom);
+        outer.Children.Add(note);
+        var loud = BuildLoudnessPanel();
+        DockPanel.SetDock(loud, Dock.Bottom);
+        outer.Children.Add(loud);
+        outer.Children.Add(row);
+        MixerHost.Content = outer;
+    }
+
+    private readonly List<Action> _mixerRefreshers = [];
+    private string _lastLoudness = "";
+    private CancellationTokenSource? _loudnessCts;
+
+    /// <summary>"Analyze loudness": mixes the timeline exactly like export and measures it (EBU R128).</summary>
+    private FrameworkElement BuildLoudnessPanel()
+    {
+        var box = new Border { Background = (System.Windows.Media.Brush)FindResource("Bg2"), CornerRadius = new CornerRadius(6), Margin = new Thickness(12, 0, 12, 8), Padding = new Thickness(12, 10, 12, 10) };
+        var sp = new StackPanel();
+        var head = new DockPanel();
+        var btn = new Button { Content = "Analyze loudness", Style = (Style)FindResource("SecondaryButton"), ToolTip = "Measures the whole mix (or the loop region) the way export will render it." };
+        DockPanel.SetDock(btn, Dock.Right);
+        head.Children.Add(btn);
+        head.Children.Add(new TextBlock { Text = "Loudness (EBU R128)", FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        sp.Children.Add(head);
+        var result = new TextBlock { Style = (Style)FindResource("Dim"), Margin = new Thickness(0, 8, 0, 0), FontFamily = (System.Windows.Media.FontFamily)FindResource("MonoFont"), FontSize = 11.5, Text = _lastLoudness.Length > 0 ? _lastLoudness : "Not measured yet." };
+        sp.Children.Add(result);
+        box.Child = sp;
+        btn.Click += async (_, _) =>
+        {
+            if (_s.Tools == null || _s.Sequence.Duration <= 0) { result.Text = "Nothing to measure."; return; }
+            if (_loudnessCts != null) { _loudnessCts.Cancel(); return; }
+            var (a, b) = _s.ExportRangeLoopOrAll();
+            var snap = BadCut.Core.Serialization.ProjectJson.DeepClone(_s.Project);
+            foreach (var m in snap.Media) m.IsMissing = _s.Project.FindMedia(m.Id)?.IsMissing ?? false;
+            _loudnessCts = new CancellationTokenSource();
+            btn.Content = "Cancel";
+            try
+            {
+                var progress = new Progress<double>(f => result.Text = $"Measuring… {f:P0}");
+                var r = await LoudnessAnalysis.AnalyzeTimelineAsync(_s.Tools, snap, snap.ActiveSequence, a, b, progress, _loudnessCts.Token);
+                string scope = _s.Sequence.LoopEnd > _s.Sequence.LoopStart ? "loop region" : "whole timeline";
+                var lines = new List<string>
+                {
+                    r.IsSilent ? "Silent." : $"Integrated   {r.IntegratedLufs,6:0.0} LUFS   ({scope})",
+                    $"True peak    {r.TruePeakDbtp,6:0.0} dBTP" + (r.TruePeakDbtp > -1 ? "   ⚠ above -1 dBTP" : ""),
+                    $"Range (LRA)  {r.LoudnessRangeLu,6:0.0} LU",
+                    $"Max short    {r.MaxShortTermLufs,6:0.0} LUFS",
+                };
+                if (!r.IsSilent)
+                    foreach (var t in LoudnessTarget.Common.Take(3))
+                    {
+                        var (g, limited) = LoudnessAnalysis.NormalizationGain(r, t);
+                        lines.Add($"→ {t.Lufs,4:0} LUFS needs {g:+0.0;-0.0} dB{(limited ? " (peak-limited)" : "")}");
+                    }
+                _lastLoudness = string.Join("\n", lines);
+                result.Text = _lastLoudness;
+            }
+            catch (OperationCanceledException) { result.Text = "Cancelled."; }
+            catch (Exception ex) { result.Text = "Failed: " + ex.Message; App.Log("LOUDNESS", ex.ToString()); }
+            finally { _loudnessCts = null; btn.Content = "Analyze loudness"; }
+        };
+        return box;
+    }
+
+    private void RefreshMixerValues()
+    {
+        foreach (var r in _mixerRefreshers) r();
+    }
+
+    private FrameworkElement Strip(Guid trackId, string name, bool master)
+    {
+        var sp = new StackPanel { Width = 84, Margin = new Thickness(4, 0, 4, 0) };
+        sp.Children.Add(new TextBlock { Text = name, HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 6) });
+        double Get() => master ? _s.Sequence.MasterVolumeDb : _s.Sequence.FindTrack(trackId)?.VolumeDb ?? 0;
+        void Set(Project p, double v) { if (master) p.ActiveSequence.MasterVolumeDb = v; else p.ActiveSequence.FindTrack(trackId)!.VolumeDb = v; }
+        var db = new TextBlock { HorizontalAlignment = HorizontalAlignment.Center, FontFamily = (System.Windows.Media.FontFamily)FindResource("MonoFont"), FontSize = 11 };
+        var fader = new Slider { Orientation = Orientation.Vertical, Minimum = -60, Maximum = 12, Height = 150, HorizontalAlignment = HorizontalAlignment.Center, ToolTip = "Volume (dB). Double-click resets to 0 dB." };
+        bool editing = false, updating = false;
+        fader.PreviewMouseLeftButtonDown += (_, e) =>
+        {
+            if (e.ClickCount == 2) { _s.Execute("Reset volume", p => Set(p, 0)); e.Handled = true; return; }
+            if (!_s.History.InTransaction) { editing = true; _s.History.Begin(master ? "Master volume" : "Track volume"); }
+        };
+        fader.PreviewMouseLeftButtonUp += (_, _) => { if (editing) { editing = false; _s.History.Commit(); } };
+        fader.ValueChanged += (_, e) =>
+        {
+            if (updating) return;
+            double v = Math.Round(e.NewValue, 1);
+            if (editing) { Set(_s.Project, v); _s.History.NotifyLiveChange(); }
+            else _s.Execute("Volume", p => Set(p, v));
+            db.Text = $"{v:+0.0;-0.0;0.0} dB";
+        };
+        sp.Children.Add(fader);
+        sp.Children.Add(db);
+        if (!master)
+        {
+            var pan = new Slider { Minimum = -1, Maximum = 1, Margin = new Thickness(0, 6, 0, 0), ToolTip = "Pan" };
+            bool panUpdating = false;
+            pan.ValueChanged += (_, e) => { if (!panUpdating) _s.Execute("Pan", p => p.ActiveSequence.FindTrack(trackId)!.Pan = Math.Round(e.NewValue, 2)); };
+            sp.Children.Add(pan);
+            var ms = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 6, 0, 0) };
+            var m = new System.Windows.Controls.Primitives.ToggleButton { Content = "M", Width = 28, ToolTip = "Mute" };
+            var s = new System.Windows.Controls.Primitives.ToggleButton { Content = "S", Width = 28, ToolTip = "Solo", Margin = new Thickness(4, 0, 0, 0) };
+            m.Click += (_, _) => _s.Execute("Mute", p => p.ActiveSequence.FindTrack(trackId)!.Muted = m.IsChecked == true);
+            s.Click += (_, _) => _s.Execute("Solo", p => p.ActiveSequence.FindTrack(trackId)!.Solo = s.IsChecked == true);
+            ms.Children.Add(m);
+            ms.Children.Add(s);
+            sp.Children.Add(ms);
+            _mixerRefreshers.Add(() =>
+            {
+                var t = _s.Sequence.FindTrack(trackId);
+                if (t == null) return;
+                panUpdating = true; pan.Value = t.Pan; panUpdating = false;
+                m.IsChecked = t.Muted; s.IsChecked = t.Solo;
+            });
+        }
+        void Update() { if (editing) return; updating = true; fader.Value = Get(); db.Text = $"{Get():+0.0;-0.0;0.0} dB"; updating = false; }
+        Update();
+        _mixerRefreshers.Add(Update);
+        return sp;
+    }
+
+    // ------------------------------------------------------------------ export
+    private void ShowExportDialog()
+    {
+        if (_s.Tools == null || _queue == null) return;
+        if (_s.Sequence.Duration <= 0) { MessageBox.Show(this, "The timeline is empty — nothing to export yet.", "Export", MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        var jobs = ExportDialog.Show(this, _s, _settings);
+        if (jobs == null) return;
+        foreach (var j in jobs) _queue.Enqueue(j);
+        SetStatus(jobs.Count == 1 ? "Export queued" : $"{jobs.Count} exports queued");
+    }
+
+    private void WireRenderQueue(RenderQueue q)
+    {
+        RenderCancel.Click += (_, _) => q.CancelCurrent();
+        q.Started += job => Dispatcher.BeginInvoke(() =>
+        {
+            RenderStatus.Visibility = Visibility.Visible;
+            RenderStatusText.Text = $"Rendering {Path.GetFileName(job.OutputPath)}" + (q.PendingCount > 0 ? $" (+{q.PendingCount} queued)" : "");
+            RenderProgress.Value = 0;
+        });
+        q.Progress += (job, p) => Dispatcher.BeginInvoke(() =>
+        {
+            RenderProgress.Value = p.Fraction;
+            RenderStatusText.Text = $"{p.Stage} {Path.GetFileName(job.OutputPath)} {p.Fraction:P0}" + (p.Speed > 0 ? $" ({p.Speed:0.0}×)" : "");
+        });
+        q.Completed += (job, r) => Dispatcher.BeginInvoke(() =>
+        {
+            if (q.PendingCount == 0) RenderStatus.Visibility = Visibility.Collapsed;
+            if (r.Cancelled) { SetStatus("Export cancelled — no partial file was left behind"); return; }
+            if (!r.Success)
+            {
+                SetStatus("Export failed", warn: true);
+                TextViewer.Show(this, "Export failed", $"{r.Error}\n\nFull log:\n{r.LogPath}");
+                return;
+            }
+            SetStatus($"Exported {Path.GetFileName(r.OutputPath)} in {r.Elapsed:mm\\:ss} — {r.EncoderDescription}");
+            var allNotes = r.Notes.Concat(r.Warnings).ToList();
+            string warn = allNotes.Count > 0 ? "\n\nNotes:\n• " + string.Join("\n• ", allNotes) : "";
+            if (MessageBox.Show(this, $"Export finished!\n\n{r.OutputPath}\nEncoder: {r.EncoderDescription}\nDuration: {r.MeasuredDurationSeconds:0.000} s (timeline {r.ExpectedDurationSeconds:0.000} s){warn}\n\nShow in Explorer?",
+                    "Export complete", MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
+                Process.Start("explorer.exe", $"/select,\"{r.OutputPath}\"");
+        });
+    }
+
+    private async void ExportFrame()
+    {
+        if (_s.Tools == null) return;
+        var dlg = new SaveFileDialog { Filter = "PNG image|*.png", FileName = $"{_s.Project.Name}_{Timecode.Format(_s.Playhead, _s.Fps).Replace(':', '-')}.png" };
+        if (dlg.ShowDialog(this) != true) return;
+        try
+        {
+            var snap = BadCut.Core.Serialization.ProjectJson.DeepClone(_s.Project);
+            foreach (var m in snap.Media) m.IsMissing = _s.Project.FindMedia(m.Id)?.IsMissing ?? false;
+            var png = await FrameRenderer.RenderPngAsync(_s.Tools, snap, snap.ActiveSequence, _s.Playhead, snap.Settings.Width, snap.Settings.Height, CancellationToken.None);
+            if (png == null) throw new InvalidOperationException("The frame could not be rendered (see log).");
+            await File.WriteAllBytesAsync(dlg.FileName, png);
+            SetStatus($"Saved frame {Path.GetFileName(dlg.FileName)}");
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Export frame", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private async void ShowDiagnostics()
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine($"BadCUT 0.1 (Milestone 1) · .NET {Environment.Version} · {Environment.OSVersion} · {Environment.ProcessorCount} logical CPUs");
+        sb.AppendLine($"FFmpeg: {(_s.Tools == null ? "NOT FOUND" : _s.Tools.FfmpegPath)}");
+        sb.AppendLine($"Cache: {_s.Cache.Root} ({_s.Cache.SizeBytes() / 1048576.0:0} MB, limit {_settings.CacheLimitMB} MB)");
+        sb.AppendLine($"Autosave: {_s.Recovery.Folder}");
+        sb.AppendLine($"Logs: {App.LogDir}");
+        sb.AppendLine();
+        sb.AppendLine("ACCELERATION STATUS (actual, not hoped-for)");
+        sb.AppendLine("  Decode:      CPU via FFmpeg (hardware decode arrives with the native media engine, Milestone 2)");
+        sb.AppendLine("  Compositing: CPU via FFmpeg filter graph (D3D11 compositor is Milestone 2/3)");
+        sb.AppendLine("  Preview:     exact-frame CPU render while paused; prerendered proxy for playback");
+        if (_s.Tools != null)
+        {
+            var caps = await EncoderCapabilities.DetectAsync(_s.Tools);
+            sb.AppendLine("  Encode (tested by actually encoding a few frames):");
+            foreach (var c in caps)
+                sb.AppendLine($"    {(c.Available ? "✓" : "✗")} {c.Encoder.FfmpegName,-12} {c.Encoder.Vendor,-18} {c.Reason}");
+            sb.AppendLine($"  FFmpeg major version: {await ExportRunner.GetMajorVersionAsync(_s.Tools, CancellationToken.None)}");
+        }
+        TextViewer.Show(this, "Diagnostics", sb.ToString());
+    }
+}

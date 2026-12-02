@@ -1,4 +1,4 @@
-# NoorCut architecture
+# BadCUT architecture
 
 *Studio motto #001: "Code shall remain understandable to whichever AI inherits this mess."* This file is for you, inheritor.
 
@@ -8,9 +8,9 @@
    frame durations **and** 44.1/48/96 kHz sample periods exactly. Frame rates and stream timebases are exact `Rational`s.
    No floating-point frame durations are ever accumulated. Frame lookup uses floor semantics (`FrameRates.FlicksToFrame`),
    audio boundaries use `Flicks.ToSamplesFloor`.
-2. **The model is plain data** (`NoorCut.Core.Model`), serialised by exactly one serializer (`ProjectJson`).
+2. **The model is plain data** (`BadCut.Core.Model`), serialised by exactly one serializer (`ProjectJson`).
    Computed properties are `[JsonIgnore]` — there is a test for this.
-3. **Edits are pure functions on the model** (`NoorCut.Timeline.EditOps`). They know nothing about undo or UI and never
+3. **Edits are pure functions on the model** (`BadCut.Timeline.EditOps`). They know nothing about undo or UI and never
    touch locked tracks.
 4. **Undo = snapshots** (`EditHistory`). `Execute(label, mutate)` is one step; drags use `Begin` → live mutation →
    `Commit` (Esc → `Cancel`). Undo/redo replace the whole `Project` instance, so **UI code never holds model references
@@ -37,7 +37,7 @@ long paths), reverse buffers the whole clip in RAM, some keyframed colour params
 ## Where the real engine goes (Milestone 2/3)
 
 ```
-demux/decode (FFmpeg libs, D3D11VA/NVDEC) ─► timestamped frame cache ─► D3D11 textures ─► colour convert ─► NoorFX HLSL ─► composite ─► preview (D3DImage) | encoder
+demux/decode (FFmpeg libs, D3D11VA/NVDEC) ─► timestamped frame cache ─► D3D11 textures ─► colour convert ─► BadFX HLSL ─► composite ─► preview (D3DImage) | encoder
 WASAPI audio clock drives playback; seeks carry generation IDs; bounded queues; preview may drop frames, export never does.
 ```
 

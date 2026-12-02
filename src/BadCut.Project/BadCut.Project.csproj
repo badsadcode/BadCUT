@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <!-- Namespace is ProjectIO so it never collides with the BadCut.Core.Model.Project class. -->
+    <RootNamespace>BadCut.ProjectIO</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\BadCut.Core\BadCut.Core.csproj" />
+  </ItemGroup>
+</Project>

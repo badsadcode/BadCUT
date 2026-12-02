@@ -5,9 +5,9 @@
 Release zips include an unmodified **GPL** build of FFmpeg from <https://github.com/BtbN/FFmpeg-Builds>
 (the exact download URL is in `ffmpeg/FFMPEG-SOURCE.txt`, the licence text in `ffmpeg/FFMPEG-LICENSE.txt`).
 
-* NoorCut runs FFmpeg as **separate executables** (`ffmpeg.exe`, `ffprobe.exe`); it does not link FFmpeg into its own code.
+* BadCUT runs FFmpeg as **separate executables** (`ffmpeg.exe`, `ffprobe.exe`); it does not link FFmpeg into its own code.
 * FFmpeg source code is available from <https://ffmpeg.org> and the build scripts from the BtbN repository above.
-* The GPL build includes x264/x265 (GPL). Shipping it is fine alongside NoorCut, but **before any public/commercial
+* The GPL build includes x264/x265 (GPL). Shipping it is fine alongside BadCUT, but **before any public/commercial
   distribution** decide between (a) keeping the GPL build and honouring the GPL source-offer obligations for it, or
   (b) switching to an LGPL build (loses the x264/x265 software encoders; hardware encoders and others remain).
   This is tracked in docs/ROADMAP.md.

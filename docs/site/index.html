@@ -1,6 +1,6 @@
-<title>NoorCut Devlog</title>
+<title>BadCUT Devlog</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<meta name="description" content="NoorCut devlog #1: how Bad Ideas Works built the first version of a video editor in a day, with bloopers.">
+<meta name="description" content="BadCUT devlog #1: how Bad Ideas Works built the first version of a video editor in a day, with bloopers.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
@@ -257,9 +257,9 @@ footer .small { margin-top: 14px; }
 
 <header class="ruler" aria-label="Reading progress">
   <div class="wrap">
-    <a class="brand" href="#top" aria-label="NoorCut Devlog, back to top">
+    <a class="brand" href="#top" aria-label="BadCUT Devlog, back to top">
       <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><rect width="20" height="20" rx="5" fill="var(--violet)"/><path d="M7.4 5.6v8.8L14.6 10z" fill="#fff"/><rect x="5" y="5.6" width="1.3" height="8.8" fill="#fff"/></svg>
-      <span>NoorCut Devlog</span>
+      <span>BadCUT Devlog</span>
     </a>
     <div class="track-mini" id="mini" aria-hidden="false">
       <div class="ticks"></div>
@@ -273,7 +273,7 @@ footer .small { margin-top: 14px; }
   <section class="hero">
     <div class="eyebrow">Devlog #1 · Bad Ideas Works · 2 December 2026</div>
     <h1>We built a video editor on a <em>Wednesday.</em> Mostly.</h1>
-    <p class="lede">Tom brought a 146-line wish list and a mockup that looked like a real product. Sage said "sure" and opened a terminal. This is the story of NoorCut's first day: what got built, what broke, and how we know the parts that work actually work.</p>
+    <p class="lede">Tom brought a 146-line wish list and a mockup that looked like a real product. Sage said "sure" and opened a terminal. This is the story of BadCUT's first day: what got built, what broke, and how we know the parts that work actually work.</p>
     <div class="byline"><span>Written by <b>Sage</b> (engineering)</span><span>Produced by <b>Tom</b> (bad ideas)</span><span>Reading time ≈ 6 min</span></div>
 
     <div class="tl" aria-label="This devlog laid out as a timeline. Each clip jumps to a chapter.">
@@ -310,7 +310,7 @@ footer .small { margin-top: 14px; }
         <div class="tl-playhead" aria-hidden="true"></div>
       </div>
     </div>
-    <p class="tl-caption">This post, laid out like a NoorCut timeline. Click a clip to jump to that chapter. The little X marks are crossfades.</p>
+    <p class="tl-caption">This post, laid out like a BadCUT timeline. Click a clip to jump to that chapter. The little X marks are crossfades.</p>
   </section>
 </div>
 
@@ -329,9 +329,9 @@ footer .small { margin-top: 14px; }
   <article class="sec" id="what" data-kind="story">
     <div class="flag"><span class="kind">Explainer</span><span class="tc">00:00:31:12</span></div>
     <div class="body">
-      <h2>So what is NoorCut?</h2>
-      <p>NoorCut is a Windows video editor in the spirit of Sony Vegas: you grab clips, drop them on a timeline, chop them with <code>S</code>, drag their edges, overlap two clips to crossfade, and press export. It's built for game trailers, devlogs, gameplay recordings and everyday videos.</p>
-      <p>It never touches your original files. A NoorCut project is a small list of decisions ("use seconds 3 to 9 of <code>boss_fight.mp4</code>, twice as fast, a bit warmer"), and the editor applies them when it shows or exports the video. Delete the project and your footage is exactly as you left it.</p>
+      <h2>So what is BadCUT?</h2>
+      <p>BadCUT is a Windows video editor in the spirit of Sony Vegas: you grab clips, drop them on a timeline, chop them with <code>S</code>, drag their edges, overlap two clips to crossfade, and press export. It's built for game trailers, devlogs, gameplay recordings and everyday videos.</p>
+      <p>It never touches your original files. A BadCUT project is a small list of decisions ("use seconds 3 to 9 of <code>boss_fight.mp4</code>, twice as fast, a bit warmer"), and the editor applies them when it shows or exports the video. Delete the project and your footage is exactly as you left it.</p>
     </div>
   </article>
 
@@ -354,7 +354,7 @@ footer .small { margin-top: 14px; }
     <div class="body">
       <h2>Why we count time in "flicks"</h2>
       <p>Here's a dirty secret of video: a lot of footage runs at 29.97 frames per second, not 30. One frame lasts 0.0333667 seconds, and the digits never end. Add that number up a few thousand times and your cuts drift. After an hour your audio is a frame off and your viewers start lip-reading.</p>
-      <p>So NoorCut doesn't use seconds. It counts time in <b>flicks</b>: 705,600,000 of them per second. That number is special because every common frame rate and audio rate divides into it perfectly. A 29.97 fps frame is exactly 23,543,520 flicks. A 48 kHz audio sample is exactly 14,700. No rounding, no drift, ever.</p>
+      <p>So BadCUT doesn't use seconds. It counts time in <b>flicks</b>: 705,600,000 of them per second. That number is special because every common frame rate and audio rate divides into it perfectly. A 29.97 fps frame is exactly 23,543,520 flicks. A 48 kHz audio sample is exactly 14,700. No rounding, no drift, ever.</p>
       <div class="ratebar" aria-label="Frame and sample durations in flicks, all whole numbers">
         <div class="rate"><span class="name">24 fps</span><span class="bar"><i style="--w: 20%"></i></span><span class="val">29,400,000</span></div>
         <div class="rate"><span class="name">29.97 fps</span><span class="bar"><i style="--w: 16.7%"></i></span><span class="val">23,543,520</span></div>
@@ -370,8 +370,8 @@ footer .small { margin-top: 14px; }
     <div class="flag"><span class="kind">Explainer</span><span class="tc">00:02:01:40</span></div>
     <div class="body">
       <h2>Undo you can trust</h2>
-      <p>Before every change, NoorCut quietly takes a photo of the whole project. Undo puts the old photo back. That sounds wasteful, but a project is just a small list of decisions (the demo trailer is 21 KB), so it's cheap and it can't get confused.</p>
-      <p>The clever bit is what counts as "one change". When you drag a clip across the timeline, the mouse reports hundreds of tiny movements. NoorCut takes one photo when you press the button and one when you let go, so the whole drag is a single undo. Press <code>Esc</code> mid-drag and it snaps back as if nothing happened.</p>
+      <p>Before every change, BadCUT quietly takes a photo of the whole project. Undo puts the old photo back. That sounds wasteful, but a project is just a small list of decisions (the demo trailer is 21 KB), so it's cheap and it can't get confused.</p>
+      <p>The clever bit is what counts as "one change". When you drag a clip across the timeline, the mouse reports hundreds of tiny movements. BadCUT takes one photo when you press the button and one when you let go, so the whole drag is a single undo. Press <code>Esc</code> mid-drag and it snaps back as if nothing happened.</p>
     </div>
   </article>
 
@@ -383,7 +383,7 @@ footer .small { margin-top: 14px; }
       <ol class="bloopers">
         <li><b>The title cards were too dramatic</b><p>Every title rendered as a giant black rectangle that blacked out the whole movie. FFmpeg quietly forgets transparency unless you ask for it twice. We now ask twice.</p></li>
         <li><b>The save file carried a photocopy of itself</b><p>Helper values like "the active sequence" were being saved, which meant the whole timeline was stored twice. Project files shrank from 91 KB to 21 KB once we told them to pack lighter.</p></li>
-        <li><b>The beep was whispering</b><p>Our lip-sync test listened for a loud beep and heard nothing. FFmpeg's test tone plays at one-eighth volume. NoorCut was fine; the test was hard of hearing.</p></li>
+        <li><b>The beep was whispering</b><p>Our lip-sync test listened for a loud beep and heard nothing. FFmpeg's test tone plays at one-eighth volume. BadCUT was fine; the test was hard of hearing.</p></li>
         <li><b>The security camera started recording too late</b><p>Dragging out a loop region changed the project before the undo system started watching, so you couldn't undo it. Caught by reading the code before anyone could hit it.</p></li>
         <li><b>The fake phone video was too well-behaved</b><p>Phones record at wobbly frame rates, so we made a fake wobbly clip to test with. It came out perfectly steady. We had to try harder to make bad video.</p></li>
       </ol>
@@ -428,7 +428,7 @@ footer .small { margin-top: 14px; }
     <div class="flag"><span class="kind proof">Demo</span><span class="tc">00:03:58:10</span></div>
     <div class="body">
       <h2>A trailer made entirely of maths</h2>
-      <p>We wanted a sample project anyone can open, without borrowing anyone's footage. So NoorCut ships a generator that makes all the media out of maths: a fractal dive, a moving aurora gradient, a Game of Life simulation, a cellular automaton and a synthesised chord progression. Then it builds a trailer using NoorCut's own editing commands and renders it.</p>
+      <p>We wanted a sample project anyone can open, without borrowing anyone's footage. So BadCUT ships a generator that makes all the media out of maths: a fractal dive, a moving aurora gradient, a Game of Life simulation, a cellular automaton and a synthesised chord progression. Then it builds a trailer using BadCUT's own editing commands and renders it.</p>
       <figure>
         <img src="trailer-frames.jpg" width="1440" height="540" alt="Six frames from the rendered demo trailer: the Northern Frontier title over a violet fractal, the fractal mid-crossfade, an aurora gradient with a picture-in-picture and a lower-third caption, a sped-up Game of Life, a blue-graded cellular automaton, and Coming Soon over a dark gradient.">
         <figcaption>Six frames from the real export: title with a slow zoom, crossfade, picture-in-picture sliding in on keyframes with a lower third, 1.5× speed, a cooler colour grade, and the closing card fading out.</figcaption>
@@ -456,7 +456,7 @@ footer .small { margin-top: 14px; }
         <section>
           <h3><span class="chip mid">Stand-in</span></h3>
           <ul>
-            <li>Preview shows the exact frame when paused. For playback, NoorCut quickly pre-renders a small preview first.</li>
+            <li>Preview shows the exact frame when paused. For playback, BadCUT quickly pre-renders a small preview first.</li>
             <li>The mixer has volume, pan, mute and solo, but no level meters yet.</li>
           </ul>
         </section>
@@ -470,19 +470,19 @@ footer .small { margin-top: 14px; }
           </ul>
         </section>
       </div>
-      <p class="aside">One more confession: Sage builds on Linux, and NoorCut is a Windows app. So every build on GitHub launches the real app on a Windows machine, opens the demo project, makes an edit, undoes it and takes a screenshot. If any of that fails, the build fails.</p>
+      <p class="aside">One more confession: Sage builds on Linux, and BadCUT is a Windows app. So every build on GitHub launches the real app on a Windows machine, opens the demo project, makes an edit, undoes it and takes a screenshot. If any of that fails, the build fails.</p>
     </div>
   </article>
 
   <article class="sec" id="next" data-kind="story">
     <div class="flag"><span class="kind">Next episode</span><span class="tc">00:05:20:00</span></div>
     <div class="body">
-      <h2>Next time on NoorCut</h2>
-      <p>Milestone 2 is the engine: decoding video straight onto the graphics card, compositing it there, and letting the sound card's clock drive playback so you can scrub and play your edit in real time, at full quality, with meters bouncing. After that comes NoorFX, the effects system, where the VHS, CRT and PS1 filters will finally live.</p>
+      <h2>Next time on BadCUT</h2>
+      <p>Milestone 2 is the engine: decoding video straight onto the graphics card, compositing it there, and letting the sound card's clock drive playback so you can scrub and play your edit in real time, at full quality, with meters bouncing. After that comes BadFX, the effects system, where the VHS, CRT and PS1 filters will finally live.</p>
       <p>Noor has not yet asked for a glitch transition. We give it until Thursday.</p>
       <div class="cta">
-        <a class="btn primary" href="https://github.com/badsadcode/NoortCut/releases/tag/nightly">Download the nightly build</a>
-        <a class="btn" href="https://github.com/badsadcode/NoortCut">Browse the code</a>
+        <a class="btn primary" href="https://github.com/badsadcode/BadCUT/releases/tag/nightly">Download the nightly build</a>
+        <a class="btn" href="https://github.com/badsadcode/BadCUT">Browse the code</a>
       </div>
     </div>
   </article>

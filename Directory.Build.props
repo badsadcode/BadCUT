@@ -6,7 +6,7 @@
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <Version>0.1.0</Version>
     <Company>Bad Ideas Works</Company>
-    <Product>NoorCut</Product>
+    <Product>BadCUT</Product>
     <Copyright>Bad Ideas Works</Copyright>
     <!-- Lets the WPF app compile on Linux CI/sandboxes; it still only RUNS on Windows. -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>

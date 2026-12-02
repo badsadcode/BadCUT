@@ -19,11 +19,11 @@ Honest status. ✅ done · 🟡 partial/interim · ⬜ not started.
 ⬜ Native FFmpeg (libav*) demux/decode via maintained bindings, D3D11VA/NVDEC hardware decode with per-stage CPU fallback
 ⬜ Frame cache with generation IDs, bounded async queues, accurate seek (keyframe → decode forward), B-frame handling
 ⬜ D3D11 compositor + D3DImage/shared-surface preview; device-loss handling
-⬜ WASAPI playback with audio-driven clock, drift correction; live peak meters (the BS.1770 meter in NoorCut.Audio already streams — it just needs live samples)
+⬜ WASAPI playback with audio-driven clock, drift correction; live peak meters (the BS.1770 meter in BadCut.Audio already streams — it just needs live samples)
 ⬜ Voice-over recording, ducking, audio effect chains (EQ, compressor, limiter, gate, reverb, delay, de-esser, NR)
 ⬜ Proxies (auto/on-demand), background prerender of complex regions
 
-## Milestone 3 — NoorFX & finishing
+## Milestone 3 — BadFX & finishing
 ⬜ HLSL effect API with typed params/presets, sandboxed shader failures
 ⬜ Curves, wheels, LUT (.cube), blur/sharpen/glow/vignette/grain/CA/pixelate/lens/shake, VHS/CRT/old film/glitch/PS1
 ⬜ Masks (rect/ellipse/polygon, feather), chroma key, blend modes, perspective
@@ -40,6 +40,6 @@ Honest status. ✅ done · 🟡 partial/interim · ⬜ not started.
 ⬜ Validated HDR workflow
 
 ## Distribution checklist (before any public release)
-⬜ Choose NoorCut's own licence (currently "all rights reserved")
+⬜ Choose BadCUT's own licence (currently "all rights reserved")
 ⬜ Decide GPL vs LGPL FFmpeg build and fulfil its obligations (see THIRD-PARTY-NOTICES.md)
 ⬜ Code signing, installer (optional — the zip already works)
