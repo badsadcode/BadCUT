@@ -3,6 +3,8 @@
 **A non-destructive video editor for game trailers, devlogs and everyday cuts.** Windows · C#/.NET 8 · WPF · FFmpeg.
 A Bad Ideas Works production — *where bad ideas receive suspiciously serious engineering.*
 
+![NoorCut running on Windows (CI smoke-test screenshot)](docs/screenshot-windows.png)
+
 > **Status: Milestone 1 (alpha).** The full edit → save → reopen → export loop works on real media.
 > The real-time GPU preview engine is **not** built yet — see [What works today](#what-works-today) and the [roadmap](docs/ROADMAP.md).
 
