@@ -32,7 +32,7 @@
                 <TextBlock Text="NoorCut" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
             </StackPanel>
             <Menu x:Name="MainMenu" Grid.Column="1" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True"/>
-            <TextBlock x:Name="TitleText" Grid.Column="2" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource TextDim}" FontSize="12.5"/>
+            <TextBlock x:Name="TitleText" Grid.Column="2" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource TextDim}" FontSize="12.5" TextTrimming="CharacterEllipsis" Margin="12,0"/>
             <StackPanel Grid.Column="3" Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True">
                 <Button x:Name="PaletteButton" ToolTip="Command palette (Ctrl+Shift+P)" Margin="0,0,8,0" Padding="10,3" Background="{StaticResource Bg2}" BorderBrush="{StaticResource BorderBrush}">
                     <StackPanel Orientation="Horizontal">
@@ -163,15 +163,20 @@
                     </Border>
                     <Border DockPanel.Dock="Bottom" Height="46" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0">
                         <Grid Margin="12,0">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
                                 <TextBlock x:Name="TimecodeText" FontFamily="{StaticResource MonoFont}" FontSize="15" Text="00:00:00:00"/>
-                                <TextBlock x:Name="DurationText" FontFamily="{StaticResource MonoFont}" FontSize="13" Foreground="{StaticResource TextDim}" Margin="8,1,0,0" Text="/ 00:00:00:00"/>
+                                <TextBlock x:Name="DurationText" FontFamily="{StaticResource MonoFont}" FontSize="13" Foreground="{StaticResource TextDim}" Margin="8,1,0,0" Text="/ 00:00:00:00" ToolTip="Timeline duration"/>
                             </StackPanel>
-                            <StackPanel x:Name="TransportPanel" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                <ComboBox x:Name="QualityCombo" Width="92" Margin="0,0,8,0" ToolTip="Preview quality"/>
+                            <StackPanel x:Name="TransportPanel" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" ClipToBounds="True"/>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="8,0,0,0">
+                                <ComboBox x:Name="QualityCombo" Width="84" Margin="0,0,8,0" ToolTip="Preview quality"/>
                                 <TextBlock Text="&#xE767;" Style="{StaticResource Icon}" Foreground="{StaticResource TextDim}" Margin="0,0,4,0"/>
-                                <Slider x:Name="VolumeSlider" Width="80" Minimum="0" Maximum="1" Value="0.9" ToolTip="Preview volume"/>
+                                <Slider x:Name="VolumeSlider" Width="64" Minimum="0" Maximum="1" Value="0.9" ToolTip="Preview volume"/>
                                 <Button x:Name="FullscreenButton" ToolTip="Full-screen preview (F11)" Margin="6,0,0,0"><TextBlock Text="&#xE740;" Style="{StaticResource Icon}"/></Button>
                             </StackPanel>
                         </Grid>
