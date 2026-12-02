@@ -507,7 +507,7 @@ public sealed class TimelineView : FrameworkElement
     }
 
     // ------------------------------------------------------------------ interaction
-    private enum DragMode { None, Scrub, LoopSelect, Move, TrimStart, TrimEnd, Stretch, Roll, Slip, Slide, FadeIn, FadeOut, Level, Marquee, TrackHeight }
+    private enum DragMode { None, Pan, Scrub, LoopSelect, Move, TrimStart, TrimEnd, Stretch, Roll, Slip, Slide, FadeIn, FadeOut, Level, Marquee, TrackHeight }
 
     private DragMode _drag;
     private Point _downPos, _lastPos;
@@ -547,6 +547,34 @@ public sealed class TimelineView : FrameworkElement
             SetScroll(_scrollT - (long)(e.Delta / _pps * Flicks.PerSecond * 0.5));
         else
             ZoomAround(Math.Max(pos.X, HeaderWidth), e.Delta > 0 ? 1.18 : 1 / 1.18);
+        e.Handled = true;
+    }
+
+    // ------------------------------------------------------------------ middle-mouse panning
+    private long _panStartScroll;
+    private double _panStartScrollY;
+
+    protected override void OnMouseDown(MouseButtonEventArgs e)
+    {
+        base.OnMouseDown(e);
+        if (e.ChangedButton != MouseButton.Middle || _drag != DragMode.None) return;
+        Focus();
+        _drag = DragMode.Pan;
+        _downPos = e.GetPosition(this);
+        _panStartScroll = _scrollT;
+        _panStartScrollY = _scrollY;
+        Cursor = Cursors.ScrollAll;
+        CaptureMouse();
+        e.Handled = true;
+    }
+
+    protected override void OnMouseUp(MouseButtonEventArgs e)
+    {
+        base.OnMouseUp(e);
+        if (e.ChangedButton != MouseButton.Middle || _drag != DragMode.Pan) return;
+        _drag = DragMode.None;
+        if (IsMouseCaptured) ReleaseMouseCapture();
+        UpdateCursor(e.GetPosition(this));
         e.Handled = true;
     }
 
@@ -691,6 +719,14 @@ public sealed class TimelineView : FrameworkElement
         if (_drag == DragMode.None)
         {
             UpdateCursor(p);
+            return;
+        }
+        if (_drag == DragMode.Pan)
+        {
+            if (e.MiddleButton != MouseButtonState.Pressed) { _drag = DragMode.None; if (IsMouseCaptured) ReleaseMouseCapture(); return; }
+            // Grab-and-drag: content follows the mouse.
+            long dt = (long)((p.X - _downPos.X) / _pps * Flicks.PerSecond);
+            SetScroll(_panStartScroll - dt, _panStartScrollY - (p.Y - _downPos.Y));
             return;
         }
         if (e.LeftButton != MouseButtonState.Pressed) { FinishDrag(commit: true); return; }
@@ -905,7 +941,8 @@ public sealed class TimelineView : FrameworkElement
 
     protected override void OnLostMouseCapture(MouseEventArgs e)
     {
-        if (_drag != DragMode.None) FinishDrag(commit: true);
+        if (_drag == DragMode.Pan) _drag = DragMode.None;
+        else if (_drag != DragMode.None) FinishDrag(commit: true);
         base.OnLostMouseCapture(e);
     }
 

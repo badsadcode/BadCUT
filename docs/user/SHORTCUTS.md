@@ -37,6 +37,7 @@ Customise in `%APPDATA%\NoorCut\keybindings.json` (Tools › Customize keyboard 
 | Gesture | Does |
 |---|---|
 | Wheel / Shift+Wheel / Ctrl+Wheel | Zoom around cursor / scroll time / scroll tracks |
+| Middle-button drag | Pan the timeline (time and tracks) |
 | Drag clip | Move (also between tracks of the same kind); linked audio follows |
 | Drag clip edge | Trim (auto-ripple applies to end-trims) |
 | Ctrl+drag edge | Change speed (stretch) |
