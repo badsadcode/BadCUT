@@ -46,3 +46,13 @@ and the inspector can switch a clip's source track. Old projects load unchanged 
 own frequency (the test fails if export falls back to the first stream); waveform peaks differ per stream; locked
 tracks are skipped; a clip pointing at a stream that no longer exists is skipped, not a crash. Checked on a real
 30 s OBS recording: three tracks, mix and game at -18.4 LUFS, mic at -55 LUFS (silent, as it was).
+
+## #4 — 2026-12-02 · "Stick together"
+
+**Built:** visible, usable grouping. G groups any clips (say a video and its music cue), Ctrl+G ungroups (U still
+works), and grouped clips wear a chain badge. Ctrl+Shift+G, or the new Groups toolbar toggle, ignores grouping so you
+can nudge one clip of a group without breaking it; splits then cut only the selected clip.
+
+**Blooper:** the "bug" was the demo project. Its footage is silent and the music is a separate file, so nothing was
+ever grouped. Grouping existed but was invisible, which made it look broken.
+

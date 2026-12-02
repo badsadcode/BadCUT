@@ -294,6 +294,12 @@ public sealed class TimelineView : FrameworkElement
             dc.DrawText(Text("fx", 11, _text, dpi, Palette.UiSemi), new Point(badgeRight - 14, r.Top + 1.5));
             badgeRight -= 18;
         }
+        // Chain badge: this clip belongs to a group (moves with its partners). Faint while grouping is ignored.
+        if (c.LinkGroup != null && r.Width > 60)
+        {
+            dc.DrawText(Text("", 11, _s.GroupingEnabled ? _text : _faint, dpi, Palette.Icons), new Point(badgeRight - 13, r.Top + 3));
+            badgeRight -= 17;
+        }
         var name = Text(label, 11, missing ? Brushes.White : _text, dpi, Palette.UiSemi);
         name.MaxTextWidth = Math.Max(1, badgeRight - tx - 18);
         name.MaxLineCount = 1;
@@ -700,7 +706,7 @@ public sealed class TimelineView : FrameworkElement
             DragMode.Roll => "Roll edit", DragMode.Slip => "Slip", DragMode.Slide => "Slide", DragMode.FadeIn or DragMode.FadeOut => "Fade",
             DragMode.Level => track.Kind == TrackKind.Video ? "Opacity" : "Clip gain", _ => "Edit",
         });
-        var moving = dragSet ?? EditOps.WithLinked(_s.Sequence, [clip]);
+        var moving = dragSet ?? (_s.GroupingEnabled ? EditOps.WithLinked(_s.Sequence, [clip]) : [clip]);
         if (mode is DragMode.Slide or DragMode.FadeIn or DragMode.FadeOut or DragMode.Level or DragMode.Roll) moving = [clip];
         _orig = moving.ToDictionary(c => c.Id, c => (c.Start, _s.Sequence.FindTrackOf(c)!.Id, c.SourceIn));
         _origEdge = mode == DragMode.TrimStart ? clip.Start : clip.End;

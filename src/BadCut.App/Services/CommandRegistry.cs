@@ -12,6 +12,8 @@ public sealed class EditorCommand
     public required Action Execute { get; init; }
     public Func<bool>? CanExecute { get; init; }
     public Shortcut? Gesture { get; set; }
+    /// <summary>Additional built-in keys for the same command (not shown in menus, not overridable).</summary>
+    public List<Shortcut> AliasGestures { get; } = [];
     public string GestureText => Gesture?.ToString() ?? "";
 }
 
@@ -99,6 +101,8 @@ public sealed class CommandRegistry
         var mods = Keyboard.Modifiers;
         foreach (var c in _commands.Values)
             if (c.Gesture != null && c.Gesture.Key == key && c.Gesture.Modifiers == mods) return c;
+        foreach (var c in _commands.Values)
+            if (c.AliasGestures.Any(g => g.Key == key && g.Modifiers == mods)) return c;
         return null;
     }
 

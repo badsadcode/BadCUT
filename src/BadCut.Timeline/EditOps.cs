@@ -158,11 +158,13 @@ public static class EditOps
     /// Split at playhead (S). Splits the given clips (or every unlocked clip under the playhead if none given),
     /// including link partners. Right halves of a linked pair share a fresh link group.
     /// </summary>
-    public static List<Clip> Split(Sequence seq, long t, IEnumerable<Clip>? clips = null)
+    /// <param name="includeLinked">False when grouping is ignored: only the given clips split, and each right
+    /// half stays in its clip's group (the unsplit partners still span both halves).</param>
+    public static List<Clip> Split(Sequence seq, long t, IEnumerable<Clip>? clips = null, bool includeLinked = true)
     {
         var targets = clips == null
             ? seq.Tracks.Where(tr => !tr.Locked).SelectMany(tr => tr.Clips.Where(c => c.Contains(t)))
-            : WithLinked(seq, clips).Where(c => c.Contains(t));
+            : (includeLinked ? WithLinked(seq, clips) : clips.ToList()).Where(c => c.Contains(t));
         var newGroups = new Dictionary<Guid, Guid>();
         var rights = new List<Clip>();
         foreach (var c in targets.ToList())
@@ -171,7 +173,7 @@ public static class EditOps
             if (track == null) continue;
             var r = SplitClip(track, c, t);
             if (r == null) continue;
-            if (c.LinkGroup is Guid g)
+            if (c.LinkGroup is Guid g && includeLinked)
             {
                 if (!newGroups.TryGetValue(g, out var ng)) newGroups[g] = ng = Guid.NewGuid();
                 r.LinkGroup = ng;

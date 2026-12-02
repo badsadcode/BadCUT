@@ -80,6 +80,8 @@ public sealed class EditorSession
     private bool _snap = true, _ripple;
     public bool SnapEnabled { get => _snap; set { _snap = value; Settings.SnapEnabled = value; TogglesChanged?.Invoke(); } }
     public bool RippleEnabled { get => _ripple; set { _ripple = value; Settings.RippleEnabled = value; TogglesChanged?.Invoke(); } }
+    /// <summary>Off = "ignore grouping": clicks select single clips and splits leave partners alone. Session-only.</summary>
+    public bool GroupingEnabled { get => Selection.GroupingEnabled; set { Selection.GroupingEnabled = value; TogglesChanged?.Invoke(); } }
     public EditOps.RippleScope RippleScope => Settings.RippleAllTracks ? EditOps.RippleScope.AllTracks : EditOps.RippleScope.AffectedTracks;
     public SnapTargets SnapTargets => SnapEnabled ? SnapTargets.All : SnapTargets.Frames;
 

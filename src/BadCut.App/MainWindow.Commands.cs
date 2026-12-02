@@ -17,7 +17,7 @@ namespace BadCut.App;
 public partial class MainWindow
 {
     private List<(Guid TrackId, Clip Clip)> _clipboard = [];
-    private ToggleButton _snapToggle = null!, _rippleToggle = null!, _loopToggle = null!;
+    private ToggleButton _snapToggle = null!, _rippleToggle = null!, _groupToggle = null!, _loopToggle = null!;
 
     private bool HasSelection() => _s.SelectedClipIds.Count > 0;
 
@@ -55,16 +55,23 @@ public partial class MainWindow
         }, HasSelection);
         c.Add("edit.selectall", "Select all clips", "Edit", "Ctrl+A", () => _s.Select(_s.Sequence.AllClips, includeLinked: false));
         c.Add("edit.deselect", "Deselect", "Edit", "Escape", () => { if (!Timeline.CancelDrag()) _s.ClearSelection(); });
-        c.Add("edit.unlink", "Unlink / ungroup", "Edit", "U", () =>
+        c.Add("edit.unlink", "Ungroup", "Edit", "Ctrl+G", () =>
         {
             var ids = _s.SelectedClipIds.ToList();
-            _s.Execute("Unlink", p => EditOps.Unlink(p.ActiveSequence, p.ActiveSequence.AllClips.Where(x => ids.Contains(x.Id))));
-        }, HasSelection);
+            _s.Execute("Ungroup", p => EditOps.Unlink(p.ActiveSequence, p.ActiveSequence.AllClips.Where(x => ids.Contains(x.Id))));
+            SetStatus("Ungrouped: clips now move on their own");
+        }, () => _s.SelectedClips.Any(x => x.LinkGroup != null)).AliasGestures.Add(new Shortcut(Key.U, ModifierKeys.None));
         c.Add("edit.group", "Group selected clips", "Edit", "G", () =>
         {
             var ids = _s.SelectedClipIds.ToList();
             _s.Execute("Group", p => EditOps.Group(p.ActiveSequence.AllClips.Where(x => ids.Contains(x.Id))));
+            SetStatus($"Grouped {ids.Count} clips: they now move, trim and split together");
         }, () => _s.SelectedClipIds.Count > 1);
+        c.Add("edit.ignoregrouping", "Ignore grouping (edit grouped clips on their own)", "Edit", "Ctrl+Shift+G", () =>
+        {
+            _s.GroupingEnabled = !_s.GroupingEnabled;
+            SetStatus(_s.GroupingEnabled ? "Grouping on: grouped clips move together" : "Ignoring grouping: clips move on their own (Ctrl+Shift+G to turn back on)");
+        });
         c.Add("edit.reverse", "Reverse clip", "Edit", null, () =>
         {
             var ids = _s.SelectedClipIds.ToList();
@@ -183,7 +190,7 @@ public partial class MainWindow
         Sep(edit);
         foreach (var id in new[] { "edit.cut", "edit.copy", "edit.paste", "edit.duplicate", "edit.delete", "edit.rippledelete" }) Item(edit, id);
         Sep(edit);
-        foreach (var id in new[] { "edit.split", "edit.trimstart", "edit.trimend", "edit.reverse", "edit.group", "edit.unlink", "edit.selectall" }) Item(edit, id);
+        foreach (var id in new[] { "edit.split", "edit.trimstart", "edit.trimend", "edit.reverse", "edit.group", "edit.unlink", "edit.ignoregrouping", "edit.selectall" }) Item(edit, id);
 
         var view = Top("_View");
         foreach (var id in new[] { "view.zoomin", "view.zoomout", "view.fit" }) Item(view, id);
@@ -243,8 +250,11 @@ public partial class MainWindow
         _snapToggle.Click += (_, _) => _s.SnapEnabled = _snapToggle.IsChecked == true;
         _rippleToggle = new ToggleButton { Content = Label("", "Ripple"), ToolTip = "Auto-ripple: deletes and end-trims close gaps (Ctrl+L). Locked tracks never move." };
         _rippleToggle.Click += (_, _) => _s.RippleEnabled = _rippleToggle.IsChecked == true;
+        _groupToggle = new ToggleButton { Content = Label("", "Groups"), ToolTip = "Grouped clips move, trim and split together. Off = ignore grouping (Ctrl+Shift+G). G groups, Ctrl+G ungroups.", Margin = new Thickness(4, 0, 0, 0) };
+        _groupToggle.Click += (_, _) => _s.GroupingEnabled = _groupToggle.IsChecked == true;
         t.Add(_snapToggle);
         t.Add(_rippleToggle);
+        t.Add(_groupToggle);
         t.Add(ToolbarSeparator());
         var quality = new ComboBox { Width = 120, ItemsSource = new[] { "Full (Preview)", "1/2 (Preview)", "1/4 (Preview)" }, ToolTip = "Preview resolution" };
         quality.SelectedIndex = _preview.QualityDivisor switch { 1 => 0, 4 => 2, _ => 1 };
@@ -296,6 +306,8 @@ public partial class MainWindow
     {
         _snapToggle.IsChecked = _s.SnapEnabled;
         _rippleToggle.IsChecked = _s.RippleEnabled;
+        _groupToggle.IsChecked = _s.GroupingEnabled;
+        Timeline.InvalidateVisual();       // group badges dim while grouping is ignored
         if (_loopToggle != null) _loopToggle.IsChecked = _loopPlayback;
         _rippleToggle.ToolTip = $"Auto-ripple (Ctrl+L) — scope: {(_settings.RippleAllTracks ? "all tracks" : "affected tracks")}. Locked tracks never move.";
     }
@@ -346,7 +358,7 @@ public partial class MainWindow
             }
             menu.Items.Add(fades);
             menu.Items.Add(new Separator());
-            Add("edit.group"); Add("edit.unlink");
+            Add("edit.group"); Add("edit.unlink"); Add("edit.ignoregrouping");
             var media = _s.Project.FindMedia(clip.MediaId);
             if (media != null)
             {
@@ -400,7 +412,7 @@ public partial class MainWindow
             var seq = p.ActiveSequence;
             // Split the selection if it is under the playhead, otherwise everything under the playhead (Vegas behaviour).
             var selected = seq.AllClips.Where(c => ids.Contains(c.Id) && c.Contains(t)).ToList();
-            any = EditOps.Split(seq, t, selected.Count > 0 ? selected : null).Count > 0;
+            any = EditOps.Split(seq, t, selected.Count > 0 ? selected : null, includeLinked: _s.GroupingEnabled).Count > 0;
         });
         if (!any) SetStatus("Nothing to split under the playhead");
     }

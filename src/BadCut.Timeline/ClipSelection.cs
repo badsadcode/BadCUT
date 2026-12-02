@@ -14,6 +14,11 @@ public sealed class ClipSelection
     public ClipSelection(Func<Sequence> sequence) => _sequence = sequence;
 
     public HashSet<Guid> Ids { get; } = [];
+    /// <summary>
+    /// When false ("ignore grouping", Ctrl+Shift+G), clicking a grouped clip selects just that clip, so it can be
+    /// moved or trimmed on its own. The group itself is kept.
+    /// </summary>
+    public bool GroupingEnabled { get; set; } = true;
     public Guid? TrackId { get; private set; }
     public event Action? Changed;
 
@@ -29,7 +34,7 @@ public sealed class ClipSelection
         // before enumerating would empty it (this was a real bug: dragging deselected the rest).
         var input = clips.ToList();
         if (!add) Ids.Clear();
-        foreach (var c in includeLinked ? EditOps.WithLinked(Seq, input) : input) Ids.Add(c.Id);
+        foreach (var c in includeLinked && GroupingEnabled ? EditOps.WithLinked(Seq, input) : input) Ids.Add(c.Id);
         _primary = input.FirstOrDefault()?.Id ?? _primary;
         TrackId = null;
         Changed?.Invoke();
@@ -39,7 +44,7 @@ public sealed class ClipSelection
     public void Toggle(Clip clip)
     {
         bool remove = Ids.Contains(clip.Id);
-        foreach (var c in EditOps.WithLinked(Seq, [clip])) { if (remove) Ids.Remove(c.Id); else Ids.Add(c.Id); }
+        foreach (var c in GroupingEnabled ? EditOps.WithLinked(Seq, [clip]) : [clip]) { if (remove) Ids.Remove(c.Id); else Ids.Add(c.Id); }
         _primary = remove ? null : clip.Id;
         Changed?.Invoke();
     }

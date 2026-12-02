@@ -19,7 +19,8 @@ Customise in `%APPDATA%\BadCUT\keybindings.json` (Tools › Customize keyboard s
 | Cut / copy / paste / duplicate | Ctrl+X / Ctrl+C / Ctrl+V / Ctrl+D |
 | Undo / redo | Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) |
 | Select all / deselect | Ctrl+A / Esc (Esc during a drag cancels it) |
-| Group / unlink | G / U |
+| Group / ungroup | G / Ctrl+G (U also ungroups) |
+| Ignore grouping on/off (edit one clip of a group) | Ctrl+Shift+G |
 | Add marker / named region from loop | M / R |
 | Insert title | Ctrl+T |
 | Add video track / audio track | Ctrl+Shift+Q / Ctrl+Q |
@@ -38,7 +39,7 @@ Customise in `%APPDATA%\BadCUT\keybindings.json` (Tools › Customize keyboard s
 |---|---|
 | Wheel / Shift+Wheel / Ctrl+Wheel | Zoom around cursor / scroll time / scroll tracks |
 | Middle-button drag | Pan the timeline (time and tracks) |
-| Drag clip | Move (also between tracks of the same kind); linked audio follows |
+| Drag clip | Move (also between tracks of the same kind); its group follows (a file's own audio is grouped automatically) |
 | Drag clip edge | Trim (auto-ripple applies to end-trims); past the end of the media it loops — notches mark each loop |
 | Ctrl+click / Shift+click | Add/remove clip from selection / select a range (then drag any selected clip to move all) |
 | Ctrl+drag edge | Change speed (stretch) |
