@@ -18,5 +18,6 @@
     <ProjectReference Include="..\..\src\NoorCut.Project\NoorCut.Project.csproj" />
     <ProjectReference Include="..\..\src\NoorCut.Media\NoorCut.Media.csproj" />
     <ProjectReference Include="..\..\src\NoorCut.Export\NoorCut.Export.csproj" />
+    <ProjectReference Include="..\..\src\NoorCut.Audio\NoorCut.Audio.csproj" />
   </ItemGroup>
 </Project>

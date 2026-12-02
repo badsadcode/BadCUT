@@ -122,14 +122,70 @@ public partial class MainWindow
         row.Children.Add(new Border { Width = 1, Background = (System.Windows.Media.Brush)FindResource("Bg4"), Margin = new Thickness(6, 0, 6, 0) });
         row.Children.Add(Strip(Guid.Empty, "Master", true));
         var outer = new DockPanel();
-        var note = new TextBlock { Text = "Peak/LUFS meters, per-track effect chains, ducking and voice-over recording need the real-time audio engine (Milestone 2).", Style = (Style)FindResource("Dim"), FontSize = 11, Margin = new Thickness(12, 0, 12, 10) };
+        var note = new TextBlock { Text = "Live peak/LUFS meters while playing, per-track effect chains, ducking and voice-over recording arrive with the real-time audio engine (Milestone 2).", Style = (Style)FindResource("Dim"), FontSize = 11, Margin = new Thickness(12, 0, 12, 10) };
         DockPanel.SetDock(note, Dock.Bottom);
         outer.Children.Add(note);
+        var loud = BuildLoudnessPanel();
+        DockPanel.SetDock(loud, Dock.Bottom);
+        outer.Children.Add(loud);
         outer.Children.Add(row);
         MixerHost.Content = outer;
     }
 
     private readonly List<Action> _mixerRefreshers = [];
+    private string _lastLoudness = "";
+    private CancellationTokenSource? _loudnessCts;
+
+    /// <summary>"Analyze loudness": mixes the timeline exactly like export and measures it (EBU R128).</summary>
+    private FrameworkElement BuildLoudnessPanel()
+    {
+        var box = new Border { Background = (System.Windows.Media.Brush)FindResource("Bg2"), CornerRadius = new CornerRadius(6), Margin = new Thickness(12, 0, 12, 8), Padding = new Thickness(12, 10, 12, 10) };
+        var sp = new StackPanel();
+        var head = new DockPanel();
+        var btn = new Button { Content = "Analyze loudness", Style = (Style)FindResource("SecondaryButton"), ToolTip = "Measures the whole mix (or the loop region) the way export will render it." };
+        DockPanel.SetDock(btn, Dock.Right);
+        head.Children.Add(btn);
+        head.Children.Add(new TextBlock { Text = "Loudness (EBU R128)", FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        sp.Children.Add(head);
+        var result = new TextBlock { Style = (Style)FindResource("Dim"), Margin = new Thickness(0, 8, 0, 0), FontFamily = (System.Windows.Media.FontFamily)FindResource("MonoFont"), FontSize = 11.5, Text = _lastLoudness.Length > 0 ? _lastLoudness : "Not measured yet." };
+        sp.Children.Add(result);
+        box.Child = sp;
+        btn.Click += async (_, _) =>
+        {
+            if (_s.Tools == null || _s.Sequence.Duration <= 0) { result.Text = "Nothing to measure."; return; }
+            if (_loudnessCts != null) { _loudnessCts.Cancel(); return; }
+            var (a, b) = _s.ExportRangeLoopOrAll();
+            var snap = NoorCut.Core.Serialization.ProjectJson.DeepClone(_s.Project);
+            foreach (var m in snap.Media) m.IsMissing = _s.Project.FindMedia(m.Id)?.IsMissing ?? false;
+            _loudnessCts = new CancellationTokenSource();
+            btn.Content = "Cancel";
+            try
+            {
+                var progress = new Progress<double>(f => result.Text = $"Measuring… {f:P0}");
+                var r = await LoudnessAnalysis.AnalyzeTimelineAsync(_s.Tools, snap, snap.ActiveSequence, a, b, progress, _loudnessCts.Token);
+                string scope = _s.Sequence.LoopEnd > _s.Sequence.LoopStart ? "loop region" : "whole timeline";
+                var lines = new List<string>
+                {
+                    r.IsSilent ? "Silent." : $"Integrated   {r.IntegratedLufs,6:0.0} LUFS   ({scope})",
+                    $"True peak    {r.TruePeakDbtp,6:0.0} dBTP" + (r.TruePeakDbtp > -1 ? "   ⚠ above -1 dBTP" : ""),
+                    $"Range (LRA)  {r.LoudnessRangeLu,6:0.0} LU",
+                    $"Max short    {r.MaxShortTermLufs,6:0.0} LUFS",
+                };
+                if (!r.IsSilent)
+                    foreach (var t in LoudnessTarget.Common.Take(3))
+                    {
+                        var (g, limited) = LoudnessAnalysis.NormalizationGain(r, t);
+                        lines.Add($"→ {t.Lufs,4:0} LUFS needs {g:+0.0;-0.0} dB{(limited ? " (peak-limited)" : "")}");
+                    }
+                _lastLoudness = string.Join("\n", lines);
+                result.Text = _lastLoudness;
+            }
+            catch (OperationCanceledException) { result.Text = "Cancelled."; }
+            catch (Exception ex) { result.Text = "Failed: " + ex.Message; App.Log("LOUDNESS", ex.ToString()); }
+            finally { _loudnessCts = null; btn.Content = "Analyze loudness"; }
+        };
+        return box;
+    }
 
     private void RefreshMixerValues()
     {
@@ -225,7 +281,8 @@ public partial class MainWindow
                 return;
             }
             SetStatus($"Exported {Path.GetFileName(r.OutputPath)} in {r.Elapsed:mm\\:ss} — {r.EncoderDescription}");
-            string warn = r.Warnings.Count > 0 ? "\n\nNotes:\n• " + string.Join("\n• ", r.Warnings) : "";
+            var allNotes = r.Notes.Concat(r.Warnings).ToList();
+            string warn = allNotes.Count > 0 ? "\n\nNotes:\n• " + string.Join("\n• ", allNotes) : "";
             if (MessageBox.Show(this, $"Export finished!\n\n{r.OutputPath}\nEncoder: {r.EncoderDescription}\nDuration: {r.MeasuredDurationSeconds:0.000} s (timeline {r.ExpectedDurationSeconds:0.000} s){warn}\n\nShow in Explorer?",
                     "Export complete", MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
                 Process.Start("explorer.exe", $"/select,\"{r.OutputPath}\"");

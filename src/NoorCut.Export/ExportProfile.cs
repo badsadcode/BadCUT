@@ -31,6 +31,10 @@ public sealed class ExportProfile
     public int AudioBitrateKbps { get; set; } = 192;
     public int AudioChannels { get; set; } = 2;
     public int SampleRate { get; set; } = 48000;
+    /// <summary>When set, the mix is measured (BS.1770) and gained to this integrated loudness before encoding.</summary>
+    public double? NormalizeLufs { get; set; }
+    /// <summary>Normalization never raises the true peak above this (dBTP).</summary>
+    public double TruePeakCeiling { get; set; } = -1.0;
 
     public bool HasVideo => Container is not (ContainerFormat.Wav or ContainerFormat.Flac or ContainerFormat.Mp3);
     public bool HasAudio => AudioCodec != AudioCodec.None && Container != ContainerFormat.PngSequence;

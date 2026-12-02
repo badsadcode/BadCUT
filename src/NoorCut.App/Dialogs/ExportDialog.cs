@@ -19,7 +19,7 @@ public sealed class ExportDialog : DialogBase
     private readonly EditorSession _s;
     private readonly AppSettings _settings;
     private ExportProfile _p;
-    private readonly ComboBox _preset = new(), _container = new(), _codec = new(), _rate = new(), _audio = new(), _range = new(), _fps = new();
+    private readonly ComboBox _preset = new(), _container = new(), _codec = new(), _rate = new(), _audio = new(), _range = new(), _fps = new(), _loudness = new();
     private readonly CheckBox _hw = new() { Content = "Prefer hardware encoder (NVENC / AMF / Quick Sync)" };
     private readonly CheckBox _overwrite = new() { Content = "Overwrite if the file exists" };
     private readonly TextBox _w = new(), _h = new(), _quality = new(), _bitrate = new(), _target = new(), _abitrate = new(), _path = new();
@@ -93,6 +93,10 @@ public sealed class ExportDialog : DialogBase
         var g2 = Form();
         Row(g2, "Audio codec", _audio);
         Row(g2, "Bitrate (kbps)", _abitrate);
+        _loudness.ItemsSource = new[] { "Off (keep mix as is)" }.Concat(LoudnessTarget.Common.Select(t => t.Name)).ToList();
+        _loudness.SelectedIndex = 0;
+        _loudness.ToolTip = "Measures the mix (EBU R128 / BS.1770) and adjusts the overall level to the target. Never pushes true peak above the target's ceiling.";
+        Row(g2, "Loudness", _loudness);
 
         Header("Output");
         var g3 = Form();
@@ -122,7 +126,7 @@ public sealed class ExportDialog : DialogBase
 
         _preset.SelectionChanged += (_, _) => { if (_preset.SelectedItem is string n) { _p = ExportPresets.Get(n); LoadProfile(); } };
         _container.SelectionChanged += (_, _) => { if (_loading || _container.SelectedItem is not ContainerFormat c) return; _p.Container = c; FillCompatible(); UpdatePathExtension(); Update(); };
-        foreach (var cb in new[] { _codec, _rate, _audio, _fps, _range }) cb.SelectionChanged += (_, _) => { if (!_loading) { ReadForm(); Update(); } };
+        foreach (var cb in new[] { _codec, _rate, _audio, _fps, _range, _loudness }) cb.SelectionChanged += (_, _) => { if (!_loading) { ReadForm(); Update(); } };
         foreach (var tb in new[] { _w, _h, _quality, _bitrate, _target, _abitrate }) tb.TextChanged += (_, _) => { if (!_loading) { ReadForm(); Update(); } };
         _hw.Click += (_, _) => { ReadForm(); Update(); };
         browse.Click += (_, _) =>
@@ -197,6 +201,13 @@ public sealed class ExportDialog : DialogBase
         if (double.TryParse(_target.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var t)) _p.TargetSizeMB = Math.Max(0.5, t);
         if (int.TryParse(_abitrate.Text, out var ab)) _p.AudioBitrateKbps = Math.Clamp(ab, 32, 512);
         _p.FrameRate = _fps.SelectedIndex > 0 ? FrameRates.Common[_fps.SelectedIndex - 1].ToString() : null;
+        if (_loudness.SelectedIndex > 0)
+        {
+            var target = LoudnessTarget.Common[_loudness.SelectedIndex - 1];
+            _p.NormalizeLufs = target.Lufs;
+            _p.TruePeakCeiling = target.TruePeakCeiling;
+        }
+        else _p.NormalizeLufs = null;
     }
 
     private (long Start, long End) Range() =>
@@ -210,6 +221,7 @@ public sealed class ExportDialog : DialogBase
         _bitrate.IsEnabled = video && _p.RateControl == RateControl.Bitrate;
         _target.IsEnabled = video && _p.RateControl == RateControl.TargetSize;
         _abitrate.IsEnabled = _p.AudioCodec is AudioCodec.Aac or AudioCodec.Opus or AudioCodec.Mp3;
+        _loudness.IsEnabled = _p.HasAudio;
 
         if (!video) _encoderInfo.Text = "Audio only.";
         else if (_caps == null) _encoderInfo.Text = "Checking which encoders work on this PC…";

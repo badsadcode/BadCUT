@@ -31,7 +31,8 @@ public static class FilterGraphBuilder
     private static string N(double v) => v.ToString("0.#########", CultureInfo.InvariantCulture);
     private static string Sec(long flicks) => N(Flicks.ToSeconds(flicks));
 
-    public static ExportPlan Build(Project p, Sequence seq, ExportProfile prof, EncoderInfo? encoder, long rangeStart, long rangeEnd, string workDir)
+    /// <param name="masterGainDb">Extra gain on the final mix (loudness normalization).</param>
+    public static ExportPlan Build(Project p, Sequence seq, ExportProfile prof, EncoderInfo? encoder, long rangeStart, long rangeEnd, string workDir, double masterGainDb = 0)
     {
         if (rangeEnd <= rangeStart) throw new ArgumentException("Export range is empty.");
         var plan = new ExportPlan();
@@ -149,6 +150,7 @@ public static class FilterGraphBuilder
             string ch = prof.AudioChannels == 1 ? "mono" : "stereo";
             if (labels.Count == 1) g.Append($"{labels[0]}anull");
             else g.Append($"{string.Concat(labels)}amix=inputs={labels.Count}:normalize=0:dropout_transition=0");
+            if (Math.Abs(masterGainDb) > 1e-4) g.Append($",volume={N(masterGainDb)}dB");
             g.Append($",apad=whole_len={plan.SampleCount},atrim=end_sample={plan.SampleCount},aformat=sample_fmts=fltp:channel_layouts={ch}[aout];");
             plan.InputCount = input;
         }

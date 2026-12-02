@@ -12,13 +12,14 @@ Honest status. ✅ done · 🟡 partial/interim · ⬜ not started.
 ✅ Titles (drawtext), solid colours, markers, regions, loop range
 ✅ WPF shell: timeline, inspector, mixer, bins, palette, shortcuts, full-screen preview
 🟡 Preview: exact frames while paused + prerendered playback (not real-time compositing)
-🟡 Audio mixer: volume/pan/mute/solo; no meters yet
+🟡 Audio mixer: volume/pan/mute/solo; offline loudness analysis + normalized export ✅; live meters need M2
+✅ Vegas-style looping past media end, speed zigzag indicator, Ctrl/Shift multi-select, middle-mouse pan
 
 ## Milestone 2 — real-time engine
 ⬜ Native FFmpeg (libav*) demux/decode via maintained bindings, D3D11VA/NVDEC hardware decode with per-stage CPU fallback
 ⬜ Frame cache with generation IDs, bounded async queues, accurate seek (keyframe → decode forward), B-frame handling
 ⬜ D3D11 compositor + D3DImage/shared-surface preview; device-loss handling
-⬜ WASAPI playback with audio-driven clock, drift correction; peak meters, LUFS (integrated/short-term), true peak
+⬜ WASAPI playback with audio-driven clock, drift correction; live peak meters (the BS.1770 meter in NoorCut.Audio already streams — it just needs live samples)
 ⬜ Voice-over recording, ducking, audio effect chains (EQ, compressor, limiter, gate, reverb, delay, de-esser, NR)
 ⬜ Proxies (auto/on-demand), background prerender of complex regions
 

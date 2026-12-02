@@ -20,17 +20,17 @@ FFmpeg and a sample project (`Samples/Northern Frontier (Demo).noorcut`) are inc
 |---|---|
 | Projects | New / open / save / save-as, versioned `.noorcut` JSON, **atomic saves** + 3 rotating backups, autosave + crash recovery, relative paths (move the folder, it still opens), relink missing media, collect-media archive |
 | Media | Import via FFmpeg probe (MP4/MOV/MKV/AVI/WebM, H.264/HEVC/AV1/ProRes/DNxHR…, WAV/FLAC/MP3/AAC, PNG/JPEG/TIFF/EXR), container vs codec shown separately, VFR detection, alpha, HDR flagged, bins/search/tags/favorites/unused/missing, cached thumbnails + waveforms |
-| Timeline | Multiple video/audio tracks, mute/solo/lock/hide/height, drag from bin or Explorer, linked A/V, split (S), trim, ripple (with scope + locked-track protection), roll, slip, slide, move across tracks, snapping, copy/paste/duplicate, markers, named regions, loop range, zoom around cursor |
+| Timeline | Multiple video/audio tracks, mute/solo/lock/hide/height, drag from bin or Explorer, linked A/V, Ctrl/Shift multi-select, Vegas-style looping past media end (with notches), speed zigzag, middle-mouse pan, split (S), trim, ripple (with scope + locked-track protection), roll, slip, slide, move across tracks, snapping, copy/paste/duplicate, markers, named regions, loop range, zoom around cursor |
 | Fades & crossfades | Fade handles on clip corners, overlap = crossfade (video dissolve / equal-power audio), opacity & gain lines you drag directly on the clip |
 | Speed | 0.05×–20×, Ctrl-drag edge to stretch, reverse, pitch-preserving audio |
 | Effects | Transform (position, scale, rotation, opacity), colour (exposure, contrast, saturation, temperature, tint) — all **keyframeable** (linear / hold / smooth / bezier) |
 | Titles | Text, font, size, colour, outline, shadow, box, lower-third/credits presets |
-| Audio | Clip gain/pan, track volume/pan, master, mixer panel |
+| Audio | Clip gain/pan, track volume/pan, master, mixer panel; **EBU R128 loudness analysis** (integrated LUFS, LRA, true peak — our own BS.1770 meter, verified against FFmpeg) and **loudness-normalized export** (−14/−16/−23/−24 LUFS with true-peak ceiling) |
 | Export | MP4 H.264/HEVC/AV1, WebM VP9/AV1, MOV ProRes (incl. 4444 alpha) / DNxHR, FFV1 MKV, PNG sequence, WAV/FLAC/MP3; presets (YouTube 1080p/4K, trailer 1080p60, vertical, Discord 10 MB, archival); **hardware encoders are tested for real** (NVENC/AMF/QSV) with honest software fallback; render queue, cancel, renders to a temp file and never silently overwrites; output duration validated |
 | Preview | *Interim:* exact composited frame while paused (same render path as export); playback via a fast prerender with synced audio |
 | UI | Dark graphite theme, command palette (Ctrl+Shift+P), Vegas-style shortcuts (customisable JSON), context menus, full-screen preview on a 2nd monitor |
 
-**Not yet (and not faked):** real-time GPU compositor & hardware decode, audio engine/meters/LUFS, scopes, the NoorFX effect library (blur, LUT, VHS…), masks/keying, nested sequences, proxies, transcription, subtitles. See [docs/ROADMAP.md](docs/ROADMAP.md).
+**Not yet (and not faked):** real-time GPU compositor & hardware decode, real-time audio engine & live meters, scopes, the NoorFX effect library (blur, LUT, VHS…), masks/keying, nested sequences, proxies, transcription, subtitles. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Build & run
 
@@ -63,6 +63,7 @@ dotnet run --project tools/NoorCut.SampleGen -- ./Samples --render
 src/NoorCut.Core       time (rational/flicks), domain model, JSON format, undo/redo   — no UI, no FFmpeg
 src/NoorCut.Timeline   edit operations, snapping, deterministic timeline evaluation
 src/NoorCut.Project    save/load/migrate, backups, autosave/recovery, relink, collect
+src/NoorCut.Audio      loudness meter (BS.1770-4 / EBU R128 / true peak) — pure DSP, reused by the future real-time meters
 src/NoorCut.Media      FFmpeg location, probing, thumbnail/waveform cache, encoder detection
 src/NoorCut.Export     filter-graph compiler, export runner + queue, frame renderer, presets
 src/NoorCut.App        WPF shell: timeline, inspector, preview, mixer, dialogs

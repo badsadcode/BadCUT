@@ -18,6 +18,8 @@ public sealed class ExportResult
     public string? Error { get; init; }
     public string EncoderDescription { get; init; } = "";
     public List<string> Warnings { get; init; } = [];
+    /// <summary>Informational notes (e.g. loudness before/after normalization).</summary>
+    public List<string> Notes { get; init; } = [];
     public string LogPath { get; init; } = "";
     public double? MeasuredDurationSeconds { get; init; }
     public double ExpectedDurationSeconds { get; init; }
@@ -96,7 +98,25 @@ public static class ExportRunner
                 if (encoder == null) return Fail(encExplain);
             }
 
-            var plan = FilterGraphBuilder.Build(job.Snapshot, seq, prof, encoder, job.RangeStart, job.RangeEnd, workDir);
+            // Loudness normalization: measure the exact mix first (same graph), then gain the master bus.
+            var notes = new List<string>();
+            double masterGain = 0;
+            if (prof.NormalizeLufs is double targetLufs && prof.HasAudio)
+            {
+                progress?.Report(new ExportProgress(0, 0, "Measuring loudness…"));
+                var mix = await LoudnessAnalysis.AnalyzeTimelineAsync(tools, job.Snapshot, seq, job.RangeStart, job.RangeEnd,
+                    new Progress<double>(f => progress?.Report(new ExportProgress(f, 0, "Measuring loudness…"))), ct).ConfigureAwait(false);
+                var (gain, limited) = LoudnessAnalysis.NormalizationGain(mix, new LoudnessTarget("custom", targetLufs, prof.TruePeakCeiling));
+                masterGain = gain;
+                string line = mix.IsSilent
+                    ? "Loudness: the mix is silent, nothing to normalize."
+                    : $"Loudness: {mix.IntegratedLufs:0.0} → {mix.IntegratedLufs + gain:0.0} LUFS (gain {gain:+0.0;-0.0} dB), true peak {mix.TruePeakDbtp + gain:0.0} dBTP" +
+                      (limited ? $". Stopped short of {targetLufs:0} LUFS to keep true peak under {prof.TruePeakCeiling:0.0} dBTP (the mix has loud peaks; a limiter would let it go further)." : "");
+                notes.Add(line);
+                log.AppendLine(line);
+            }
+
+            var plan = FilterGraphBuilder.Build(job.Snapshot, seq, prof, encoder, job.RangeStart, job.RangeEnd, workDir, masterGain);
             string scriptPath = Path.Combine(workDir, "graph.txt");
             await File.WriteAllTextAsync(scriptPath, plan.FilterGraph, new UTF8Encoding(false), ct).ConfigureAwait(false);
             int major = await GetMajorVersionAsync(tools, ct).ConfigureAwait(false);
@@ -163,7 +183,7 @@ public static class ExportRunner
             TryWrite(logPath, log);
             return new ExportResult
             {
-                Success = true, OutputPath = target, EncoderDescription = plan.EncoderDescription, Warnings = plan.Warnings,
+                Success = true, OutputPath = target, EncoderDescription = plan.EncoderDescription, Warnings = plan.Warnings, Notes = notes,
                 LogPath = logPath, MeasuredDurationSeconds = measured, ExpectedDurationSeconds = total, Elapsed = sw.Elapsed,
             };
         }
