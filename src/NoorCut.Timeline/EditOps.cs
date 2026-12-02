@@ -213,10 +213,15 @@ public static class EditOps
     /// <summary>Ctrl-drag edge in Vegas: change duration by changing speed (source range stays the same).</summary>
     public static void StretchEnd(Project p, Clip c, long newEnd)
     {
+        // Stills, titles and solids have no "source speed": stretching them is just a trim.
+        if (!HasPlaybackRate(p, c)) { TrimEnd(p, c, newEnd); return; }
         long src = c.SourceLength;
         long dur = Math.Max(MinClipDuration(p), newEnd - c.Start);
         SetSpeed(p, c, src / (double)dur);
     }
+
+    /// <summary>True for clips whose speed means something (video/audio media), false for stills, titles, solids.</summary>
+    public static bool HasPlaybackRate(Project p, Clip c) => SourceDurationOf(p, c) != null;
 
     public const double MinSpeed = 0.05;
     public const double MaxSpeed = 20.0;
@@ -224,6 +229,7 @@ public static class EditOps
     /// <summary>Sets playback rate keeping the same source range; duration changes accordingly.</summary>
     public static void SetSpeed(Project p, Clip c, double speed)
     {
+        if (!HasPlaybackRate(p, c)) return;
         speed = Math.Clamp(speed, MinSpeed, MaxSpeed);
         long src = c.SourceLength;
         c.Speed = speed;

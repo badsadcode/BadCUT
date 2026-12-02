@@ -277,7 +277,7 @@ public sealed class InspectorPanel : ScrollViewer
         var g = new Grid { Margin = new Thickness(0, 2, 0, 2), MinHeight = 26 };
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) });
         g.ColumnDefinitions.Add(new ColumnDefinition());
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(64) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(78) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(26) });
         g.Children.Add(new TextBlock { Text = label, Foreground = Res("TextDim"), VerticalAlignment = VerticalAlignment.Center, FontSize = 12 });
         _root.Children.Add(g);
@@ -314,7 +314,7 @@ public sealed class InspectorPanel : ScrollViewer
         bool updating = false;
         double Current() => Get(id) is { } c ? c.Param(d.Id, Math.Clamp(_s.Playhead, c.Start, c.End)) : d.Default;
         var box = NumberBox("", v => _s.Execute(d.Label, p => SetParam(p, id, d.Id, Math.Clamp(v, d.Min, d.Max))));
-        var key = new ToggleButton { Content = new TextBlock { Text = "", Style = (Style)FindResource("Icon"), FontSize = 11 }, ToolTip = "Toggle keyframe at playhead", MinHeight = 20, Padding = new Thickness(3, 1, 3, 1), Margin = new Thickness(4, 0, 0, 0) };
+        var key = new ToggleButton { Content = new TextBlock { Text = "◆", FontSize = 10, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }, ToolTip = "Toggle keyframe at playhead", MinHeight = 20, Padding = new Thickness(3, 1, 3, 1), Margin = new Thickness(4, 0, 0, 0) };
         slider.PreviewMouseLeftButtonDown += (_, _) => { if (!_s.History.InTransaction) { _editing = true; _s.History.Begin(d.Label); } };
         slider.PreviewMouseLeftButtonUp += (_, _) => { if (_editing) { _editing = false; _s.History.Commit(); Refresh(); } };
         slider.LostMouseCapture += (_, _) => { if (_editing && Mouse.LeftButton != MouseButtonState.Pressed) { _editing = false; _s.History.Commit(); Refresh(); } };

@@ -272,3 +272,30 @@ public class EditOpsTests
         Assert.Equal(0, t2 % p.FrameDuration);
     }
 }
+
+public class StillSpeedTests
+{
+    [Fact]
+    public void CtrlStretch_OnStill_IsATrim_NotASpeedChange()
+    {
+        var p = Project.CreateDefault();
+        var img = new MediaAsset { Name = "nerah.png", Kind = MediaKind.Image, HasVideo = true, Width = 1536, Height = 1024 };
+        p.Media.Add(img);
+        var seq = p.ActiveSequence;
+        var c = EditOps.PlaceMedia(p, seq, img, 0, seq.V1(), null, Sec(5))[0];
+        EditOps.StretchEnd(p, c, Sec(8));
+        Assert.Equal(1.0, c.Speed);
+        Assert.Equal(Sec(8), c.Duration);
+        EditOps.SetSpeed(p, c, 2);
+        Assert.Equal(1.0, c.Speed);
+    }
+
+    [Fact]
+    public void CtrlStretch_OnVideo_ChangesSpeed()
+    {
+        var (p, seq, m) = ProjectWithMedia(10, audio: false);
+        var c = EditOps.PlaceMedia(p, seq, m, 0, seq.V1(), null)[0];
+        EditOps.StretchEnd(p, c, Sec(5));
+        Assert.Equal(2.0, c.Speed, 3);
+    }
+}

@@ -32,6 +32,7 @@ public sealed class TimelineView : FrameworkElement
     private readonly Brush _bg0 = Palette.B("C.Bg0"), _bg1 = Palette.B("C.Bg1"), _bg2 = Palette.B("C.Bg2"), _bg3 = Palette.B("C.Bg3");
     private readonly Brush _text = Palette.B("C.Text"), _dim = Palette.B("C.TextDim"), _faint = Palette.B("C.TextFaint");
     private readonly Brush _accent = Palette.B("C.Accent"), _bad = Palette.B("C.Bad"), _warn = Palette.B("C.Warn");
+    private readonly Pen _zigzagPen = Palette.P(Palette.B("C.Warn"), 1.3);
     private readonly Pen _border, _tick, _tickMinor, _selPen, _white1, _fadePen, _levelPen, _snapPen;
 
     public TimelineView()
@@ -268,14 +269,56 @@ public sealed class TimelineView : FrameworkElement
         string icon = c.Kind == ClipKind.Title ? "" : track.Kind == TrackKind.Audio ? "" : media?.Kind == MediaKind.Image ? "" : "";
         double tx = Math.Max(r.Left, HeaderWidth) + 5;
         dc.DrawText(Text(icon, 10, _text, dpi, Palette.Icons), new Point(tx, r.Top + 3));
-        string label = c.Name + (missing ? "  (MISSING)" : "") + (Math.Abs(c.Speed - 1) > 1e-6 ? $"  {c.Speed:0.##}×" : "") + (c.Reverse ? "  ◀" : "");
+        string label = c.Name + (missing ? "  (MISSING)" : "") + (c.Reverse ? "  ◀" : "");
+
+        // Badges on the right of the title bar: speed (Vegas-style %) and fx.
+        double badgeRight = r.Right - 4;
+        bool speedChanged = Math.Abs(c.Speed - 1) > 1e-6;
+        bool stretching = _drag == DragMode.Stretch && c.Id == _dragClipId;
+        if (speedChanged || stretching)
+        {
+            string pct = (c.Speed * 100).ToString(c.Speed * 100 % 1 < 0.05 || c.Speed * 100 % 1 > 0.95 ? "0" : "0.#", CultureInfo.InvariantCulture) + "%";
+            var st = Text(pct, stretching ? 12 : 10.5, Brushes.Black, dpi, Palette.UiSemi);
+            var pill = new Rect(badgeRight - st.Width - 10, r.Top + 2, st.Width + 10, 13);
+            if (stretching) pill = new Rect(badgeRight - st.Width - 12, r.Top + 1, st.Width + 12, 15);
+            if (pill.Left > Math.Max(r.Left, HeaderWidth) + 30)
+            {
+                dc.DrawRoundedRectangle(_warn, null, pill, 3, 3);
+                dc.DrawText(st, new Point(pill.Left + (pill.Width - st.Width) / 2, pill.Top + (pill.Height - st.Height) / 2));
+                badgeRight = pill.Left - 4;
+            }
+        }
+        if (c.Params.Any(p => p.Value.IsAnimated || Math.Abs(p.Value.Value - ParamIds.DefaultOf(p.Key)) > 1e-9) && r.Width > 60)
+        {
+            dc.DrawText(Text("fx", 11, _text, dpi, Palette.UiSemi), new Point(badgeRight - 14, r.Top + 1.5));
+            badgeRight -= 18;
+        }
         var name = Text(label, 11, missing ? Brushes.White : _text, dpi, Palette.UiSemi);
-        name.MaxTextWidth = Math.Max(1, r.Right - tx - 34);
+        name.MaxTextWidth = Math.Max(1, badgeRight - tx - 18);
         name.MaxLineCount = 1;
         name.Trimming = TextTrimming.CharacterEllipsis;
         dc.DrawText(name, new Point(tx + 16, r.Top + 1.5));
-        if (c.Params.Any(p => p.Value.IsAnimated || Math.Abs(p.Value.Value - ParamIds.DefaultOf(p.Key)) > 1e-9) && r.Width > 60)
-            dc.DrawText(Text("fx", 11, _text, dpi, Palette.UiSemi), new Point(r.Right - 18, r.Top + 1.5));
+
+        // Vegas-style zigzag along the bottom of the title bar marks a changed playback rate.
+        if (speedChanged)
+        {
+            double x0 = Math.Max(r.Left, HeaderWidth), x1 = Math.Min(r.Right, ActualWidth);
+            if (x1 > x0 + 4)
+            {
+                var zz = new StreamGeometry();
+                using (var ctx = zz.Open())
+                {
+                    double y = r.Top + 18.5, amp = 2.2, step = 4;
+                    ctx.BeginFigure(new Point(x0, y), false, false);
+                    var pts = new List<Point>();
+                    int k = 0;
+                    for (double x = x0 + step; x <= x1; x += step, k++) pts.Add(new Point(x, y + (k % 2 == 0 ? -amp : amp)));
+                    ctx.PolyLineTo(pts, true, true);
+                }
+                zz.Freeze();
+                dc.DrawGeometry(null, _zigzagPen, zz);
+            }
+        }
 
         // Level line (opacity for video, gain for audio)
         if (r.Height > 30) DrawLevelLine(dc, track, c, r);
@@ -579,7 +622,7 @@ public sealed class TimelineView : FrameworkElement
         if (topZone && Math.Abs(p.X - fadeInX) < 7) mode = DragMode.FadeIn;
         else if (topZone && Math.Abs(p.X - fadeOutX) < 7) mode = DragMode.FadeOut;
         else if (p.X < r.Left + EdgeGrab) mode = mods.HasFlag(ModifierKeys.Shift) && Neighbor(track, clip, left: true) != null ? DragMode.Roll : DragMode.TrimStart;
-        else if (p.X > r.Right - EdgeGrab) mode = mods.HasFlag(ModifierKeys.Control) ? DragMode.Stretch : mods.HasFlag(ModifierKeys.Shift) && Neighbor(track, clip, left: false) != null ? DragMode.Roll : DragMode.TrimEnd;
+        else if (p.X > r.Right - EdgeGrab) mode = mods.HasFlag(ModifierKeys.Control) && EditOps.HasPlaybackRate(_s.Project, clip) ? DragMode.Stretch : mods.HasFlag(ModifierKeys.Shift) && Neighbor(track, clip, left: false) != null ? DragMode.Roll : DragMode.TrimEnd;
         else if (r.Height > 30 && Math.Abs(p.Y - LevelY(track, clip, r)) < 4 && !IsLevelAnimated(track, clip)) mode = DragMode.Level;
         else if (mods == (ModifierKeys.Control | ModifierKeys.Alt)) mode = DragMode.Slide;
         else if (mods == ModifierKeys.Alt) mode = DragMode.Slip;

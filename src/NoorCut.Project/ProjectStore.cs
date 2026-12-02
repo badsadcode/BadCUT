@@ -151,6 +151,12 @@ public static class ProjectStore
             if (!seen.Add(c.Id)) { c.Id = Guid.NewGuid(); warnings.Add($"Duplicate clip id repaired ({c.Name})."); }
             if (c.Duration <= 0) { c.Duration = p.FrameDuration; warnings.Add($"Clip '{c.Name}' had no duration."); }
             if (c.Speed <= 0 || double.IsNaN(c.Speed)) c.Speed = 1;
+            // Early builds let Ctrl-drag "speed up" still images; speed is meaningless there.
+            if (Math.Abs(c.Speed - 1) > 1e-9 && (c.Kind != ClipKind.Media || p.FindMedia(c.MediaId)?.Kind == MediaKind.Image))
+            {
+                c.Speed = 1;
+                warnings.Add($"Reset playback rate on still/title clip '{c.Name}'.");
+            }
         }
         foreach (var t in p.Sequences.SelectMany(s => s.Tracks)) t.SortClips();
     }
