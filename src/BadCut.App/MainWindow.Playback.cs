@@ -27,13 +27,13 @@ public partial class MainWindow
             TransportPanel.Children.Add(b);
             return b;
         }
-        B("", "play.start");
-        B("", "play.prevframe", 12);
-        _playButton = B("", "play.toggle", 18);
+        B("\uE892", "play.start");
+        B("\uE76B", "play.prevframe", 12);
+        _playButton = B("\uE768", "play.toggle", 18);
         _playButton.Width = 40;
-        B("", "play.nextframe", 12);
-        B("", "play.end");
-        _loopToggle = new ToggleButton { Content = new TextBlock { Text = "", Style = (Style)FindResource("Icon") }, ToolTip = "Loop playback within the loop region (Q)", Margin = new Thickness(10, 0, 0, 0), Width = 34, Height = 30, Padding = new Thickness(0) };
+        B("\uE76C", "play.nextframe", 12);
+        B("\uE893", "play.end");
+        _loopToggle = new ToggleButton { Content = new TextBlock { Text = "\uE8EE", Style = (Style)FindResource("Icon") }, ToolTip = "Loop playback within the loop region (Q)", Margin = new Thickness(10, 0, 0, 0), Width = 34, Height = 30, Padding = new Thickness(0) };
         _loopToggle.Click += (_, _) => { _loopPlayback = _loopToggle.IsChecked == true; };
         TransportPanel.Children.Add(_loopToggle);
 
@@ -121,7 +121,7 @@ public partial class MainWindow
         if (!StartLiveAt(_s.Playhead, out why)) return false;
         _playing = true;
         _preview.ResetLiveStats();
-        ((TextBlock)_playButton.Content).Text = "";
+        ((TextBlock)_playButton.Content).Text = "\uE769";                     // pause
         PreviewMessage.Text = "";
         if (_live!.NotExact.Count > 0) SetStatus("Live playback approximates: " + string.Join("; ", _live.NotExact), warn: true);
         return true;
@@ -150,7 +150,7 @@ public partial class MainWindow
         PreviewImage.Visibility = Visibility.Hidden;
         PreviewMedia.Play();
         _playing = true;
-        ((TextBlock)_playButton.Content).Text = "";
+        ((TextBlock)_playButton.Content).Text = "\uE769";
         PreviewBadgeText.Text = "Interim playback · prerendered preview (stale after edits)";
         PreviewMessage.Text = "";
     }
@@ -164,14 +164,14 @@ public partial class MainWindow
             App.Log("PLAYBACK", $"live playback on {_live.DeviceDescription}: {_preview.Live}; {_live.Underruns} audio underruns");
             _live.Dispose();
             _live = null;
-            ((TextBlock)_playButton.Content).Text = "";
+            ((TextBlock)_playButton.Content).Text = "\uE768";                 // play
             _preview.RequestFrame();
             return;
         }
         PreviewMedia.Pause();
         PreviewMedia.Visibility = Visibility.Collapsed;
         PreviewImage.Visibility = Visibility.Visible;
-        ((TextBlock)_playButton.Content).Text = "";
+        ((TextBlock)_playButton.Content).Text = "\uE768";
         _preview.RequestFrame();
     }
 

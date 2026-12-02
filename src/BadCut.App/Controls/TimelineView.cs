@@ -193,8 +193,8 @@ public sealed class TimelineView : FrameworkElement
         dc.DrawLine(_border, new Point(0, top + height - 0.5), new Point(HeaderWidth, top + height - 0.5));
         double cy = top + Math.Min(height, 40) / 2;
         // lock, eye/speaker icons
-        dc.DrawText(Text(t.Locked ? "" : "", 12, t.Locked ? _warn : _faint, dpi, Palette.Icons), new Point(12, cy - 8));
-        string eye = t.Kind == TrackKind.Video ? (t.Hidden ? "" : "") : "";
+        dc.DrawText(Text(t.Locked ? "\uE72E" : "\uE785", 12, t.Locked ? _warn : _faint, dpi, Palette.Icons), new Point(12, cy - 8));
+        string eye = t.Kind == TrackKind.Video ? (t.Hidden ? "\uED1A" : "\uE7B3") : "\uE767";
         dc.DrawText(Text(eye, 12, t.Hidden ? _faint : _dim, dpi, Palette.Icons), new Point(32, cy - 8));
         int index = t.Kind == TrackKind.Video
             ? _s.Sequence.VideoTracks.Count() - _s.Sequence.VideoTracks.ToList().IndexOf(t)
@@ -260,14 +260,14 @@ public sealed class TimelineView : FrameworkElement
         }
         else if (c.Kind == ClipKind.Title && contentH > 10)
         {
-            var tt = Text("  " + (c.Title?.Text.Replace('\n', ' ') ?? ""), 11, _dim, dpi);
+            var tt = Text("\uE8D2  " + (c.Title?.Text.Replace('\n', ' ') ?? ""), 11, _dim, dpi);
             tt.MaxLineCount = 1;
             dc.DrawText(tt, new Point(Math.Max(r.Left, HeaderWidth) + 6, contentTop + 2));
         }
 
         // Title bar: name + badges
         dc.DrawRectangle(Palette.B(Colors.Black, 0.22), null, new Rect(r.Left, r.Top, r.Width, 17));
-        string icon = c.Kind == ClipKind.Title ? "" : track.Kind == TrackKind.Audio ? "" : media?.Kind == MediaKind.Image ? "" : "";
+        string icon = c.Kind == ClipKind.Title ? "\uE8D2" : track.Kind == TrackKind.Audio ? "\uE8D6" : media?.Kind == MediaKind.Image ? "\uE91B" : "\uE714";
         double tx = Math.Max(r.Left, HeaderWidth) + 5;
         dc.DrawText(Text(icon, 10, _text, dpi, Palette.Icons), new Point(tx, r.Top + 3));
         string label = c.Name + (missing ? "  (MISSING)" : "") + (c.Reverse ? "  ◀" : "");
@@ -297,7 +297,7 @@ public sealed class TimelineView : FrameworkElement
         // Chain badge: this clip belongs to a group (moves with its partners). Faint while grouping is ignored.
         if (c.LinkGroup != null && r.Width > 60)
         {
-            dc.DrawText(Text("", 11, _s.GroupingEnabled ? _text : _faint, dpi, Palette.Icons), new Point(badgeRight - 13, r.Top + 3));
+            dc.DrawText(Text("\uE71B", 11, _s.GroupingEnabled ? _text : _faint, dpi, Palette.Icons), new Point(badgeRight - 13, r.Top + 3));
             badgeRight -= 17;
         }
         var name = Text(label, 11, missing ? Brushes.White : _text, dpi, Palette.UiSemi);

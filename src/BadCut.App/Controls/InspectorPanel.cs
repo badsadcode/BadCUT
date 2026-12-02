@@ -311,7 +311,7 @@ public sealed class InspectorPanel : ScrollViewer
         g.Children.Add(new TextBlock { Text = "▾  " + title, Style = (Style)FindResource("SectionHeader"), Margin = new Thickness(0) });
         if (reset != null)
         {
-            var b = new Button { Content = new TextBlock { Text = "", Style = (Style)FindResource("Icon"), FontSize = 12 }, HorizontalAlignment = HorizontalAlignment.Right, ToolTip = "Reset section", MinHeight = 20, Padding = new Thickness(4, 1, 4, 1) };
+            var b = new Button { Content = new TextBlock { Text = "\uE7A7", Style = (Style)FindResource("Icon"), FontSize = 12 }, HorizontalAlignment = HorizontalAlignment.Right, ToolTip = "Reset section", MinHeight = 20, Padding = new Thickness(4, 1, 4, 1) };
             b.Click += (_, _) => reset();
             g.Children.Add(b);
         }

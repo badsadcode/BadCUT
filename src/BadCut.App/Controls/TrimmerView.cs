@@ -102,16 +102,16 @@ public sealed class TrimmerView : Grid
             return b;
         }
         T("In", "Mark In at the cursor (I)", () => _t.SetIn());
-        B("", "Previous frame (←)", () => _t.Step(-1), 12);
-        _playGlyph = (TextBlock)B("", "Play / stop (Space)", () => _t.TogglePlay(), 18).Content;
-        B("", "Next frame (→)", () => _t.Step(1), 12);
+        B("\uE892", "Previous frame (←)", () => _t.Step(-1), 12);
+        _playGlyph = (TextBlock)B("\uE768", "Play / stop (Space)", () => _t.TogglePlay(), 18).Content;
+        B("\uE893", "Next frame (→)", () => _t.Step(1), 12);
         T("Out", "Mark Out at the cursor (O)", () => _t.SetOut());
-        B("", "Clear marks", () => _t.ClearMarks(), 12);
+        B("\uE894", "Clear marks", () => _t.ClearMarks(), 12);
         SetColumn(transport, 1);
         g.Children.Add(transport);
 
         var add = new Button { Style = (Style)Application.Current.Resources["AccentButton"], ToolTip = "Put the marked part on the timeline at the playhead (A)", VerticalAlignment = VerticalAlignment.Center };
-        add.Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { new TextBlock { Text = "", Style = (Style)Application.Current.Resources["Icon"], FontSize = 11, Margin = new Thickness(0, 0, 6, 0) }, new TextBlock { Text = "Add to timeline" } } };
+        add.Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { new TextBlock { Text = "\uE710", Style = (Style)Application.Current.Resources["Icon"], FontSize = 11, Margin = new Thickness(0, 0, 6, 0) }, new TextBlock { Text = "Add to timeline" } } };
         add.Click += (_, _) => { AddRequested?.Invoke(); Focus(); };
         SetColumn(add, 2);
         g.Children.Add(add);
@@ -145,7 +145,7 @@ public sealed class TrimmerView : Grid
         var m = _t.Media;
         _title.Text = m == null ? "Trimmer" : $"Trimmer · {m.Name}";
         _title.ToolTip = m?.Path;
-        _playGlyph.Text = _t.IsPlaying ? "" : "";
+        _playGlyph.Text = _t.IsPlaying ? "\uE769" : "\uE768";
         if (m == null || _t.Duration <= 0) { _time.Text = ""; _marks.Text = ""; _bar.InvalidateVisual(); return; }
         _time.Text = Timecode.Format(_t.Position, _t.Fps);
         var s = _t.Selection;

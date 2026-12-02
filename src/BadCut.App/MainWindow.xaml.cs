@@ -51,7 +51,7 @@ public partial class MainWindow : Window
         HookMaximizedPadding();
         StateChanged += (_, _) =>
         {
-            MaxIcon.Text = WindowState == WindowState.Maximized ? "" : "";
+            MaxIcon.Text = WindowState == WindowState.Maximized ? "\uE923" : "\uE922";
         };
 
         Timeline.Attach(_s, _assets);

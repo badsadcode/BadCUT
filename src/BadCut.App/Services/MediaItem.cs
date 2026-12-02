@@ -13,7 +13,7 @@ public sealed class MediaItem : INotifyPropertyChanged
 
     public MediaAsset Asset { get; }
     public string Name => Asset.Name;
-    public string Icon => Asset.Kind switch { MediaKind.Audio => "", MediaKind.Image => "", _ => "" };
+    public string Icon => Asset.Kind switch { MediaKind.Audio => "\uE8D6", MediaKind.Image => "\uE91B", _ => "\uE714" };
     public string DurationText => Asset.Kind == MediaKind.Image ? "Still" : Timecode.Format(Asset.Duration, Asset.HasVideo ? Asset.FrameRate : new Rational(30, 1));
     public Visibility FavoriteVisibility => Asset.Favorite ? Visibility.Visible : Visibility.Collapsed;
     public Visibility MissingVisibility => Asset.IsMissing ? Visibility.Visible : Visibility.Collapsed;

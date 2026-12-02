@@ -233,25 +233,25 @@ public partial class MainWindow
     private void BuildToolbar()
     {
         var t = Toolbar.Children;
-        t.Add(IconButton("", "file.new"));
-        t.Add(IconButton("", "file.open"));
-        t.Add(IconButton("", "file.save"));
+        t.Add(IconButton("\uE8A5", "file.new"));
+        t.Add(IconButton("\uE8E5", "file.open"));
+        t.Add(IconButton("\uE74E", "file.save"));
         t.Add(ToolbarSeparator());
-        t.Add(IconButton("", "edit.undo"));
-        t.Add(IconButton("", "edit.redo"));
+        t.Add(IconButton("\uE7A7", "edit.undo"));
+        t.Add(IconButton("\uE7A6", "edit.redo"));
         t.Add(ToolbarSeparator());
-        t.Add(IconButton("", "edit.split", "Split at playhead"));
-        t.Add(IconButton("", "edit.delete"));
-        t.Add(IconButton("", "edit.copy"));
-        t.Add(IconButton("", "edit.paste"));
-        t.Add(IconButton("", "insert.title"));
-        t.Add(IconButton("", "insert.marker"));
+        t.Add(IconButton("\uE8C6", "edit.split", "Split at playhead"));
+        t.Add(IconButton("\uE74D", "edit.delete"));
+        t.Add(IconButton("\uE8C8", "edit.copy"));
+        t.Add(IconButton("\uE77F", "edit.paste"));
+        t.Add(IconButton("\uE8D2", "insert.title"));
+        t.Add(IconButton("\uE7C1", "insert.marker"));
         t.Add(ToolbarSeparator());
-        _snapToggle = new ToggleButton { Content = Label("", "Snap"), ToolTip = "Snapping to frames, clip edges, markers and playhead (F8)", Margin = new Thickness(0, 0, 4, 0) };
+        _snapToggle = new ToggleButton { Content = Label("\uE8EC", "Snap"), ToolTip = "Snapping to frames, clip edges, markers and playhead (F8)", Margin = new Thickness(0, 0, 4, 0) };
         _snapToggle.Click += (_, _) => _s.SnapEnabled = _snapToggle.IsChecked == true;
-        _rippleToggle = new ToggleButton { Content = Label("", "Ripple"), ToolTip = "Auto-ripple: deletes and end-trims close gaps (Ctrl+L). Locked tracks never move." };
+        _rippleToggle = new ToggleButton { Content = Label("\uE8AB", "Ripple"), ToolTip = "Auto-ripple: deletes and end-trims close gaps (Ctrl+L). Locked tracks never move." };
         _rippleToggle.Click += (_, _) => _s.RippleEnabled = _rippleToggle.IsChecked == true;
-        _groupToggle = new ToggleButton { Content = Label("", "Groups"), ToolTip = "Grouped clips move, trim and split together. Off = ignore grouping (Ctrl+Shift+G). G groups, Ctrl+G ungroups.", Margin = new Thickness(4, 0, 0, 0) };
+        _groupToggle = new ToggleButton { Content = Label("\uE71B", "Groups"), ToolTip = "Grouped clips move, trim and split together. Off = ignore grouping (Ctrl+Shift+G). G groups, Ctrl+G ungroups.", Margin = new Thickness(4, 0, 0, 0) };
         _groupToggle.Click += (_, _) => _s.GroupingEnabled = _groupToggle.IsChecked == true;
         t.Add(_snapToggle);
         t.Add(_rippleToggle);
@@ -262,7 +262,7 @@ public partial class MainWindow
         quality.SelectionChanged += (_, _) => SetQuality(quality.SelectedIndex switch { 0 => 1, 2 => 4, _ => 2 });
         t.Add(quality);
         t.Add(ToolbarSeparator());
-        t.Add(IconButton("", "view.fullscreen"));
+        t.Add(IconButton("\uE740", "view.fullscreen"));
         ExportButton.Click += (_, _) => _commands.Run("file.export");
         PaletteButton.Click += (_, _) => ShowPalette();
     }
@@ -278,17 +278,17 @@ public partial class MainWindow
     private void BuildTimelineTools()
     {
         var t = TimelineTools.Children;
-        t.Add(IconButton("", "edit.split"));
-        t.Add(IconButton("", "edit.rippledelete", "Ripple delete"));
-        t.Add(IconButton("", "insert.title"));
-        t.Add(IconButton("", "insert.marker"));
+        t.Add(IconButton("\uE8C6", "edit.split"));
+        t.Add(IconButton("\uE74D", "edit.rippledelete", "Ripple delete"));
+        t.Add(IconButton("\uE8D2", "insert.title"));
+        t.Add(IconButton("\uE7C1", "insert.marker"));
         t.Add(ToolbarSeparator());
-        t.Add(IconButton("", "insert.videotrack"));
-        t.Add(IconButton("", "insert.audiotrack"));
+        t.Add(IconButton("\uE714", "insert.videotrack"));
+        t.Add(IconButton("\uE8D6", "insert.audiotrack"));
         var z = TimelineZoom.Children;
-        z.Add(IconButton("", "view.zoomout"));
-        z.Add(IconButton("", "view.zoomin"));
-        z.Add(IconButton("", "view.fit"));
+        z.Add(IconButton("\uE71F", "view.zoomout"));
+        z.Add(IconButton("\uE71E", "view.zoomin"));
+        z.Add(IconButton("\uE9A6", "view.fit"));
         Timeline.ContextRequested += ShowTimelineContextMenu;
         Timeline.MarkerEditRequested += m =>
         {
