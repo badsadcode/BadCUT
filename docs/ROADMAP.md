@@ -19,7 +19,7 @@ change) · ~~auto-ducking~~ ✅ (music dips under voice) · offline auto-caption
 - ✅ **Event Pan/Crop** (done 2026-12-03): crop and frame a clip on a canvas (drag the frame, keep shape), keyframeable.
 - ✅ **Keyframe lane** (done 2026-12-03): in the Pan/Crop window and in the Inspector (Position, Scale, Rotation,
   Opacity, Colour, Pan/Crop; Volume and Pan for audio). Effects get a row when they arrive.
-- **Custom export settings:** a "Customize" page per template (frame size, rate, profile, bitrate mode and rates,
+- ✅ **Custom export settings** (done 2026-12-03): a "Customize" page per template (frame size, rate, profile, bitrate mode and rates,
   two-pass, keyframe interval, audio format) and saving it as your own template.
 
 **Fixed 2026-12-03:** a second BadCUT no longer "recovers" (or deletes) a running one's autosave.

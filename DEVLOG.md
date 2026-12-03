@@ -339,3 +339,19 @@ moved the selection to 28:45 and Export offered it; WAV mix + stems of that sele
 **Fixed on the way:** the mouse wheel barely scrolled the Inspector (sliders and boxes swallowed it); it always
 scrolls the panel now. The render window hides the live picture for audio-only exports. The keyframe lane's ruler
 fits its labels to its width.
+
+## #23 — 2026-12-03 · "Customize template"
+
+**Built (Tom's Vegas "Customize Template" request):** Save as template… keeps the current export settings under your
+name (★ in the preset list, Delete for yours only; built-ins are never changed). A collapsed "Advanced" section:
+encoder speed (x264's names, mapped to NVENC p1–p7, AMF speed/balanced/quality, QSV, SVT-AV1, VP9 cpu-used), peak
+bitrate for VBR, two-pass, keyframe interval, 8/10-bit colour, sample rate, mono/stereo. Templates now also remember
+loudness and the limiter (the dialog didn't restore those from a preset before).
+
+**Two-pass:** software encoders (x264, x265, VP9, AOM AV1) run FFmpeg twice in the job's work folder: pass 1 analyses
+to a null output, pass 2 writes the file; the render window shows "Pass 1 of 2 / Pass 2 of 2". NVENC uses its own
+"multipass fullres" in one run; AMF/QSV say they can't. Tested: a 1.50 MB target came out at 1.472 MB.
+
+**Fixed on the way:** with Advanced open the dialog was taller than the Dell monitor and Render fell off the bottom.
+The settings scroll now, the buttons are pinned below them, and the window fits the monitor it's on (sizes and scaling
+differ per monitor). The Advanced header was invisible (default black text on the dark theme).

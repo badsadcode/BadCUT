@@ -144,7 +144,22 @@ public static class ExportRunner
             double total = Flicks.ToSeconds(plan.Duration);
             double fps = !prof.HasVideo ? 0 : (prof.FrameRate != null && Rational.TryParse(prof.FrameRate, out var fr) ? fr : job.Snapshot.Settings.FrameRate).ToDouble();
             var stderr = new StringBuilder();
-            int exit = await RunWithProgressAsync(tools.FfmpegPath, args, new RenderStatsTracker(total, fps), plan.EncoderDescription, progress, stderr, ct).ConfigureAwait(false);
+            int exit;
+            if (plan.TwoPass)
+            {
+                // Pass 1 only analyses (output thrown away); pass 2 writes the file using what pass 1 learned. Both run in
+                // the work folder, where the encoder keeps its pass statistics.
+                var pass1 = args.Select(a => a.Replace("%PASS%", "1")).ToList();
+                pass1[^1] = "NUL";
+                pass1.Insert(pass1.Count - 1, "-f");
+                pass1.Insert(pass1.Count - 1, "null");
+                exit = await RunWithProgressAsync(tools.FfmpegPath, pass1, new RenderStatsTracker(total, fps), plan.EncoderDescription, progress, stderr, ct,
+                    "Pass 1 of 2: analysing…", workDir).ConfigureAwait(false);
+                if (exit == 0 && !ct.IsCancellationRequested)
+                    exit = await RunWithProgressAsync(tools.FfmpegPath, args.Select(a => a.Replace("%PASS%", "2")).ToList(), new RenderStatsTracker(total, fps),
+                        plan.EncoderDescription, progress, stderr, ct, "Pass 2 of 2: rendering…", workDir).ConfigureAwait(false);
+            }
+            else exit = await RunWithProgressAsync(tools.FfmpegPath, args, new RenderStatsTracker(total, fps), plan.EncoderDescription, progress, stderr, ct).ConfigureAwait(false);
             log.AppendLine("FFmpeg output:").AppendLine(stderr.ToString());
 
             if (ct.IsCancellationRequested) throw new OperationCanceledException();
@@ -208,7 +223,7 @@ public static class ExportRunner
     }
 
     private static async Task<int> RunWithProgressAsync(string exe, List<string> args, RenderStatsTracker tracker, string encoder,
-        IProgress<ExportProgress>? progress, StringBuilder stderr, CancellationToken ct)
+        IProgress<ExportProgress>? progress, StringBuilder stderr, CancellationToken ct, string stage = "Rendering…", string? workingDirectory = null)
     {
         var clock = Stopwatch.StartNew();
         var psi = new ProcessStartInfo(exe)
@@ -217,6 +232,7 @@ public static class ExportRunner
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
         };
         foreach (var a in args) psi.ArgumentList.Add(a);
+        if (workingDirectory != null) psi.WorkingDirectory = workingDirectory;
         using var proc = new Process { StartInfo = psi };
         proc.Start();
         try { proc.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { } // keep the editor responsive
@@ -238,7 +254,7 @@ public static class ExportRunner
             block[key] = val;
             if (key != "progress") continue;
             var stats = tracker.Update(clock.Elapsed, block);
-            progress?.Report(new ExportProgress(stats.Fraction, stats.Speed, "Rendering…") { Stats = stats, Encoder = encoder });
+            progress?.Report(new ExportProgress(stats.Fraction, stats.Speed, stage) { Stats = stats, Encoder = encoder });
         }
         await errTask.ConfigureAwait(false);
         await proc.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);

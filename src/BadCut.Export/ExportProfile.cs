@@ -21,8 +21,15 @@ public sealed class ExportProfile
     public RateControl RateControl { get; set; } = RateControl.Quality;
     /// <summary>CRF/CQ-style 0..51 (lower = better). Mapped per encoder.</summary>
     public int Quality { get; set; } = 20;
+    /// <summary>Average video bitrate (Bitrate mode).</summary>
     public int VideoBitrateKbps { get; set; } = 12000;
+    /// <summary>Peak video bitrate (VBR ceiling). 0 = the same as the average (near-constant bitrate).</summary>
+    public int MaxBitrateKbps { get; set; }
+    /// <summary>Two-pass encoding for Bitrate / Target size (software encoders; NVENC uses its own multipass): slower, but
+    /// the bitrate goes where the picture needs it and target sizes land much closer.</summary>
+    public bool TwoPass { get; set; }
     public double TargetSizeMB { get; set; } = 10;
+    /// <summary>Speed vs quality, in x264's words (ultrafast … veryslow); mapped to each encoder's own scale.</summary>
     public string Preset { get; set; } = "medium";
     /// <summary>Keyframe interval in seconds.</summary>
     public double KeyframeIntervalSeconds { get; set; } = 2;
@@ -60,6 +67,12 @@ public sealed class ExportProfile
     };
 
     public ExportProfile Clone() => (ExportProfile)MemberwiseClone();
+
+    /// <summary>The speed/quality steps offered, fastest first.</summary>
+    public static readonly IReadOnlyList<string> SpeedPresets = ["ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"];
+
+    /// <summary>True for 10-bit colour (smoother gradients; HEVC / AV1 / VP9, and H.264 in software).</summary>
+    public bool TenBit => PixelFormat.Contains("10");
 
     /// <summary>Which codecs make sense in which container — the UI only offers these.</summary>
     public static IReadOnlyList<VideoCodecFamily> CompatibleVideoCodecs(ContainerFormat c) => c switch
@@ -106,4 +119,62 @@ public static class ExportPresets
     ];
 
     public static ExportProfile Get(string name) => All.First(p => p.Name == name).Clone();
+}
+
+
+/// <summary>
+/// Your own export templates ("Save as template…"), kept as JSON next to the app settings. Built-in presets are never
+/// changed; a template with a built-in's name is stored under that name with " (mine)" added.
+/// </summary>
+public sealed class UserPresetStore
+{
+    private static readonly System.Text.Json.JsonSerializerOptions Json = new()
+    {
+        WriteIndented = true,
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
+    };
+
+    public UserPresetStore(string path) => Path = path;
+
+    public string Path { get; }
+
+    public List<ExportProfile> Load()
+    {
+        try
+        {
+            if (!File.Exists(Path)) return [];
+            return System.Text.Json.JsonSerializer.Deserialize<List<ExportProfile>>(File.ReadAllText(Path), Json) ?? [];
+        }
+        catch { return []; }                                    // a damaged file never blocks exporting
+    }
+
+    /// <summary>Saves (or replaces) a template under <paramref name="name"/>; returns the name actually used.</summary>
+    public string Save(ExportProfile profile, string name)
+    {
+        name = name.Trim();
+        if (ExportPresets.All.Any(p => p.Name == name)) name += " (mine)";
+        var list = Load();
+        list.RemoveAll(p => p.Name == name);
+        var copy = profile.Clone();
+        copy.Name = name;
+        list.Add(copy);
+        Write(list);
+        return name;
+    }
+
+    public bool Delete(string name)
+    {
+        var list = Load();
+        if (list.RemoveAll(p => p.Name == name) == 0) return false;
+        Write(list);
+        return true;
+    }
+
+    private void Write(List<ExportProfile> list)
+    {
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
+        string tmp = Path + ".tmp";
+        File.WriteAllText(tmp, System.Text.Json.JsonSerializer.Serialize(list.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ToList(), Json));
+        File.Move(tmp, Path, overwrite: true);                  // never half-written
+    }
 }

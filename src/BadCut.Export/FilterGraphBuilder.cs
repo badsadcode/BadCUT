@@ -18,6 +18,8 @@ public sealed class ExportPlan
     public long SampleCount { get; set; }
     public string EncoderDescription { get; set; } = "";
     public int InputCount { get; set; }
+    /// <summary>Render in two FFmpeg runs; the output arguments contain "%PASS%" where the pass number goes.</summary>
+    public bool TwoPass { get; set; }
 }
 
 /// <summary>
@@ -450,6 +452,16 @@ public static class FilterGraphBuilder
         return ((int)Math.Floor(mw * fit / 2) * 2, (int)Math.Floor(mh * fit / 2) * 2);
     }
 
+    /// <summary>Encoders that do two-pass as two FFmpeg runs (the runner swaps "%PASS%" for 1, then 2).</summary>
+    public static bool SupportsTwoPass(string ffmpegEncoder) => ffmpegEncoder is "libx264" or "libx265" or "libvpx-vp9" or "libaom-av1";
+
+    /// <summary>Speed step 0 (ultrafast) … 8 (veryslow) from the profile's x264-style name.</summary>
+    private static int SpeedStep(ExportProfile prof)
+    {
+        int i = ExportProfile.SpeedPresets.ToList().IndexOf(prof.Preset);
+        return i < 0 ? 5 : i;
+    }
+
     private static string AddVideoEncoderArgs(ExportPlan plan, ExportProfile prof, EncoderInfo? enc, Rational fps, long len)
     {
         if (enc == null) throw new InvalidOperationException($"No working encoder for {prof.VideoCodec}.");
@@ -457,53 +469,71 @@ public static class FilterGraphBuilder
         o.AddRange(["-c:v", enc.FfmpegName]);
         int gop = Math.Max(1, (int)Math.Round(fps.ToDouble() * prof.KeyframeIntervalSeconds));
         int kbps = prof.VideoBitrateKbps;
+        bool bitrate = prof.RateControl != RateControl.Quality;
+        bool twoPass = prof.TwoPass && bitrate && SupportsTwoPass(enc.FfmpegName);
+        bool nvencMultipass = prof.TwoPass && bitrate && enc.FfmpegName.EndsWith("_nvenc");
+        if (prof.TwoPass && bitrate && !twoPass && !nvencMultipass)
+            plan.Warnings.Add($"Two-pass isn't available with {enc.FfmpegName}; rendered in one pass.");
         if (prof.RateControl == RateControl.TargetSize)
         {
             double sec = Math.Max(0.1, Flicks.ToSeconds(len));
             kbps = Math.Max(100, (int)(prof.TargetSizeMB * 8 * 1024 * 1024 / sec / 1000) - (prof.HasAudio ? prof.AudioBitrateKbps : 0) - 16);
-            plan.Warnings.Add($"Target size mode: video bitrate set to {kbps} kbps (single pass — size is approximate).");
+            plan.Warnings.Add(twoPass || nvencMultipass
+                ? $"Target size mode: video bitrate set to {kbps} kbps (two-pass)."
+                : $"Target size mode: video bitrate set to {kbps} kbps (single pass — size is approximate).");
         }
-        bool bitrate = prof.RateControl != RateControl.Quality;
+        int maxKbps = prof.MaxBitrateKbps > kbps && prof.RateControl == RateControl.Bitrate ? prof.MaxBitrateKbps : kbps;
         string q = prof.Quality.ToString(CultureInfo.InvariantCulture);
-        string b = $"{kbps}k";
+        string b = $"{kbps}k", max = $"{maxKbps}k", buf = $"{maxKbps * 2}k";
+        int step = SpeedStep(prof);
+        string Pix8or10(string tenBitFormat) => prof.TenBit ? tenBitFormat : "yuv420p";
         switch (enc.FfmpegName)
         {
             case "libx264":
             case "libx265":
-                o.AddRange(["-preset", prof.Preset]);
-                if (bitrate) o.AddRange(["-b:v", b, "-maxrate", b, "-bufsize", $"{kbps * 2}k"]); else o.AddRange(["-crf", q]);
-                if (enc.FfmpegName == "libx265") o.AddRange(["-x265-params", "log-level=error", "-tag:v", "hvc1"]);
-                o.AddRange(["-g", gop.ToString(), "-pix_fmt", prof.PixelFormat]);
+                o.AddRange(["-preset", ExportProfile.SpeedPresets[step]]);
+                if (bitrate) o.AddRange(["-b:v", b, "-maxrate", max, "-bufsize", buf]); else o.AddRange(["-crf", q]);
+                if (enc.FfmpegName == "libx265")
+                    o.AddRange(["-x265-params", "log-level=error" + (twoPass ? ":pass=%PASS%:stats=badcut_pass.x265" : ""), "-tag:v", "hvc1"]);
+                else if (twoPass) o.AddRange(["-pass", "%PASS%", "-passlogfile", "badcut_pass"]);
+                o.AddRange(["-g", gop.ToString(), "-pix_fmt", prof.PixelFormat.StartsWith("yuv420p") ? Pix8or10("yuv420p10le") : prof.PixelFormat]);
                 break;
             case var n when n.EndsWith("_nvenc"):
-                o.AddRange(["-preset", "p5", "-tune", "hq"]);
-                if (bitrate) o.AddRange(["-rc", "vbr", "-b:v", b, "-maxrate", b]); else o.AddRange(["-rc", "vbr", "-cq", q, "-b:v", "0"]);
-                o.AddRange(["-g", gop.ToString(), "-pix_fmt", "yuv420p"]);
+                o.AddRange(["-preset", $"p{Math.Clamp(step - 1, 1, 7)}", "-tune", "hq"]);              // medium -> p4... veryslow -> p7
+                if (bitrate) o.AddRange(["-rc", "vbr", "-b:v", b, "-maxrate", max, "-bufsize", buf]); else o.AddRange(["-rc", "vbr", "-cq", q, "-b:v", "0"]);
+                if (nvencMultipass) o.AddRange(["-multipass", "fullres"]);
+                bool nv10 = prof.TenBit && !n.StartsWith("h264");                                   // NVENC H.264 is 8-bit only
+                if (prof.TenBit && !nv10) plan.Warnings.Add("NVENC H.264 is 8-bit only; rendered in 8-bit (choose HEVC for 10-bit on the GPU).");
+                o.AddRange(["-g", gop.ToString(), "-pix_fmt", nv10 ? "p010le" : "yuv420p"]);
                 if (n.StartsWith("hevc")) o.AddRange(["-tag:v", "hvc1"]);
                 break;
             case var n when n.EndsWith("_amf"):
-                o.AddRange(["-quality", "quality"]);
-                if (bitrate) o.AddRange(["-rc", "vbr_peak", "-b:v", b, "-maxrate", b]); else o.AddRange(["-rc", "cqp", "-qp_i", q, "-qp_p", q, "-qp_b", q]);
+                o.AddRange(["-quality", step <= 2 ? "speed" : step <= 5 ? "balanced" : "quality"]);
+                if (bitrate) o.AddRange(["-rc", "vbr_peak", "-b:v", b, "-maxrate", max]); else o.AddRange(["-rc", "cqp", "-qp_i", q, "-qp_p", q, "-qp_b", q]);
                 o.AddRange(["-g", gop.ToString(), "-pix_fmt", "yuv420p"]);
+                if (prof.TenBit) plan.Warnings.Add("AMF renders 8-bit here.");
                 if (n.StartsWith("hevc")) o.AddRange(["-tag:v", "hvc1"]);
                 break;
             case var n when n.EndsWith("_qsv"):
-                o.AddRange(["-preset", "slower"]);
-                if (bitrate) o.AddRange(["-b:v", b, "-maxrate", b]); else o.AddRange(["-global_quality", q]);
-                o.AddRange(["-g", gop.ToString(), "-pix_fmt", "nv12"]);
+                o.AddRange(["-preset", ExportProfile.SpeedPresets[Math.Max(2, step)]]);              // QSV starts at veryfast
+                if (bitrate) o.AddRange(["-b:v", b, "-maxrate", max]); else o.AddRange(["-global_quality", q]);
+                bool q10 = prof.TenBit && !n.StartsWith("h264");
+                o.AddRange(["-g", gop.ToString(), "-pix_fmt", q10 ? "p010le" : "nv12"]);
                 if (n.StartsWith("hevc")) o.AddRange(["-tag:v", "hvc1"]);
                 break;
             case "libsvtav1":
-                o.AddRange(["-preset", "8", "-g", gop.ToString(), "-pix_fmt", "yuv420p"]);
+                o.AddRange(["-preset", (12 - Math.Max(0, step - 1)).ToString(), "-g", gop.ToString(), "-pix_fmt", Pix8or10("yuv420p10le")]);   // medium -> 8
                 if (bitrate) o.AddRange(["-b:v", b]); else o.AddRange(["-crf", (prof.Quality + 10).ToString()]);
                 break;
             case "libaom-av1":
-                o.AddRange(["-cpu-used", "6", "-row-mt", "1", "-g", gop.ToString(), "-pix_fmt", "yuv420p"]);
-                if (bitrate) o.AddRange(["-b:v", b]); else o.AddRange(["-crf", (prof.Quality + 10).ToString(), "-b:v", "0"]);
+                o.AddRange(["-cpu-used", Math.Clamp(8 - step, 1, 8).ToString(), "-row-mt", "1", "-g", gop.ToString(), "-pix_fmt", Pix8or10("yuv420p10le")]);
+                if (bitrate) o.AddRange(["-b:v", b, "-maxrate", max]); else o.AddRange(["-crf", (prof.Quality + 10).ToString(), "-b:v", "0"]);
+                if (twoPass) o.AddRange(["-pass", "%PASS%", "-passlogfile", "badcut_pass"]);
                 break;
             case "libvpx-vp9":
-                o.AddRange(["-row-mt", "1", "-deadline", "good", "-cpu-used", "4", "-g", gop.ToString(), "-pix_fmt", "yuv420p"]);
-                if (bitrate) o.AddRange(["-b:v", b]); else o.AddRange(["-crf", q, "-b:v", "0"]);
+                o.AddRange(["-row-mt", "1", "-deadline", "good", "-cpu-used", Math.Clamp(8 - step, 0, 8).ToString(), "-g", gop.ToString(), "-pix_fmt", Pix8or10("yuv420p10le")]);
+                if (bitrate) o.AddRange(["-b:v", b, "-maxrate", max]); else o.AddRange(["-crf", q, "-b:v", "0"]);
+                if (twoPass) o.AddRange(["-pass", "%PASS%", "-passlogfile", "badcut_pass"]);
                 break;
             case "prores_ks":
                 bool alpha = prof.PixelFormat.StartsWith("yuva");
@@ -520,7 +550,8 @@ public static class FilterGraphBuilder
                 o.AddRange(["-pix_fmt", prof.PixelFormat]);
                 break;
         }
-        return $"{enc.Vendor} ({enc.FfmpegName})";
+        plan.TwoPass = twoPass;
+        return $"{enc.Vendor} ({enc.FfmpegName}){(twoPass || nvencMultipass ? ", two-pass" : "")}";
     }
 
     private static IEnumerable<string> AudioEncoderArgs(ExportProfile prof, int sr)
