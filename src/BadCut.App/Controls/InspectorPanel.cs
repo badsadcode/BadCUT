@@ -31,6 +31,21 @@ public sealed class InspectorPanel : ScrollViewer
         Content = _root;
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
+        // The wheel always scrolls the panel: sliders, number boxes and combo boxes inside used to swallow it (so the
+        // panel hardly moved), and a wheel that changes values while you scroll past them is a trap anyway.
+        PreviewMouseWheel += (_, e) =>
+        {
+            if (e.OriginalSource is DependencyObject d && FindAncestor<ComboBox>(d) is { IsDropDownOpen: true }) return;
+            ScrollToVerticalOffset(VerticalOffset - e.Delta);
+            e.Handled = true;
+        };
+    }
+
+    private static T? FindAncestor<T>(DependencyObject d) where T : DependencyObject
+    {
+        for (var x = d; x != null; x = x is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(x) : LogicalTreeHelper.GetParent(x))
+            if (x is T t) return t;
+        return null;
     }
 
     /// <summary>The "Pan/Crop…" button was pressed for this clip.</summary>

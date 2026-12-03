@@ -98,10 +98,11 @@ public sealed class KeyframeLane : DockPanel
         {
             dc.DrawRectangle(_bg, null, new Rect(RenderSize));
             if (Clip is not { } c) return;
-            // Ruler: ~6 labelled ticks in clip time.
-            for (int i = 0; i <= 6; i++)
+            // Ruler: as many labelled ticks as fit (a timecode needs ~80 px), at most 6.
+            int ticks = Math.Clamp((int)((ActualWidth - LabelWidth) / 80), 1, 6);
+            for (int i = 0; i <= ticks; i++)
             {
-                long t = c.Duration * i / 6;
+                long t = c.Duration * i / ticks;
                 double x = X(c, t);
                 dc.DrawLine(_tick, new Point(x, RulerHeight - 6), new Point(x, ActualHeight));
                 var ft = new FormattedText(Timecode.Format(t, _s.Fps), CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Palette.Mono, 9.5, _faint, 1.0);

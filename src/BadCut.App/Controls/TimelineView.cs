@@ -514,10 +514,16 @@ public sealed class TimelineView : FrameworkElement
                 dc.DrawText(Text(Timecode.Format(Flicks.FromSeconds(t), _s.Fps), 10.5, _dim, dpi), new Point(x + 3, RulerHeight - 27));
         }
         var seq = _s.Sequence;
+        dc.DrawRectangle(Palette.B(Colors.White, 0.04), null, new Rect(HeaderWidth, 0, Math.Max(0, w - HeaderWidth), LoopBarHeight));
         if (seq.LoopStart is long ls && seq.LoopEnd is long le && le > ls)
-            dc.DrawRectangle(Palette.B(Palette.C("C.Accent"), 0.55), null, new Rect(X(ls), 0, Math.Max(1, X(le) - X(ls)), 5));
+        {
+            double x0 = X(ls), x1 = X(le);
+            dc.DrawRectangle(Palette.B(Palette.C("C.Accent"), 0.55), null, new Rect(x0, 0, Math.Max(1, x1 - x0), LoopBarHeight));
+            dc.DrawRectangle(_accent, null, new Rect(x0 - 1, 0, 3, LoopBarHeight));              // grab the ends to resize
+            dc.DrawRectangle(_accent, null, new Rect(x1 - 2, 0, 3, LoopBarHeight));
+        }
         foreach (var r in seq.Regions)
-            dc.DrawRectangle(Palette.B(Colors.SkyBlue, 0.25), null, new Rect(X(r.Start), 5, Math.Max(1, X(r.End) - X(r.Start)), 4));
+            dc.DrawRectangle(Palette.B(Colors.SkyBlue, 0.25), null, new Rect(X(r.Start), LoopBarHeight, Math.Max(1, X(r.End) - X(r.Start)), 4));
         foreach (var m in seq.Markers)
         {
             double mx = X(m.Position);
@@ -535,9 +541,14 @@ public sealed class TimelineView : FrameworkElement
     }
 
     // ------------------------------------------------------------------ interaction
-    private enum DragMode { None, Pan, Scrub, LoopSelect, Move, TrimStart, TrimEnd, Stretch, Roll, Slip, Slide, FadeIn, FadeOut, Level, Marquee, TrackHeight }
+    private enum DragMode { None, Pan, Scrub, LoopSelect, LoopStartEdge, LoopEndEdge, LoopMove, Move, TrimStart, TrimEnd, Stretch, Roll, Slip, Slide, FadeIn, FadeOut, Level, Marquee, TrackHeight }
 
     private DragMode _drag;
+    private long _loopDownStart, _loopDownEnd;
+
+    /// <summary>The time selection bar along the top of the ruler (Vegas's loop bar): drag in it to select a range,
+    /// drag its ends to resize, drag inside to move it.</summary>
+    public const double LoopBarHeight = 10;
     private Point _downPos, _lastPos;
     private Guid _dragClipId;
     private Guid _dragTrackId;
@@ -632,6 +643,20 @@ public sealed class TimelineView : FrameworkElement
                 var mk = _s.Sequence.Markers.FirstOrDefault(m => Math.Abs(X(m.Position) - p.X) < 7);
                 if (mk != null) { MarkerEditRequested?.Invoke(mk); return; }
             }
+            if (p.Y < LoopBarHeight && !mods.HasFlag(ModifierKeys.Shift))
+            {
+                var sq = _s.Sequence;
+                bool has = sq.LoopStart is long a0 && sq.LoopEnd is long b0 && b0 > a0;
+                _loopDownStart = sq.LoopStart ?? 0; _loopDownEnd = sq.LoopEnd ?? 0;
+                _drag = !has ? DragMode.LoopSelect
+                    : Math.Abs(p.X - X(_loopDownStart)) <= 6 ? DragMode.LoopStartEdge
+                    : Math.Abs(p.X - X(_loopDownEnd)) <= 6 ? DragMode.LoopEndEdge
+                    : p.X > X(_loopDownStart) && p.X < X(_loopDownEnd) ? DragMode.LoopMove
+                    : DragMode.LoopSelect;
+                _s.History.Begin("Time selection");
+                CaptureMouse();
+                return;
+            }
             _drag = mods.HasFlag(ModifierKeys.Shift) ? DragMode.LoopSelect : DragMode.Scrub;
             if (_drag == DragMode.Scrub) _s.Playhead = SnapTime(TimeAt(p.X), playhead: false);
             else _s.History.Begin("Set loop region");      // the loop range is saved in the project, so it is undoable
@@ -666,6 +691,13 @@ public sealed class TimelineView : FrameworkElement
         }
 
         var (clip, track, r) = hit.Value;
+        if (e.ClickCount == 2 && mods == ModifierKeys.None)
+        {
+            // Vegas: double-click an event = time selection over it (loop it with Q, render it as "Selection").
+            long a = clip.Start, b = clip.End;
+            _s.Execute("Select clip time", pr => { pr.ActiveSequence.LoopStart = a; pr.ActiveSequence.LoopEnd = b; });
+            return;
+        }
         _dragClipId = clip.Id;
         if (track.Locked) { _s.Select([clip]); return; }
 
@@ -774,6 +806,24 @@ public sealed class TimelineView : FrameworkElement
                 _s.Playhead = SnapTime(Math.Max(0, tMouse), playhead: false);
                 if (p.X > ActualWidth - 10) SetScroll(_scrollT + VisibleDuration / 50);
                 return;
+            case DragMode.LoopStartEdge:
+            case DragMode.LoopEndEdge:
+            {
+                long fixedEnd = _drag == DragMode.LoopStartEdge ? _loopDownEnd : _loopDownStart, moving = SnapTime(Math.Max(0, tMouse));
+                _s.Sequence.LoopStart = Math.Min(fixedEnd, moving);
+                _s.Sequence.LoopEnd = Math.Max(fixedEnd, moving);
+                _s.History.NotifyLiveChange();
+                return;
+            }
+            case DragMode.LoopMove:
+            {
+                long len = _loopDownEnd - _loopDownStart;
+                long start = SnapTime(Math.Max(0, _loopDownStart + (tMouse - TimeAt(_downPos.X))));
+                _s.Sequence.LoopStart = start;
+                _s.Sequence.LoopEnd = start + len;
+                _s.History.NotifyLiveChange();
+                return;
+            }
             case DragMode.LoopSelect:
             {
                 long a = SnapTime(TimeAt(_downPos.X)), b = SnapTime(tMouse);
@@ -980,7 +1030,14 @@ public sealed class TimelineView : FrameworkElement
     private void UpdateCursor(Point p)
     {
         Cursor c = Cursors.Arrow;
-        if (p.Y < RulerHeight && p.X > HeaderWidth) c = Cursors.IBeam;
+        if (p.Y < LoopBarHeight && p.X > HeaderWidth)
+        {
+            var sq = _s.Sequence;
+            c = sq.LoopStart is long a && sq.LoopEnd is long b && b > a
+                ? (Math.Abs(p.X - X(a)) <= 6 || Math.Abs(p.X - X(b)) <= 6 ? Cursors.SizeWE : p.X > X(a) && p.X < X(b) ? Cursors.SizeAll : Cursors.IBeam)
+                : Cursors.IBeam;
+        }
+        else if (p.Y < RulerHeight && p.X > HeaderWidth) c = Cursors.IBeam;
         else if (p.X < HeaderWidth)
         {
             var row = RowAt(p.Y);

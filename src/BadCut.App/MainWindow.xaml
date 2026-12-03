@@ -246,7 +246,7 @@
                         <StackPanel x:Name="TimelineTools" Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Left"/>
                         <StackPanel x:Name="TimelineZoom" Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Right"/>
                         <TextBlock x:Name="TimelineHint" DockPanel.Dock="Right" VerticalAlignment="Center" Foreground="{StaticResource TextFaint}" FontSize="11" Margin="0,0,16,0"
-                                   Text="Drag edges to trim · Ctrl+edge = speed · Alt+drag = slip · Ctrl+Alt+drag = slide · Shift+edge = roll · Shift+drag ruler = loop"/>
+                                   Text="Drag edges to trim · Ctrl+edge = speed · Alt+drag = slip · Ctrl+Alt+drag = slide · Shift+edge = roll · drag the ruler's top bar = time selection (double-click a clip: its range)"/>
                     </DockPanel>
                 </Border>
                 <Grid>

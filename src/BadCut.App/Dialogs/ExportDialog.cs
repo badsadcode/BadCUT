@@ -115,10 +115,10 @@ public sealed class ExportDialog : DialogBase
         var g3 = Form();
         bool hasLoop = s.Sequence.LoopEnd > s.Sequence.LoopStart;
         var ranges = new List<string> { "Entire timeline" };
-        if (hasLoop) ranges.Add("Loop region");
+        if (hasLoop) ranges.Add($"Selection ({Timecode.Format(s.Sequence.LoopStart!.Value, s.Fps)} – {Timecode.Format(s.Sequence.LoopEnd!.Value, s.Fps)})");
         if (s.Sequence.Regions.Count > 0) ranges.Add($"Each named region ({s.Sequence.Regions.Count} files)");
         _range.ItemsSource = ranges;
-        _range.SelectedIndex = 0;
+        _range.SelectedIndex = hasLoop ? 1 : 0;                         // Vegas: a time selection renders just that
         Row(g3, "Range", _range);
         Row(g3, "Audio files", _files);
         var pathRow = new DockPanel();

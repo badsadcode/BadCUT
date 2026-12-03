@@ -324,3 +324,18 @@ rounding). Loudness normalization and the limiter stay on the mixed file; per st
 And right-click media › Extract audio…: every audio stream of a file as its own file (an OBS recording's mix, game and
 mic separately), untouched ("Original": AAC → .m4a, no re-encode, instant) or as WAV 24-bit / FLAC / MP3 320, written
 as .partial and renamed on success.
+
+## #22 — 2026-12-03 · "Like in Vegas"
+
+**Built (Tom: "selection rendering … and selection loop playing, like in Vegas"):** the loop region becomes a proper
+time selection. A loop bar along the top of the ruler: drag in it to select, drag the ends to resize, the middle to
+move (one undo step each). Double-click a clip: the selection covers it. With Loop on (Q), Play starts at the
+selection's start when the cursor is outside it and loops at its end. Export opens with Range = "Selection (start –
+end)" whenever there is one. Ctrl+Shift+A clears it.
+
+**Checked in the app:** double-click a Nerah clip, Q, Space: it looped back at the clip's end; dragging the bar's end
+moved the selection to 28:45 and Export offered it; WAV mix + stems of that selection came out 12.88 s each.
+
+**Fixed on the way:** the mouse wheel barely scrolled the Inspector (sliders and boxes swallowed it); it always
+scrolls the panel now. The render window hides the live picture for audio-only exports. The keyframe lane's ruler
+fits its labels to its width.

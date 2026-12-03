@@ -11,7 +11,8 @@ Customise in `%APPDATA%\BadCUT\keybindings.json` (Tools › Customize keyboard s
 | Previous / next edit point | Ctrl+← / Ctrl+→ |
 | Go to start / end | Home / End |
 | Loop playback on/off | Q |
-| Set loop start / end | I / O |
+| Set time selection start / end | I / O |
+| Clear the time selection | Ctrl+Shift+A |
 | Prerender preview | Shift+B |
 | Split at playhead | S |
 | Delete / ripple delete | Delete / Shift+Delete |
@@ -68,4 +69,6 @@ keys work on the Trimmer, not the timeline:
 | Drag on empty timeline | Rubber-band select |
 | Shift+drag on the ruler | Set loop region |
 | Double-click marker | Rename / delete |
+| Double-click a clip | Time selection over it (loop it with Q, export it as "Selection") |
+| Drag in the ruler's top bar | Make a time selection; drag its ends to resize, its middle to move |
 | Right-click | Context menu |

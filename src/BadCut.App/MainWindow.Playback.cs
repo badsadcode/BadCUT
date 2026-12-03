@@ -83,6 +83,9 @@ public partial class MainWindow
         if (_playing) { StopPlayback(); return; }
         if (_preview.IsPrerendering) { _wantPlayAfterPrerender = !_wantPlayAfterPrerender; return; }
         if (_s.Sequence.Duration <= 0) { SetStatus("Nothing to play yet"); return; }
+        // Vegas: with Loop on, play the time selection: from its start when the cursor is outside it.
+        if (_loopPlayback && _s.Sequence.LoopStart is long ls && _s.Sequence.LoopEnd is long le && le > ls && (_s.Playhead < ls || _s.Playhead >= le))
+            _s.Playhead = ls;
         if (TryStartLivePlayback(out string why)) return;
         if (why.Length > 0) SetStatus("Prerendered playback: " + why);
         if (_preview.PrerenderValid) StartPlayback();

@@ -390,7 +390,7 @@ public partial class MainWindow
     /// </summary>
     private async void UpdateRenderPicture(Export.ExportJob job, Export.RenderStats s, RenderWindow w)
     {
-        if (_renderPictureBusy || (DateTime.Now - _lastRenderPicture).TotalMilliseconds < 330) return;
+        if (!job.Profile.HasVideo || _renderPictureBusy || (DateTime.Now - _lastRenderPicture).TotalMilliseconds < 330) return;
         if (_preview.Gpu is not { } gpu) { w.SetPicture(null, "The live picture needs the GPU preview: " + _preview.GpuStatus); return; }
         _renderPictureBusy = true;
         _lastRenderPicture = DateTime.Now;

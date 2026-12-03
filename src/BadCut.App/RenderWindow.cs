@@ -111,7 +111,13 @@ public sealed class RenderWindow : Window
 
     private static Brush Res(string key) => (Brush)Application.Current.Resources[key];
 
-    private void UpdatePictureVisibility() => _pictureHost.Visibility = ShowPicture ? Visibility.Visible : Visibility.Collapsed;
+    private bool _audioOnly;
+
+    private void UpdatePictureVisibility()
+    {
+        _showPicture.Visibility = _audioOnly ? Visibility.Collapsed : Visibility.Visible;          // nothing to show for audio
+        _pictureHost.Visibility = ShowPicture && !_audioOnly ? Visibility.Visible : Visibility.Collapsed;
+    }
 
     private void SetButtons(params Button[] buttons)
     {
@@ -132,6 +138,8 @@ public sealed class RenderWindow : Window
     public void Begin(ExportJob job, int queued)
     {
         _output = null;
+        _audioOnly = !job.Profile.HasVideo;
+        UpdatePictureVisibility();
         _file.Text = Path.GetFileName(job.OutputPath);
         _sub.Text = job.Profile.Name + (queued > 0 ? $" · {queued} more queued" : "");
         _bar.Value = 0;

@@ -89,7 +89,7 @@ public partial class MainWindow
         c.Add("insert.region", "Add named region from loop range", "Insert", "R", AddRegionFromLoop, () => _s.Sequence.LoopEnd > _s.Sequence.LoopStart);
         c.Add("insert.loopin", "Set loop start at playhead", "Insert", "I", () => _s.Execute("Loop start", p => { var q = p.ActiveSequence; q.LoopStart = _s.Playhead; if (q.LoopEnd <= _s.Playhead) q.LoopEnd = null; }));
         c.Add("insert.loopout", "Set loop end at playhead", "Insert", "O", () => _s.Execute("Loop end", p => { var q = p.ActiveSequence; q.LoopEnd = _s.Playhead; q.LoopStart ??= 0; if (q.LoopStart >= q.LoopEnd) q.LoopStart = 0; }));
-        c.Add("insert.clearloop", "Clear loop range", "Insert", null, () => _s.Execute("Clear loop", p => { p.ActiveSequence.LoopStart = null; p.ActiveSequence.LoopEnd = null; }));
+        c.Add("insert.clearloop", "Clear time selection", "Insert", "Ctrl+Shift+A", () => _s.Execute("Clear loop", p => { p.ActiveSequence.LoopStart = null; p.ActiveSequence.LoopEnd = null; }));
         c.Add("insert.videotrack", "Add video track", "Insert", "Ctrl+Shift+Q", () => _s.Execute("Add video track", p => EditOps.AddTrack(p.ActiveSequence, TrackKind.Video)));
         c.Add("insert.audiotrack", "Add audio track", "Insert", "Ctrl+Q", () => _s.Execute("Add audio track", p => EditOps.AddTrack(p.ActiveSequence, TrackKind.Audio)));
         c.Add("insert.deletetrack", "Delete selected track", "Insert", null, DeleteSelectedTrack, () => _s.SelectedTrackId != null);
