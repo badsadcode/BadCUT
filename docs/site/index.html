@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BadCUT: the story so far</title>
+<meta name="description" content="How a Vegas user and an AI built a video editor in two days. The story behind BadCUT, by Bad Ideas Works.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #121118; --bg2: #191821; --panel: #1f1e29; --line: #2e2c3b;
+    --ink: #eeedf5; --muted: #a29fb6; --faint: #6f6c84;
+    --violet: #8b6cff; --violet-2: #b9a6ff; --orange: #ffb04c; --video: #4f74e0; --audio: #2fb36d; --red: #ff5a6e; --pink: #ff5aa0;
+    --radius: 18px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 400 17px/1.65 Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  a { color: var(--violet-2); }
+  h1, h2, h3 { font-family: "Bricolage Grotesque", Inter, sans-serif; line-height: 1.1; margin: 0; }
+  .mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
+  .wrap { max-width: 1060px; margin: 0 auto; padding: 0 24px; }
+
+  /* the scroll playhead */
+  .scrub { position: fixed; inset: 0 0 auto 0; height: 34px; z-index: 50; background: rgba(18,17,24,.86); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 14px; padding: 0 18px; }
+  .scrub .logo { height: 18px; }
+  .scrub .bar { flex: 1; height: 6px; background: var(--line); border-radius: 99px; position: relative; overflow: hidden; }
+  .scrub .fill { position: absolute; inset: 0 auto 0 0; width: 0; background: linear-gradient(90deg, var(--violet), var(--pink), var(--orange)); }
+  .scrub .tc { font: 600 12.5px "JetBrains Mono", monospace; color: var(--orange); min-width: 98px; text-align: right; }
+
+  /* hero */
+  header.hero { position: relative; padding: 120px 0 80px; overflow: hidden; }
+  header.hero::before { content: ""; position: absolute; inset: -40% -10% auto -10%; height: 140%; background:
+      radial-gradient(600px 380px at 20% 30%, rgba(139,108,255,.35), transparent 70%),
+      radial-gradient(500px 340px at 85% 20%, rgba(255,90,160,.22), transparent 70%),
+      radial-gradient(520px 360px at 60% 90%, rgba(255,176,76,.16), transparent 70%); pointer-events: none; }
+  .kicker { display: inline-flex; gap: 10px; align-items: center; font: 600 13px "JetBrains Mono", monospace; color: var(--orange); background: rgba(255,176,76,.1); border: 1px solid rgba(255,176,76,.3); padding: 5px 12px; border-radius: 99px; }
+  .hero h1 { font-size: clamp(44px, 7.4vw, 92px); font-weight: 800; letter-spacing: -.03em; margin: 22px 0 20px; position: relative; }
+  .hero h1 em { font-style: normal; background: linear-gradient(90deg, var(--violet-2), var(--pink) 60%, var(--orange)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .hero p.lead { font-size: clamp(18px, 2.2vw, 22px); color: var(--muted); max-width: 720px; position: relative; }
+  .hero .badges { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 30px; position: relative; }
+  .pill { font-size: 14px; padding: 8px 14px; border-radius: 99px; background: var(--panel); border: 1px solid var(--line); color: var(--ink); }
+  .pill b { color: var(--violet-2); }
+
+  section { padding: 70px 0; }
+  .eyebrow { font: 600 12.5px "JetBrains Mono", monospace; letter-spacing: .12em; text-transform: uppercase; color: var(--violet-2); margin-bottom: 12px; }
+  section h2 { font-size: clamp(32px, 4.4vw, 52px); font-weight: 800; letter-spacing: -.02em; margin-bottom: 20px; }
+  section p { max-width: 720px; color: #d6d4e4; }
+  .muted { color: var(--muted); }
+
+  /* cards */
+  .grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin-top: 30px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px 22px 20px; position: relative; overflow: hidden; }
+  .card h3 { font-size: 22px; margin-bottom: 6px; }
+  .card p { font-size: 15.5px; margin: 0; color: var(--muted); }
+  .card .tag { font: 600 11.5px "JetBrains Mono", monospace; color: var(--faint); text-transform: uppercase; letter-spacing: .1em; }
+  .card.pain { border-left: 4px solid var(--red); }
+  .card.cure { border-left: 4px solid var(--audio); }
+  .avatar { width: 54px; height: 54px; border-radius: 16px; display: grid; place-items: center; font: 800 24px "Bricolage Grotesque", system-ui, sans-serif; margin-bottom: 14px; color: #fff; }
+
+  /* the story as a timeline of clips */
+  .day { margin-top: 46px; }
+  .day-head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 18px; }
+  .day-head h3 { font-size: 30px; }
+  .day-head span { color: var(--faint); font: 600 13px "JetBrains Mono", monospace; }
+  .track { position: relative; padding-left: 34px; }
+  .track::before { content: ""; position: absolute; left: 11px; top: 6px; bottom: 6px; width: 2px; background: linear-gradient(var(--violet), var(--pink), var(--orange)); border-radius: 2px; opacity: .6; }
+  .clip { position: relative; background: var(--bg2); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px 15px; margin-bottom: 14px;
+          opacity: 0; transform: translateY(18px); transition: opacity .6s ease, transform .6s ease; }
+  .clip.in { opacity: 1; transform: none; }
+  .clip::before { content: ""; position: absolute; left: -29px; top: 20px; width: 12px; height: 12px; border-radius: 4px; background: var(--c, var(--violet)); box-shadow: 0 0 0 4px var(--bg); }
+  .clip .time { font: 600 12.5px "JetBrains Mono", monospace; color: var(--c, var(--violet-2)); }
+  .clip h4 { font: 700 20px "Bricolage Grotesque", sans-serif; margin: 3px 0 4px; }
+  .clip p { margin: 0; font-size: 15.5px; color: var(--muted); max-width: none; }
+  .clip q { color: var(--ink); font-style: italic; }
+  .clip.v { --c: var(--video); } .clip.a { --c: var(--audio); } .clip.o { --c: var(--orange); } .clip.p { --c: var(--pink); } .clip.r { --c: var(--red); }
+
+  /* the two-day scrubber */
+  .scrubber { margin-top: 34px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; }
+  .scrubber .ruler { position: relative; height: 74px; border-radius: 10px; background: var(--bg2); cursor: ew-resize; touch-action: none; user-select: none; overflow: hidden; }
+  .scrubber .dot { position: absolute; top: 18px; width: 3px; height: 38px; border-radius: 2px; background: var(--violet); opacity: .55; }
+  .scrubber .dot.big { background: var(--orange); opacity: .9; }
+  .scrubber .night { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, rgba(255,255,255,.025) 0 8px, transparent 8px 16px); }
+  .scrubber .night span { position: absolute; top: 4px; left: 8px; font: 600 11px "JetBrains Mono", ui-monospace, monospace; color: var(--faint); }
+  .scrubber .head { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--orange); box-shadow: 0 0 12px var(--orange); }
+  .scrubber .head::before { content: ""; position: absolute; top: -1px; left: -6px; border: 7px solid transparent; border-top-color: var(--orange); }
+  .scrubber .readout { margin-top: 14px; display: flex; gap: 16px; align-items: baseline; min-height: 52px; }
+  .scrubber .readout .when { font: 600 14px "JetBrains Mono", ui-monospace, monospace; color: var(--orange); white-space: nowrap; }
+  .scrubber .readout .what { font-size: 17px; }
+  .scrubber .labels { display: flex; justify-content: space-between; font: 600 11.5px "JetBrains Mono", ui-monospace, monospace; color: var(--faint); margin-top: 6px; }
+
+  /* preview = export */
+  .twin { display: grid; grid-template-columns: 1fr auto 1fr; gap: 18px; align-items: center; margin-top: 30px; }
+  .screen { aspect-ratio: 16/9; border-radius: 14px; border: 1px solid var(--line); position: relative; overflow: hidden;
+            background: radial-gradient(circle at 70% 30%, #ffcf8a, #ff7a59 30%, #6b3fd4 70%, #1a1430); display: grid; place-items: center; }
+  .screen b { font: 800 clamp(20px, 3vw, 34px) "Bricolage Grotesque", system-ui, sans-serif; color: #fff; letter-spacing: .08em; text-shadow: 0 0 18px #ff5aa0, 0 0 4px #ff5aa0; }
+  .screen small { position: absolute; left: 10px; top: 8px; font: 600 11px "JetBrains Mono", ui-monospace, monospace; color: rgba(255,255,255,.8); background: rgba(0,0,0,.35); padding: 2px 7px; border-radius: 6px; }
+  .equals { font: 800 46px "Bricolage Grotesque", system-ui, sans-serif; color: var(--audio); }
+
+  /* bloopers */
+  .bloopers { columns: 2 320px; column-gap: 18px; margin-top: 30px; }
+  .blooper { break-inside: avoid; background: var(--panel); border: 1px dashed #4a3f5c; border-radius: 14px; padding: 16px 18px; margin-bottom: 18px; transform: rotate(var(--tilt, 0deg)); }
+  .blooper .take { font: 600 12px "JetBrains Mono", ui-monospace, monospace; color: var(--red); }
+  .blooper h4 { font: 700 18px "Bricolage Grotesque", system-ui, sans-serif; margin: 4px 0 6px; }
+  .blooper p { margin: 0; font-size: 15px; color: var(--muted); }
+
+  /* stats */
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; margin-top: 28px; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
+  .stat .n { font: 800 44px "Bricolage Grotesque", system-ui, sans-serif; color: var(--violet-2); line-height: 1; }
+  .stat .l { font-size: 14px; color: var(--muted); margin-top: 6px; }
+
+  figure { margin: 30px 0 0; }
+  figure img { width: 100%; border-radius: 14px; border: 1px solid var(--line); display: block; }
+  figcaption { font-size: 14px; color: var(--faint); margin-top: 8px; }
+  .shots { display: grid; grid-template-columns: 1.1fr 1fr; gap: 18px; align-items: start; }
+
+  .quote { margin: 34px 0 0; padding: 26px 28px; border-radius: var(--radius); background: linear-gradient(135deg, rgba(139,108,255,.16), rgba(255,90,160,.1)); border: 1px solid rgba(139,108,255,.35); font: 600 clamp(20px, 2.6vw, 28px)/1.35 "Bricolage Grotesque", system-ui, sans-serif; }
+  .quote cite { display: block; font: 500 14px Inter, system-ui, sans-serif; color: var(--muted); margin-top: 10px; font-style: normal; }
+
+  .next li { margin-bottom: 10px; color: #d6d4e4; }
+  .next li b { color: var(--ink); }
+
+  footer { padding: 60px 0 80px; border-top: 1px solid var(--line); color: var(--faint); font-size: 14.5px; }
+  footer .motto { font: 700 22px "Bricolage Grotesque", system-ui, sans-serif; color: var(--ink); margin-bottom: 8px; }
+
+  @media (max-width: 720px) {
+    .twin { grid-template-columns: 1fr; } .equals { text-align: center; }
+    .shots { grid-template-columns: 1fr; }
+    .scrub .logo { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .clip { opacity: 1; transform: none; transition: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="scrub" aria-hidden="true">
+  <img class="logo" src="img/badcut-logo.png" alt="">
+  <div class="bar"><div class="fill" id="fill"></div></div>
+  <div class="tc" id="tc">00:00:00:00</div>
+</div>
+
+<header class="hero" id="top">
+  <div class="wrap">
+    <span class="kicker">● REC · v0.5.0 · the story so far</span>
+    <h1>A video editor,<br>built in <em>two days</em>.<br>Mostly.</h1>
+    <p class="lead">BadCUT is a free video editor for Windows, made by <b>Bad Ideas Works</b>: one human with opinions about
+      Vegas, and one AI who writes the code. This is the story of how it went from an empty folder to titles, effects,
+      captions and a GPU preview in about thirty-two hours. It's mostly true, and the embarrassing bits are included.</p>
+    <div class="badges">
+      <span class="pill"><b>56</b> commits</span>
+      <span class="pill"><b>283</b> automatic tests</span>
+      <span class="pill"><b>0</b> logins, clouds or trackers</span>
+      <span class="pill">Built on <b>FFmpeg</b> + <b>.NET 10</b></span>
+    </div>
+  </div>
+</header>
+
+<section id="why">
+  <div class="wrap">
+    <div class="eyebrow">Chapter 0 · Why on earth</div>
+    <h2>Because Vegas is lovely.<br>Until it isn't.</h2>
+    <p>Tom edits in Vegas and likes how it feels: the timeline, the shortcuts, the way it gets out of the way. Less lovely:
+      new GPU support arriving with a new version you have to pay for again, and the crashes. Then there's Tom's friend, who
+      edits in Blender's video sequencer and deserves something friendlier. So the brief was short:</p>
+    <div class="grid">
+      <div class="card pain"><span class="tag">keep</span><h3>The Vegas feel</h3><p>Ripple, loop regions, Pan/Crop, the Trimmer, fade handles on clip corners. If Vegas does it well, borrow it.</p></div>
+      <div class="card cure"><span class="tag">fix</span><h3>The GPU tax</h3><p>Your graphics card works because it's a graphics card, not because you bought this year's version.</p></div>
+      <div class="card cure"><span class="tag">promise</span><h3>Preview = export</h3><p>What you see while editing is what you get in the file. Every feature is checked pixel by pixel before it counts as finished.</p></div>
+      <div class="card cure"><span class="tag">respect</span><h3>No strings</h3><p>No login, no cloud, no telemetry. Even the auto-captions run on your own PC.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="cast">
+  <div class="wrap">
+    <div class="eyebrow">The cast</div>
+    <h2>Two studio members and a star.</h2>
+    <div class="grid">
+      <div class="card">
+        <div class="avatar" style="background:linear-gradient(135deg,#ff7a59,#ffb04c)">T</div>
+        <h3>Tom</h3>
+        <p>Founder of Bad Ideas Works, creative director, and the inventor of wonderfully questionable ideas. Shows up with Vegas
+          screenshots and the words <q>like in Vegas :P</q>. Tests everything for real, sometimes with dying headphones.</p>
+      </div>
+      <div class="card">
+        <div class="avatar" style="background:linear-gradient(135deg,#6b3fd4,#b9a6ff)">S</div>
+        <h3>Sage</h3>
+        <p>The studio's AI programming partner (Claude). Writes the code and the tests, keeps the techy devlog, and wrote
+          this page too. Has a rule: if it can't be measured, it isn't finished.</p>
+      </div>
+      <div class="card">
+        <div class="avatar" style="background:linear-gradient(135deg,#ff5aa0,#8b6cff)">N</div>
+        <h3>Nerah</h3>
+        <p>A fictional character and the star of every test clip. She's been reframed, blurred, ducked, captioned and made to
+          glow. She never complains, and she says the studio motto better than any of us.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="story">
+  <div class="wrap">
+    <div class="eyebrow">The story · drag the playhead</div>
+    <h2>Thirty-two hours, one commit at a time.</h2>
+    <p class="muted">Every mark below is a real commit. Drag along the strip (or use your arrow keys) to replay the two days.</p>
+
+    <div class="scrubber">
+      <div class="ruler" id="ruler" tabindex="0" role="slider" aria-label="Replay the commit history" aria-valuemin="0" aria-valuemax="100"></div>
+      <div class="labels"><span>Wed 2 Dec · 12:42</span><span>Thu 3 Dec · 21:02</span></div>
+      <div class="readout"><span class="when" id="when">—</span><span class="what" id="what">Drag me.</span></div>
+    </div>
+
+    <div class="day">
+      <div class="day-head"><h3>Day one</h3><span>Wednesday, 2 December 2026</span></div>
+      <div class="track">
+        <div class="clip v"><span class="time">12:42</span><h4>The cold open</h4>
+          <p>The first commit is called <q>Milestone 1: editor core, export engine, WPF app, CI and devlog</q>. That's ambitious for a
+            commit message, and ambitious for a Wednesday. It came with 73 tests, which proved things like "an hour of video
+            lands on the exact frame" and "a cancelled export leaves no half-file behind".</p></div>
+        <div class="clip r"><span class="time">12:47</span><h4>Five minutes later: the first blooper</h4>
+          <p>The very first Windows build test came back 71 of 72 green. Newer FFmpeg refuses videos whose frame size changes in the
+            middle, and zooming did exactly that. Fixed before lunch.</p></div>
+        <div class="clip o"><span class="time">17:01</span><h4>Same editor, better name</h4>
+          <p>It was born <b>NoorCut</b>. But the Noor name belongs to the studio's game-asset tools, and this one is Tom's.
+            So it became <b>BadCUT</b>, with a logo, an icon and a wordmark within the same ten minutes.</p></div>
+        <div class="clip a"><span class="time">17:18</span><h4>"Where did my microphone go?"</h4>
+          <p>Game recordings from OBS carry several audio tracks: game, voice, mix. BadCUT used to keep only one. Now every track
+            arrives as its own clip, named after the recording's own tracks.</p></div>
+        <div class="clip p"><span class="time">17:54</span><h4>Nerah fills the frame</h4>
+          <p>Fit, Fill and Blur framing turn 16:9 footage into vertical Shorts. Then "Loud enough for Shorts": BadCUT learned to hit
+            streaming loudness (−14 LUFS) without letting the peaks clip.</p></div>
+        <div class="clip v"><span class="time">18:54 → 22:23</span><h4>The big evening: "press Space, it just plays"</h4>
+          <p>In one evening came the decoding engine, the frame cache, a GPU compositor that matches the exporter pixel for pixel,
+            and then real-time playback driven by the sound card's clock. No more "Preparing playback…". Measured on Tom's
+            PC: 576 of 578 frames shown and 0 audio hiccups, over Bluetooth headphones.</p></div>
+        <div class="clip o"><span class="time">22:39 → 23:13</span><h4>Late-night extras</h4>
+          <p>A preview window you can pop out onto another monitor, titles moved to the GPU (so every timeline plays live), and
+            the Vegas-style <b>Trimmer</b>: watch a file, mark In and Out, drop in just the good bit.</p></div>
+        <div class="clip r"><span class="time">23:29</span><h4>The case of the vanishing play button</h4>
+          <p>Tom reported in: <q>My headphones died, so I had to connect new ones. Sound is back. But the play icon disappeared.</q>
+            The icon was a character from a special icon font, and one file had it mangled into a blank. Every icon in
+            the app is now written in a way that can't get mangled.</p></div>
+      </div>
+    </div>
+
+    <div class="day">
+      <div class="day-head"><h3>Day two</h3><span>Thursday, 3 December 2026</span></div>
+      <div class="track">
+        <div class="clip a"><span class="time">17:33</span><h4>Music, hush</h4>
+          <p>Auto-ducking: the music dips under your voice by itself, written as ordinary volume points you can still drag.</p></div>
+        <div class="clip o"><span class="time">17:33 → 19:02</span><h4>Tom sends Vegas screenshots</h4>
+          <p>Each one became a feature: a render window full of nerd numbers (time left, finish time, fps, bitrate) with a live
+            picture, Event Pan/Crop for Ken Burns moves, a keyframe lane, audio stems, Vegas-style time selection and loop
+            playback, and your own export templates. Somewhere in the middle Tom wrote: <q>Oh, and selection rendering… like in vegas :P</q></p></div>
+        <div class="clip p"><span class="time">19:21</span><h4>She said it, now it's written</h4>
+          <p>Offline auto-captions, using whisper.cpp on your own CPU. The first test on Nerah's clip produced 20 captions in 18 seconds,
+            and the first ones were, word for word: <q>Welcome to BadCUT by Bad Ideas Works, where bad ideas receive suspiciously
+            serious engineering.</q> Nobody planned for the motto to be the first thing the captions ever wrote.</p></div>
+        <div class="clip v"><span class="time">19:27 → 19:39</span><h4>Six effects in twelve minutes</h4>
+          <p>Blur, Sharpen, Vignette, LUT, Glow and Camera shake, each one keyframeable and each one checked against the export. (The groundwork
+            took much longer than twelve minutes. The commits just landed quickly.)</p></div>
+        <div class="clip o"><span class="time">20:08</span><h4>Tom's wishlist, batch 1</h4>
+          <p>Portrait clips stopped being squashed, Inspector sections fold away, tracks got colours, fades got six curve shapes,
+            and you can use any font on your PC, each one shown in its own shape in the picker.</p></div>
+        <div class="clip p"><span class="time">20:15 → 20:41</span><h4>Batch 2: words, and where they go</h4>
+          <p>Tom asked for more ways to tweak text. Titles are now drawn by Windows' own text engine, with gradients, glow, soft
+            shadows and rounded boxes. They also got fade, slide, pop and typewriter animations, saved styles, and handles for
+            dragging, resizing and rotating things right on the preview. Then came one more message: <q>can we have this nice gallery…
+            for the effects</q>. That became the Vegas-style gallery, with real thumbnails.</p></div>
+      </div>
+    </div>
+
+    <div class="shots">
+      <figure><img src="img/gallery-titles.jpg" alt="BadCUT's Effects & Titles gallery showing title tiles: Plain, Centered, Lower third, Credits, Neon, Gold" loading="lazy">
+        <figcaption>The gallery, brand new. Every title tile is drawn by the same text engine as the final export.</figcaption></figure>
+      <div class="quote">“Besides, it's version 0.1. And it's already impressive. :P”
+        <cite>Tom, on day one. The version number has finally caught up: this is <b>0.5.0</b>.</cite></div>
+    </div>
+  </div>
+</section>
+
+<section id="promise">
+  <div class="wrap">
+    <div class="eyebrow">The one rule</div>
+    <h2>If the preview shows it,<br>the file has it.</h2>
+    <p>Most editors draw the preview one way and render the export another way. That's how you end up with "it looked
+      fine in the editor". BadCUT doesn't allow that. Each feature gets a test that builds a small timeline, draws a frame with the GPU
+      preview, renders the same frame through the exporter, and compares the two, pixel by pixel. If they disagree by more than a
+      couple of shades, the feature doesn't ship. The sound goes through the same check: the live mix has to match the exported audio.</p>
+    <div class="twin">
+      <div class="screen"><small>GPU preview</small><b>NEON</b></div>
+      <div class="equals">=</div>
+      <div class="screen"><small>exported file</small><b>NEON</b></div>
+    </div>
+    <p class="muted" style="margin-top:16px">That's 283 tests, and they run before every change counts as done.</p>
+  </div>
+</section>
+
+<section id="bloopers">
+  <div class="wrap">
+    <div class="eyebrow">Blooper reel</div>
+    <h2>Things that went wrong<br>(we kept the tapes).</h2>
+    <div class="bloopers">
+      <div class="blooper" style="--tilt:-.6deg"><span class="take">TAKE 1</span><h4>Titles as black boxes</h4>
+        <p>The very first titles came out as solid black rectangles, because FFmpeg quietly drops transparency unless you ask it twice.</p></div>
+      <div class="blooper" style="--tilt:.5deg"><span class="take">TAKE 2</span><h4>Speaking Polish to FFmpeg</h4>
+        <p>On a Polish PC the sample generator wrote "261,63" (with a comma) where FFmpeg expected "261.63". FFmpeg did not speak Polish.</p></div>
+      <div class="blooper" style="--tilt:-.4deg"><span class="take">TAKE 3</span><h4>The test that was too good</h4>
+        <p>An audio test passed with a perfect score because the export was silent, and silence matches silence. It now refuses to pass on silence.</p></div>
+      <div class="blooper" style="--tilt:.6deg"><span class="take">TAKE 4</span><h4>"M?dia ??"</h4>
+        <p>The captions engine mangled folder names containing "ë" or emoji. The test now runs in a folder called <span class="mono">Mëdia 🎞</span> on purpose.</p></div>
+      <div class="blooper" style="--tilt:-.5deg"><span class="take">TAKE 5</span><h4>The invisible Render button</h4>
+        <p>The export window grew taller than Tom's monitor, which hid the button that actually starts the render. It now scrolls and fits the screen.</p></div>
+      <div class="blooper" style="--tilt:.4deg"><span class="take">TAKE 6</span><h4>Sage closed Tom's BadCUT</h4>
+        <p>To finish a build, Sage once closed the copy of BadCUT that Tom had open. Sage apologised and now builds into a separate folder,
+          and asks first.</p></div>
+      <div class="blooper" style="--tilt:-.3deg"><span class="take">TAKE 7</span><h4>Linear-only fades</h4>
+        <p>The preview's fades curved gently while the export's went in straight lines. They only agreed at the exact middle, which
+          happened to be the only place the old test looked.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="numbers">
+  <div class="wrap">
+    <div class="eyebrow">By the numbers</div>
+    <h2>Scoreboard.</h2>
+    <div class="stats">
+      <div class="stat"><div class="n" data-count="32">32</div><div class="l">hours from first to latest commit</div></div>
+      <div class="stat"><div class="n" data-count="56">56</div><div class="l">commits</div></div>
+      <div class="stat"><div class="n" data-count="283">283</div><div class="l">automatic tests</div></div>
+      <div class="stat"><div class="n" data-count="27">27</div><div class="l">entries in the techy devlog</div></div>
+      <div class="stat"><div class="n" data-count="45">45</div><div class="l">tiles in the gallery</div></div>
+      <div class="stat"><div class="n" data-count="0">0</div><div class="l">accounts you need to make</div></div>
+    </div>
+  </div>
+</section>
+
+<section id="next">
+  <div class="wrap">
+    <div class="eyebrow">Coming up</div>
+    <h2>What's next.</h2>
+    <ul class="next">
+      <li><b>Batch 3:</b> colour wheels for proper grading, and effects for a whole track at once.</li>
+      <li><b>Batch 4:</b> panels you can tear off onto other monitors.</li>
+      <li><b>Captions in one click:</b> download the speech engine from inside the app.</li>
+      <li><b>A licence</b>, chosen before anyone else gets a build. Grown-up things.</li>
+      <li><b>More of Tom's ideas</b>, which keep coming.</li>
+    </ul>
+    <p class="muted">Want the gory details? The techy devlog (<a href="https://github.com/badsadcode/BadCUT/blob/main/DEVLOG.md">DEVLOG.md</a>)
+      has every number, and the <a href="day-one.html">original day-one page</a> is still around.</p>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div class="motto">Where bad ideas receive suspiciously serious engineering.</div>
+    <div>Bad Ideas Works · BadCUT v0.5.0 · <a href="https://github.com/badsadcode/BadCUT">github.com/badsadcode/BadCUT</a></div>
+    <div style="margin-top:6px">Studio motto #001: “Code shall remain understandable to whichever AI inherits this mess.”</div>
+  </div>
+</footer>
+
+<script>
+// Real commit history (git log), embedded at build time of this page.
+const COMMITS = [["02 12:42", "NoorCut Milestone 1: editor core, export engine, WPF app, CI and devlog"], ["02 12:47", "Export: keep frame size constant for animated scale (FFmpeg 7+ compatibility)"], ["02 12:50", "CI: copy app logs into the smoke folder before upload (artifact paths must share a root)"], ["02 12:54", "UI: transport bar and title text no longer overlap at narrow widths"], ["02 12:55", "Docs: add first Windows screenshot (from CI smoke test) to README"], ["02 13:24", "Timeline: Vegas-style speed indicator; stills can't be speed-stretched"], ["02 13:28", "Preview: skip rendering empty timelines; smoke test waits for a frame of the current project"], ["02 13:34", "Timeline: middle-mouse drag pans time and tracks"], ["02 13:37", "Fix build: rename pan delta variable (scope clash)"], ["02 13:56", "Timeline: Vegas-style looping past media end, and reliable multi-select"], ["02 14:16", "Fix: dragging one of several selected clips now moves them all"], ["02 14:27", "Selection rules move to NoorCut.Timeline.ClipSelection with tests"], ["02 14:33", "NoorCut.Audio: EBU R128 loudness meter, timeline analysis, normalized export"], ["02 14:33", "Docs: Milestone 2 plan for the real-time engine session"], ["02 17:01", "Rebrand NoorCut -> BadCUT"], ["02 17:09", "Branding: BadCUT logo, app icon and title-bar wordmark"], ["02 17:18", "Multi-track audio: every audio stream becomes its own linked clip"], ["02 17:29", "Grouping: Ctrl+G ungroup, ignore-grouping toggle, group badges"], ["02 17:33", "Name audio tracks after a recording's tracks"], ["02 17:54", "Framing: Fit or Fill, with project default and per-clip override"], ["02 18:08", "Framing: Blur mode (whole picture over a blurred copy of itself)"], ["02 18:40", "Loudness: optional peak limiter so streaming targets are reached"], ["02 18:54", "Milestone 2 step 1: native in-process decoding with exact seeking"], ["02 19:26", "Milestone 2 step 2: frame cache and decode workers"], ["02 19:39", "Maximized window: pad by the measured overhang, not a guessed 7 px"], ["02 21:14", "Milestone 2 step 3: D3D11 compositor, matched to the exporter"], ["02 21:58", "Milestone 2 step 4: GPU preview while paused and scrubbing"], ["02 22:14", "Milestone 2 step 5a: native audio decoding and a live mixer matched to export"], ["02 22:23", "Milestone 2 step 5b: real-time playback driven by the sound card clock"], ["02 22:33", "Move to .NET 10 (LTS); .NET 8 support ended November 2026"], ["02 22:39", "Preview pop-out window and smarter full screen"], ["02 22:58", "Titles on the GPU: every timeline now plays live"], ["02 23:13", "Trimmer: watch a file, mark In/Out, add just that part (Vegas-style)"], ["02 23:29", "Fix play button icon vanishing after live playback; escape all icon glyphs"], ["03 17:33", "Auto-ducking: the music dips under the voice"], ["03 17:33", "Roadmap: Tom's requests (render stats window, Pan/Crop, effect keyframe lane, custom export settings)"], ["03 17:49", "Render window: time left, finish time, fps, size, bitrate and a live picture"], ["03 17:55", "Recovery: never offer (or delete) the autosave of a BadCUT that is still running"], ["03 18:09", "Pan/Crop window with a keyframe lane (Ken Burns pan-and-zoom)"], ["03 18:27", "Keyframe lane in the Inspector; animated exposure/temperature/tint export"], ["03 18:42", "Audio stems export and Extract audio"], ["03 18:50", "Vegas-style time selection: loop bar, double-click a clip, loop play, render it"], ["03 19:02", "Custom export settings: your own templates, two-pass, peak bitrate, speed, 10-bit"], ["03 19:21", "Offline auto-captions with whisper.cpp, and SRT import/export"], ["03 19:27", "Effects pack stage 1: effects framework and Gaussian blur"], ["03 19:34", "Effects pack stage 2: Sharpen, Vignette, Camera shake"], ["03 19:39", "Effects pack stage 3: LUT (.cube) and Glow"], ["03 19:41", "Effects pack docs; keyframe lane skips colliding ruler labels"], ["03 20:08", "Batch 1: thumbnails keep shape, foldable Inspector, track colours, fade curves, any font"], ["03 20:15", "Titles drawn by Windows' text engine, shared by preview and export"], ["03 20:18", "Title Inspector: text, position, fill & outline, shadow, glow and box sections"], ["03 20:23", "Title animations: fade, slide, pop and typewriter as editable keyframes"], ["03 20:24", "Saved title styles: keep a look and reuse it in any project"], ["03 20:32", "On-preview handles: move, scale, stretch and rotate clips and titles"], ["03 20:41", "Effects & Titles gallery: Vegas-style thumbnails for generators, effects and looks"], ["03 21:02", "Version 0.5.0, shown everywhere from one place"]];
+
+// ---- the scroll playhead: page position as a timecode
+const fill = document.getElementById('fill'), tc = document.getElementById('tc');
+function onScroll() {
+  const max = document.documentElement.scrollHeight - innerHeight;
+  const f = max > 0 ? Math.min(1, scrollY / max) : 0;
+  fill.style.width = (f * 100) + '%';
+  const frames = Math.round(f * 32 * 3600 * 24);          // the whole page = the 32 hours, at 24 fps
+  const p = n => String(n).padStart(2, '0');
+  tc.textContent = `${p(Math.floor(frames / 86400))}:${p(Math.floor(frames / 1440) % 60)}:${p(Math.floor(frames / 24) % 60)}:${p(frames % 24)}`;
+}
+addEventListener('scroll', onScroll, { passive: true });
+onScroll();
+
+// ---- clips slide in as they scroll into view
+const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .15 });
+document.querySelectorAll('.clip').forEach(c => io.observe(c));
+
+// ---- the two-day scrubber
+const ruler = document.getElementById('ruler'), when = document.getElementById('when'), what = document.getElementById('what');
+const minutes = COMMITS.map(([t]) => { const [d, hm] = t.split(' '); const [h, m] = hm.split(':').map(Number); return (Number(d) - 2) * 1440 + h * 60 + m; });
+const t0 = minutes[0] - 10, t1 = minutes[minutes.length - 1] + 10;
+// The night (day one's last commit → day two's first) is folded into a narrow band, so both days get the room.
+const lastDay1 = Math.max(...minutes.filter(m => m < 1440)), firstDay2 = Math.min(...minutes.filter(m => m >= 1440));
+const a = lastDay1 + 15, b = firstDay2 - 15, NIGHT = 10;
+const P1 = (100 - NIGHT) * (a - t0) / ((a - t0) + (t1 - b));
+const X = m => m <= a ? (m - t0) / (a - t0) * P1
+             : m >= b ? P1 + NIGHT + (m - b) / (t1 - b) * (100 - P1 - NIGHT)
+             : P1 + (m - a) / (b - a) * NIGHT;
+const night = document.createElement('div');
+night.className = 'night';
+night.style.left = P1 + '%';
+night.style.width = NIGHT + '%';
+night.innerHTML = '<span>zzz · real life happens</span>';
+ruler.appendChild(night);
+const big = /Milestone|Rebrand|Titles|Trimmer|captions|gallery|Effects pack stage 1|playback/i;
+minutes.forEach((m, i) => {
+  const d = document.createElement('div');
+  d.className = 'dot' + (big.test(COMMITS[i][1]) ? ' big' : '');
+  d.style.left = X(m) + '%';
+  ruler.appendChild(d);
+});
+const head = document.createElement('div');
+head.className = 'head';
+ruler.appendChild(head);
+let index = 0;
+function show(i) {
+  index = Math.max(0, Math.min(COMMITS.length - 1, i));
+  head.style.left = X(minutes[index]) + '%';
+  const [t, msg] = COMMITS[index];
+  const [d, hm] = t.split(' ');
+  when.textContent = `${d === '02' ? 'Wed' : 'Thu'} ${hm} · #${index + 1}`;
+  what.textContent = msg;
+  ruler.setAttribute('aria-valuenow', Math.round(index / (COMMITS.length - 1) * 100));
+  ruler.setAttribute('aria-valuetext', `${hm}: ${msg}`);
+}
+function fromPointer(e) {
+  const r = ruler.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width * 100;
+  let best = 0;
+  minutes.forEach((v, i) => { if (Math.abs(X(v) - x) < Math.abs(X(minutes[best]) - x)) best = i; });
+  show(best);
+}
+let dragging = false;
+ruler.addEventListener('pointerdown', e => { dragging = true; ruler.setPointerCapture(e.pointerId); fromPointer(e); });
+ruler.addEventListener('pointermove', e => { if (dragging) fromPointer(e); });
+ruler.addEventListener('pointerup', () => dragging = false);
+ruler.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight') { show(index + 1); e.preventDefault(); }
+  if (e.key === 'ArrowLeft') { show(index - 1); e.preventDefault(); }
+});
+show(0);
+
+// ---- counters count up once
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const so = new IntersectionObserver(es => es.forEach(e => {
+  if (!e.isIntersecting) return;
+  so.unobserve(e.target);
+  if (reduce) return;
+  const el = e.target, target = Number(el.dataset.count), start = performance.now();
+  const step = now => { const k = Math.min(1, (now - start) / 1100); el.textContent = Math.round(target * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}), { threshold: .6 });
+document.querySelectorAll('[data-count]').forEach(n => so.observe(n));
+</script>
+</body>
+</html>
