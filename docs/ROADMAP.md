@@ -12,6 +12,11 @@ drag the part in) · NoorVox voice import (idea only: agree a versioned file int
 change) · ~~auto-ducking~~ ✅ (music dips under voice) · ~~offline auto-captions~~ ✅ (whisper.cpp) · ~~first Vegas-style effects~~ ✅
 (per clip: blur, sharpen, LUT, vignette, glow, shake; per-track effects still to come). Remaining M2 steps fit in between as needed.
 
+**Tom's wishlist batches (2026-12-03):** ✅ batch 1 (portrait thumbnails, foldable Inspector, track colours, fade
+curves, any font) · ✅ batch 2 (title renderer with gradient/shadow/glow/box, text animations incl. typewriter, saved
+title styles, on-preview move/scale/stretch/rotate handles, Vegas-style effects & generators gallery) · batch 3: colour
+wheels (through the LUT path) and per-track effects · batch 4: panels that pop out onto other monitors.
+
 **Requested by Tom (2026-12-03, from Vegas screenshots):**
 - ✅ **Render window with the nerd numbers** (done 2026-12-03): elapsed, estimated time left and finish time (clock), average and current
   render fps, speed (× real time), frame N of M, current bitrate and file size, encoder used. Optional live picture of

@@ -424,3 +424,27 @@ In the app: Glow on Nerah plays live at full 1080p, 293/296 frames, 0 underruns.
 used FFmpeg's fade filter, which is linear only. They agreed only at the exact middle, which is where the old test
 looked. Video fades now go through colorchannelmixer frame by frame with the preview's own formula (25 % into a
 Smooth fade: 0.36 levels apart).
+
+## #27 — 2026-12-03 · "Batch 2: words, and where they go"
+
+**Built:** Tom asked for more ways to tweak text, then for Vegas's thumbnail gallery.
+- **Titles drawn by Windows' text engine** (WPF, on its own STA thread) behind a small `ITitleRasterizer` in Core. The
+  GPU preview and the exporter both use it (export writes a PNG), so they agree. FFmpeg's drawtext stays only as the
+  fallback. New: italic, alignment, letter/line spacing, gradient fill, true outline, shadow colour/angle/distance/blur,
+  glow, rounded box with padding. The Inspector groups them in folding sections.
+- **Animations** as ordinary keyframes and fades (fade, slide up, slide in from left, pop, typewriter; matching outs).
+  Typewriter is a new `title.reveal` parameter: the renderer draws the first N letters in their final places;
+  the export times one picture per letter count with an ffconcat list. Checked GPU vs export mid-typing.
+- **Saved title styles**: everything but the words, kept in the app settings; right-click to rename/update/delete.
+- **On-preview handles** for clips and titles (move, scale, stretch, rotate), computed with the GPU's own placement
+  maths, so the box sits on the picture (around a title's text, not its whole frame). Stretch needed new Width/Height
+  parameters: export scales right after the effects, the GPU stretches the fitted size the same way (even-truncated).
+- **Gallery** (Effects & Titles tab): categories, search, ★ favourites, tiles. Title tiles are the real renderer
+  cropped to the text; effect and look tiles are the selected clip's frame rendered through the exporter, three at a
+  time. Click to use, or drag onto the timeline (generators onto a track, effects onto a clip).
+
+**Numbers:** 283 tests. Stretched + zooming title vs export: raw 3.7 / boxed 2.1. The export resamples twice there
+(stretch, then zoompan); unstretched it's 3.4 / 1.8, so the gap is softness, not position.
+
+**Not done:** stretch is one value per clip (no keyframes yet); dragging a side stretches about the centre, not the
+opposite edge.

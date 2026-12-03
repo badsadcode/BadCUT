@@ -60,6 +60,14 @@ public partial class MainWindow
 
         Timeline.DropRequested += async (data, t, track) =>
         {
+            if (data.GetData(Controls.PresetGallery.DataFormat) is string presetId)
+            {
+                if (_gallery.Find(presetId) is not { } preset) return;
+                if (preset.Kind == PresetKind.Generator) UsePreset(preset, t, track);
+                else if (track?.Clips.FirstOrDefault(c => c.Contains(t)) is { } onto) UsePreset(preset, target: onto);
+                else SetStatus($"Drop '{preset.Name}' onto a video clip", warn: true);
+                return;
+            }
             List<MediaAsset> assets = [];
             TrimRange? range = null;
             if (data.GetData("BadCut.Media") is string ids)

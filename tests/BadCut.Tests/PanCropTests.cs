@@ -146,4 +146,37 @@ public class PanCropTests
         Assert.Equal("Keep me", t.Text);
         Assert.Equal(System.Text.Json.JsonSerializer.Serialize(look.WithText("Keep me")), System.Text.Json.JsonSerializer.Serialize(t));
     }
+
+    [Fact]
+    public void GalleryPresets_AllWork()
+    {
+        Assert.Equal(Presets.All.Count, Presets.All.Select(p => p.Id).Distinct().Count());
+        foreach (var p in Presets.All)
+        {
+            if (p.Kind == PresetKind.Generator)
+            {
+                var c = p.Create!();
+                Assert.True(c.Duration > 0, p.Id);
+                Assert.True(c.Kind == ClipKind.Title ? c.Title != null : c.SolidColor != null, p.Id);
+            }
+            else
+            {
+                var c = new Clip { Kind = ClipKind.Media, Duration = Sec(2) };
+                p.Apply!(c);
+                foreach (var (id, v) in c.Params)
+                {
+                    var d = ParamIds.Find(id);
+                    Assert.NotNull(d);
+                    Assert.InRange(v.Value, d!.Min, d.Max);                     // presets stay inside the Inspector's ranges
+                }
+                if (p.EffectType != null) Assert.Single(c.Effects);
+            }
+        }
+        var looked = new Clip { Kind = ClipKind.Media, Duration = Sec(2) };
+        Presets.Find("look/black---white")!.Apply!(looked);
+        Assert.Equal(0, looked.Param(ParamIds.Saturation, 0));
+        Presets.Find("look/warm")!.Apply!(looked);                             // a look replaces the earlier one
+        Assert.Equal(1.1, looked.Param(ParamIds.Saturation, 0), 6);
+        Assert.False(looked.Params.ContainsKey(ParamIds.Contrast));
+    }
 }

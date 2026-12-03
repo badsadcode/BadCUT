@@ -15,51 +15,49 @@ namespace BadCut.App;
 
 public partial class MainWindow
 {
-    // ------------------------------------------------------------------ effects (honest list)
+    // ------------------------------------------------------------------ effects & generators gallery
+    private Controls.PresetGallery _gallery = null!;
+
     private void BuildEffectsPanel()
     {
-        var sp = new StackPanel { Margin = new Thickness(14, 8, 14, 14) };
-        TextBlock H(string t) => new() { Text = t, Style = (Style)FindResource("SectionHeader") };
-        TextBlock D(string t) => new() { Text = t, Style = (Style)FindResource("Dim"), Margin = new Thickness(0, 0, 0, 6) };
+        _gallery = new Controls.PresetGallery(_s, p => UsePreset(p));
+        EffectsHost.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
+        EffectsHost.Content = _gallery;
+    }
 
-        sp.Children.Add(H("Built into every clip"));
-        sp.Children.Add(D("Select a clip and use the Inspector. Every value can be keyframed (◇ button) and renders identically in preview and export."));
-        foreach (var (name, desc) in new[]
+    /// <summary>
+    /// A gallery tile used: generators make a clip (at <paramref name="at"/> on <paramref name="track"/>, else at the
+    /// playhead); effects and looks go on <paramref name="target"/>, else on the selected video clips.
+    /// </summary>
+    private void UsePreset(Preset preset, long? at = null, Track? track = null, Clip? target = null)
+    {
+        if (preset.Kind == PresetKind.Generator)
         {
-            ("Transform", "Position, scale, rotation, opacity — picture-in-picture, pan & zoom via keyframes"),
-            ("Color Grading", "Exposure, contrast, saturation, temperature, tint"),
-            ("Playback", "Speed 0.05×–20×, reverse, pitch-preserving audio"),
-            ("Fades & crossfades", "Clip edge fade handles; overlap clips for a dissolve"),
-            ("Audio", "Clip gain & pan, track volume & pan, master"),
-            ("Titles", "Text, font, outline, shadow, box, lower-third preset"),
-        })
-        {
-            var b = new Border { Background = (System.Windows.Media.Brush)FindResource("Bg2"), CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 0, 0, 4) };
-            var inner = new StackPanel();
-            inner.Children.Add(new TextBlock { Text = name, FontWeight = FontWeights.SemiBold });
-            inner.Children.Add(new TextBlock { Text = desc, Style = (Style)FindResource("Dim"), FontSize = 11.5 });
-            b.Child = inner;
-            sp.Children.Add(b);
+            long t = FrameRates.SnapToFrame(at ?? _s.Playhead, _s.Fps);
+            var into = track is { Kind: TrackKind.Video, Locked: false } ? track
+                : preset.Title != null ? TopVideoTrack() : _s.Sequence.VideoTracks.LastOrDefault(x => !x.Locked);
+            if (into == null || preset.Create == null) { SetStatus("No unlocked video track", warn: true); return; }
+            var trackId = into.Id;
+            Clip? created = null;
+            _s.Execute($"Insert {preset.Group}: {preset.Name}", p =>
+            {
+                created = preset.Create();
+                created.Start = t;
+                EditOps.AddClip(p.ActiveSequence, p.ActiveSequence.FindTrack(trackId)!, created);
+            });
+            if (created != null) { _s.Select([created]); RightTabs.SelectedIndex = 0; }
+            return;
         }
-
-        sp.Children.Add(H("Generators"));
-        var gens = new WrapPanel();
-        foreach (var (label, cmd) in new[] { ("+ Title", "insert.title"), ("+ Solid colour", "insert.solid") })
+        var targets = (target != null ? [target] : _s.SelectedClips.ToList())
+            .Where(c => c.Kind == ClipKind.Media && _s.Sequence.FindTrackOf(c)?.Kind == TrackKind.Video).Select(c => c.Id).ToList();
+        if (targets.Count == 0) { SetStatus($"Select a video clip first (or drag '{preset.Name}' onto one)", warn: true); return; }
+        _s.Execute($"{preset.Group}: {preset.Name}", p =>
         {
-            var btn = new Button { Content = label, Style = (Style)FindResource("SecondaryButton"), Margin = new Thickness(0, 0, 6, 6) };
-            btn.Click += (_, _) => _commands.Run(cmd);
-            gens.Children.Add(btn);
-        }
-        sp.Children.Add(gens);
-
-        sp.Children.Add(H("Planned (not available yet)"));
-        sp.Children.Add(D("These are deliberately NOT shown as working buttons. They need the GPU effect stack (BadFX, Milestone 3):"));
-        sp.Children.Add(new TextBlock
-        {
-            Text = "Curves · lift/gamma/gain wheels · LUT (.cube) · blur · sharpen · bloom/glow · vignette · film grain · chromatic aberration · pixelate · lens distortion · camera shake · VHS · CRT · old film · night vision · glitch · PS1 retro · chroma key · masks · blend modes · stabilization · motion tracking",
-            Style = (Style)FindResource("Dim"), Foreground = (System.Windows.Media.Brush)FindResource("TextFaint"), FontSize = 11.5,
+            foreach (var id in targets) if (p.ActiveSequence.FindClip(id) is { } c) preset.Apply?.Invoke(c);
         });
-        EffectsHost.Content = sp;
+        if (target != null) _s.Select([target]);
+        RightTabs.SelectedIndex = 0;
+        SetStatus($"{preset.Group}: {preset.Name} on {targets.Count} clip{(targets.Count == 1 ? "" : "s")}");
     }
 
     private void BuildTransitionsPanel()

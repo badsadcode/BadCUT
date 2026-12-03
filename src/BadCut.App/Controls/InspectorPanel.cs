@@ -495,11 +495,8 @@ public sealed class InspectorPanel : ScrollViewer
             b.Click += (_, _) => Set("Title preset: " + name, apply);
             presets.Children.Add(b);
         }
-        Preset("Centered", s => { s.VerticalAnchor = 0.5; s.HorizontalAnchor = 0.5; s.FontSize = 110; s.BackgroundColor = null; s.Align = TextAlign.Center; });
-        Preset("Lower third", s => { s.VerticalAnchor = 0.85; s.HorizontalAnchor = 0.08; s.Align = TextAlign.Left; s.FontSize = 54; s.BackgroundColor = "#000000AA"; s.BoxRadius = 10; s.Bold = true; });
-        Preset("Credits", s => { s.VerticalAnchor = 0.5; s.FontSize = 44; s.Bold = false; s.BackgroundColor = null; s.LineSpacing = 1.3; });
-        Preset("Neon", s => { s.Color = "#FFFFFF"; s.GlowColor = "#FF5AA0"; s.GlowSize = 18; s.Shadow = false; s.BackgroundColor = null; });
-        Preset("Gold", s => { s.Color = "#FFE9A8"; s.Color2 = "#C8902A"; s.OutlineWidth = 2; s.OutlineColor = "#3A2408"; s.Shadow = true; s.ShadowBlur = 10; s.ShadowDistance = 6; });
+        // The gallery's title looks (Effects tab), applied on top of this title's current settings.
+        foreach (var (name, _, look) in Presets.TitleLooks.Skip(1)) Preset(name, look);
         _body.Children.Add(presets);
 
         // My styles: looks the user saved, kept in the app settings (every project sees them).

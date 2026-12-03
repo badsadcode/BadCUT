@@ -1088,7 +1088,7 @@ public sealed class TimelineView : FrameworkElement
     // ------------------------------------------------------------------ drag & drop from bins / Explorer
     protected override void OnDragOver(DragEventArgs e)
     {
-        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) || e.Data.GetDataPresent("BadCut.Media") ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) || e.Data.GetDataPresent("BadCut.Media") || e.Data.GetDataPresent(PresetGallery.DataFormat) ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
     }
 

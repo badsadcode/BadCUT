@@ -28,6 +28,8 @@ public sealed class AppSettings
     public List<string> CollapsedInspectorSections { get; set; } = [];
     /// <summary>Title looks saved by the user (everything but the words), offered in every project.</summary>
     public List<SavedTitleStyle> TitleStyles { get; set; } = [];
+    /// <summary>Gallery categories starred by the user.</summary>
+    public List<string> FavoritePresetGroups { get; set; } = [];
     /// <summary>Where the pop-out preview window was last (WPF units); null = never opened.</summary>
     public WindowBounds? PreviewWindow { get; set; }
 
