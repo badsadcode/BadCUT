@@ -416,11 +416,44 @@ public static class FilterGraphBuilder
             // The shared title renderer (the GPU preview draws the very same picture), handed over as a still PNG.
             var title = c.Title ?? new TitleSettings();
             Directory.CreateDirectory(workDir);
-            string png = Path.Combine(workDir, $"title_{c.Id:N}_{W}x{H}.png");
-            var img = rasterizer.Render(title, W, H);
-            PngWriter.WriteBgra(png, img.Width, img.Height, img.Bgra);
+            string Png(int visible)
+            {
+                string png = Path.Combine(workDir, $"title_{c.Id:N}_{W}x{H}_{visible}.png");
+                if (!File.Exists(png))
+                {
+                    var img = rasterizer.Render(title, W, H, visible);
+                    PngWriter.WriteBgra(png, img.Width, img.Height, img.Bgra);
+                }
+                return png;
+            }
             int idx = inputIndex();
-            addInput(["-loop", "1", "-framerate", fps.ToString(), "-t", Sec(durWithPad), "-i", png]);
+            if (c.Params.TryGetValue(ParamIds.TitleReveal, out var reveal) && reveal.IsAnimated)
+            {
+                // Typewriter: one picture per letter count, timed frame by frame (FFmpeg's concat demuxer), the
+                // count the GPU preview shows at each frame time.
+                long frames = (long)Math.Ceiling(Flicks.ToSeconds(durWithPad) * fps.ToDouble());
+                var list = new StringBuilder("ffconcat version 1.0\n");
+                int? current = null; long runStart = 0;
+                void Flush(long end)
+                {
+                    if (current is not int k) return;
+                    list.Append($"file '{Png(k).Replace("\\", "/")}'\nduration {N((end - runStart) / fps.ToDouble())}\n");
+                }
+                for (long i = 0; i < frames; i++)
+                {
+                    int k = TitleAnimations.VisibleAt(c, c.Start + FrameRates.FrameToFlicks(i, fps));
+                    if (k == current) continue;
+                    Flush(i);
+                    current = k; runStart = i;
+                }
+                Flush(frames);
+                list.Append($"file '{Png(current ?? -1).Replace("\\", "/")}'\n");               // concat needs the last picture once more
+                string listFile = Path.Combine(workDir, $"title_{c.Id:N}_{W}x{H}.ffconcat");
+                File.WriteAllText(listFile, list.ToString());
+                addInput(["-f", "concat", "-safe", "0", "-i", listFile]);
+            }
+            else
+                addInput(["-loop", "1", "-framerate", fps.ToString(), "-t", Sec(durWithPad), "-i", Png(TitleAnimations.VisibleAt(c, c.Start))]);
             sb.Append($"[{idx}:v]format=rgba,setpts=PTS-STARTPTS");
         }
         else if (c.Kind == ClipKind.Title)

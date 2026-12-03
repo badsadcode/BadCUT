@@ -35,7 +35,7 @@ public sealed class GpuPreviewRenderer : IDisposable
 
     public FrameServer Frames { get; }
     /// <summary>Title images (exporter's drawtext, cached). Null: titles are reported as not on the GPU.</summary>
-    public Func<TitleSettings, int, int, byte[]?>? TitleImages { get; set; }
+    public Func<TitleSettings, int, int, int, byte[]?>? TitleImages { get; set; }
     public string DeviceDescription => _gpu.Description;
     public bool IsSoftware => _gpu.IsSoftware;
 

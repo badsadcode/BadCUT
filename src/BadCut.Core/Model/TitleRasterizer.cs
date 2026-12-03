@@ -6,8 +6,11 @@ public sealed record TitleImage(byte[] Bgra, int Width, int Height, double X, do
 /// <summary>Draws title clips (text, fill, outline, shadow, glow, box) into frame-sized images.</summary>
 public interface ITitleRasterizer
 {
-    /// <summary>The title at <paramref name="width"/>×<paramref name="height"/>; sizes in the settings are for a 1080-line frame.</summary>
-    TitleImage Render(TitleSettings title, int width, int height);
+    /// <summary>
+    /// The title at <paramref name="width"/>×<paramref name="height"/>; sizes in the settings are for a 1080-line frame.
+    /// <paramref name="visible"/> ≥ 0: typewriter, only that many letters, laid out as in the full text.
+    /// </summary>
+    TitleImage Render(TitleSettings title, int width, int height, int visible = -1);
 }
 
 /// <summary>

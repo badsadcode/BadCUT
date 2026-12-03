@@ -113,4 +113,25 @@ public class PanCropTests
         Assert.Throws<InvalidDataException>(() => CubeLut.Parse(["LUT_1D_SIZE 4", "0 0 0"]));
         Assert.Throws<InvalidDataException>(() => CubeLut.Parse(["LUT_3D_SIZE 2", "0 0 0"]));
     }
+
+    [Fact]
+    public void TitleAnimations_WriteKeyframesAndFades()
+    {
+        var settings = new ProjectSettings();
+        var c = new Clip { Kind = ClipKind.Title, Duration = Sec(4), Title = new TitleSettings { Text = "Hi there" } };
+        TitleAnimations.Apply(c, settings, TitleIn.SlideUp, TitleOut.PopOut, 0.5, 0.8);
+        Assert.Equal(Sec(0.5), c.FadeIn);
+        var y = c.Params[ParamIds.PositionY];
+        Assert.True(y.Evaluate(0) > 50 && Math.Abs(y.Evaluate(Sec(2))) < 1e-9, "slides up into place");
+        var sc = c.Params[ParamIds.Scale];
+        Assert.Equal(100, sc.Evaluate(Sec(2)), 6);
+        Assert.Equal(60, sc.Evaluate(Sec(4)), 6);
+
+        TitleAnimations.Apply(c, settings, TitleIn.Typewriter, TitleOut.None, 2, 0.5);    // replaces the earlier one
+        Assert.Equal(0, c.FadeIn);
+        Assert.False(c.Params[ParamIds.PositionY].IsAnimated);
+        Assert.Equal(0, TitleAnimations.VisibleAt(c, 0));
+        Assert.Equal(4, TitleAnimations.VisibleAt(c, Sec(1)));                       // half of 8 letters (the space counts)
+        Assert.Equal(8, TitleAnimations.VisibleAt(c, Sec(3)));
+    }
 }

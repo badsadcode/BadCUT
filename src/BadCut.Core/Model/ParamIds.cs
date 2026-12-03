@@ -24,6 +24,8 @@ public static class ParamIds
     public const string CropTop = "crop.top";
     public const string CropRight = "crop.right";
     public const string CropBottom = "crop.bottom";
+    /// <summary>Typewriter: how much of a title's text is shown, 0–100 % (titles only).</summary>
+    public const string TitleReveal = "title.reveal";
     public const string Volume = "audio.volume";
     public const string Pan = "audio.pan";
 
@@ -56,8 +58,13 @@ public static class ParamIds
         new(Pan, "Audio", "Pan", 0, -1, 1, "", 0.01),
     ];
 
+    public static readonly IReadOnlyList<ParamDescriptor> Title =
+    [
+        new(TitleReveal, "Title", "Typed (%)", 100, 0, 100, "%", 1),
+    ];
+
     public static ParamDescriptor? Find(string id) =>
-        Video.FirstOrDefault(p => p.Id == id) ?? Crop.FirstOrDefault(p => p.Id == id) ?? Audio.FirstOrDefault(p => p.Id == id) ?? Effects.Describe(id);
+        Video.FirstOrDefault(p => p.Id == id) ?? Crop.FirstOrDefault(p => p.Id == id) ?? Audio.FirstOrDefault(p => p.Id == id) ?? Title.FirstOrDefault(p => p.Id == id) ?? Effects.Describe(id);
 
     public static double DefaultOf(string id) => Find(id)?.Default ?? 0;
 }

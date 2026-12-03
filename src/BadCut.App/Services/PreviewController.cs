@@ -214,7 +214,7 @@ public sealed class PreviewController : IDisposable
         if (_titleCache == null) return;
         int w = Math.Max(160, _s.Project.Settings.Width / QualityDivisor), h = Math.Max(90, _s.Project.Settings.Height / QualityDivisor);
         var titles = _s.Sequence.VideoTracks.Where(t => !t.Hidden).SelectMany(t => t.Clips).Where(c => c.Kind == ClipKind.Title && c.Title != null).Select(c => c.Title!).ToList();
-        Parallel.ForEach(titles, t => _titleCache.Get(t, w, h));
+        Parallel.ForEach(titles, t => _titleCache.Get(t, w, h, -1));
     }
 
     /// <summary>Keeps the next ~0.6 s of every clip on screen now (or about to be) decoded ahead.</summary>

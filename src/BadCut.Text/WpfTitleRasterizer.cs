@@ -29,12 +29,12 @@ public sealed class WpfTitleRasterizer : ITitleRasterizer, IDisposable
         _thread.Start();
     }
 
-    public TitleImage Render(TitleSettings title, int width, int height)
+    public TitleImage Render(TitleSettings title, int width, int height, int visible = -1)
     {
         var done = new TaskCompletionSource<TitleImage>(TaskCreationOptions.RunContinuationsAsynchronously);
         _work.Add(() =>
         {
-            try { done.SetResult(Draw(title, width, height)); }
+            try { done.SetResult(Draw(title, width, height, visible)); }
             catch (Exception ex) { done.SetException(ex); }
         });
         return done.Task.GetAwaiter().GetResult();
@@ -53,7 +53,7 @@ public sealed class WpfTitleRasterizer : ITitleRasterizer, IDisposable
     private static Brush B(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
 
     /// <summary>The text as geometry, laid out (alignment, spacing) and placed in the frame; plus the text block's rectangle.</summary>
-    internal static (Geometry Text, Rect Block) Layout(TitleSettings t, int width, int height)
+    internal static (Geometry Text, Rect Block) Layout(TitleSettings t, int width, int height, int visible = -1)
     {
         double scale = height / 1080.0, size = Math.Max(1, t.FontSize * scale);
         var family = new FontFamily(string.IsNullOrWhiteSpace(t.FontFamily) ? "Segoe UI" : t.FontFamily);
@@ -65,15 +65,18 @@ public sealed class WpfTitleRasterizer : ITitleRasterizer, IDisposable
 
         var lines = (t.Text ?? "").Replace("\r\n", "\n").Split('\n');
         var built = new List<(Geometry G, double W)>();
+        bool typewriter = visible >= 0;
+        int shown = 0;
         foreach (var line in lines)
         {
-            if (Math.Abs(spacing) < 0.01)
+            if (Math.Abs(spacing) < 0.01 && !typewriter)
             {
                 var ft = Fmt(line);
                 built.Add((ft.BuildGeometry(new Point(0, 0)), ft.WidthIncludingTrailingWhitespace));
                 continue;
             }
-            // Letter spacing: place letter by letter (kerning between letters gives way to the chosen spacing).
+            // Letter by letter (letter spacing, or typewriter): every letter keeps its place in the full line, only the
+            // first `visible` are drawn. Kerning between letters gives way to this placement.
             var group = new GeometryGroup { FillRule = FillRule.Nonzero };
             double x = 0;
             var e = StringInfo.GetTextElementEnumerator(line);
@@ -83,7 +86,8 @@ public sealed class WpfTitleRasterizer : ITitleRasterizer, IDisposable
                 if (!first) x += spacing;
                 first = false;
                 var ft = Fmt(e.GetTextElement());
-                group.Children.Add(ft.BuildGeometry(new Point(x, 0)));
+                if (!typewriter || shown < visible) group.Children.Add(ft.BuildGeometry(new Point(x, 0)));
+                shown++;
                 x += ft.WidthIncludingTrailingWhitespace;
             }
             built.Add((group, Math.Max(0, x)));
@@ -103,10 +107,10 @@ public sealed class WpfTitleRasterizer : ITitleRasterizer, IDisposable
         return (all, new Rect(x0, y0, blockW, blockH));
     }
 
-    private static TitleImage Draw(TitleSettings t, int width, int height)
+    private static TitleImage Draw(TitleSettings t, int width, int height, int visible)
     {
         double scale = height / 1080.0;
-        var (text, block) = Layout(t, width, height);
+        var (text, block) = Layout(t, width, height, visible);
         var root = new ContainerVisual();
 
         DrawingVisual Layer(Effect? effect = null)

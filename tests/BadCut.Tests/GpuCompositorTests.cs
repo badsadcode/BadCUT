@@ -68,7 +68,7 @@ public class GpuCompositorTests(MediaFixture fx) : IDisposable
     private static readonly object Gate = new();
     private readonly Dictionary<string, VideoDecoder> _decoders = [];
     private TitleImageCache? _titles;
-    private byte[]? TitleAt(TitleSettings t, int w, int h) => (_titles ??= new TitleImageCache(fx.Tools!, Path.Combine(fx.Dir, "titles"))).Get(t, w, h);
+    private byte[]? TitleAt(TitleSettings t, int w, int h, int visible) => (_titles ??= new TitleImageCache(fx.Tools!, Path.Combine(fx.Dir, "titles"))).Get(t, w, h, visible);
 
     private bool Ready()
     {
@@ -398,6 +398,23 @@ public class GpuCompositorTests(MediaFixture fx) : IDisposable
         c.FadeInCurve = curve;
         // 25 % into the fade, where the curves differ most from a straight line (and the old linear export was wrong).
         AssertClose(await CompareAsync(p, s, 0.5, "fade_" + curve), $"{curve} fade-in at 25 %", rawLimit: 3.0);
+    }
+
+    [Fact]
+    public async Task TypewriterTitle_ShowsTheSameLettersAsTheExport()
+    {
+        if (!Ready()) return;
+        var (p, s, m) = await ProjectAsync(640, 360, fx.Cfr60);
+        EditOps.PlaceMedia(p, s, m[0], 0, s.V1(), null);
+        var title = new Clip { Kind = ClipKind.Title, Name = "t", Duration = Sec(4), Title = new TitleSettings { Text = "Welcome to BadCUT", FontSize = 90 } };
+        EditOps.AddClip(s, s.Tracks.First(t => t.Kind == TrackKind.Video && t != s.V1()), title);
+        TitleAnimations.Apply(title, p.Settings, TitleIn.Typewriter, TitleOut.None, 2, 0.5);
+        foreach (var t in new[] { 0.55, 1.2 })
+        {
+            int shown = TitleAnimations.VisibleAt(title, Sec(t));
+            Assert.InRange(shown, 1, TitleAnimations.TextElements(title.Title!.Text) - 1);   // mid-typing
+            AssertClose(await CompareAsync(p, s, t, $"typewriter_{t}"), $"typewriter at {t} s ({shown} letters)", rawLimit: 3.5);
+        }
     }
 
     public static TheoryData<string, double> GradingControls => new()

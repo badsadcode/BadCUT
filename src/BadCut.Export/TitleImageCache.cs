@@ -28,15 +28,16 @@ public sealed class TitleImageCache
     public int Count => _images.Count;
 
     /// <summary>The title as straight-alpha BGRA, <paramref name="width"/>×<paramref name="height"/>, or null if FFmpeg failed.</summary>
-    public byte[]? Get(TitleSettings title, int width, int height)
+    /// <param name="visible">Typewriter: letters shown (-1 = all).</param>
+    public byte[]? Get(TitleSettings title, int width, int height, int visible)
     {
-        string key = JsonSerializer.Serialize(title) + "|" + width + "x" + height;
-        return _images.GetOrAdd(key, _ => new Lazy<byte[]?>(() => Render(title, width, height))).Value;
+        string key = JsonSerializer.Serialize(title) + "|" + width + "x" + height + "|" + visible;
+        return _images.GetOrAdd(key, _ => new Lazy<byte[]?>(() => Render(title, width, height, visible))).Value;
     }
 
-    private byte[]? Render(TitleSettings title, int width, int height)
+    private byte[]? Render(TitleSettings title, int width, int height, int visible)
     {
-        if (TitleRasterizer.Current is { } shared) return shared.Render(title, width, height).Bgra;      // same picture as the export
+        if (TitleRasterizer.Current is { } shared) return shared.Render(title, width, height, visible).Bgra;      // same picture as the export
         // Exactly the exporter's title chain: transparent canvas → yuva444p → drawtext (scaled to this height) → the
         // yuva420p every layer passes through. Then to BGRA, precisely (see FilterGraphBuilder.SwsPrecision).
         string drawtext = TitleRenderer.DrawText(title, _workDir, height / 1080.0);

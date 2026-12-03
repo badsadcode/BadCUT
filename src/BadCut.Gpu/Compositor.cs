@@ -71,7 +71,7 @@ public sealed class Compositor : IDisposable
     /// <param name="frameAt">Decoded frame of a media file at a source time (the frame server in the app, a decoder in tests).</param>
     /// <param name="titleAt">A title as straight-alpha BGRA at the frame size (null = can't draw titles).</param>
     public CompositeFrame Render(Project p, Sequence seq, long time, int width, int height, Func<MediaAsset, long, DecodedFrame?> frameAt,
-        Func<TitleSettings, int, int, byte[]?>? titleAt = null)
+        Func<TitleSettings, int, int, int, byte[]?>? titleAt = null)
     {
         var target = _target = RenderTexture.Ensure(Device, _target, width, height);
         var notOnGpu = new List<string>();
@@ -85,7 +85,7 @@ public sealed class Compositor : IDisposable
             SourceTexture? titleTexture = null;
             if (c.Kind == ClipKind.Title)
             {
-                var image = titleAt?.Invoke(c.Title ?? new TitleSettings(), width, height);
+                var image = titleAt?.Invoke(c.Title ?? new TitleSettings(), width, height, TitleAnimations.VisibleAt(c, time));
                 if (image == null) { notOnGpu.Add($"title '{c.Name}'"); continue; }
                 titleTexture = TitleTexture(image, width, height);
             }

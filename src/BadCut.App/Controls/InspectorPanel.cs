@@ -366,6 +366,7 @@ public sealed class InspectorPanel : ScrollViewer
             rows.Add(new("Opacity", [ParamIds.Opacity]));
             if (clip.Kind != ClipKind.Title) rows.Add(new("Colour", ParamIds.Video.Where(d => d.Group == "Color Grading").Select(d => d.Id).ToList()));
             if (clip.Kind == ClipKind.Media && media?.HasVideo == true) rows.Add(new("Pan/Crop", ParamIds.Crop.Select(d => d.Id).ToList()));
+            if (clip.Kind == ClipKind.Title) rows.Add(new("Typed", [ParamIds.TitleReveal]));
             foreach (var fx in clip.Effects)
                 if (Effects.Find(fx.Type) is { } type) rows.Add(new(type.Name, type.Params.Where(p => p.Animatable).Select(p => fx.ParamId(p.Id)).ToList()));
         }
@@ -463,6 +464,29 @@ public sealed class InspectorPanel : ScrollViewer
             Live("Padding", 0, 120, x => x.BoxPadding, (x, v) => x.BoxPadding = v, 0);
             Live("Rounded corners", 0, 80, x => x.BoxRadius, (x, v) => x.BoxRadius = v, 0);
         }
+
+        Section("Animation", null);
+        string[] inNames = ["None", "Fade in", "Slide up", "Slide in from left", "Pop", "Typewriter"];
+        string[] outNames = ["None", "Fade out", "Slide down", "Slide out to right", "Pop out"];
+        var inBox = new ComboBox { ItemsSource = inNames, SelectedIndex = 0 };
+        var outBox = new ComboBox { ItemsSource = outNames, SelectedIndex = 0 };
+        var inRow = Row("In"); inRow.Children.Add(Place(inBox, 1, 3));
+        var inLen = new Slider { Minimum = 0.2, Maximum = 3, Value = 0.6, VerticalAlignment = VerticalAlignment.Center, ToolTip = "Seconds" };
+        var inLenRow = Row("In length (s)"); inLenRow.Children.Add(Place(inLen, 1, 3));
+        var outRow = Row("Out"); outRow.Children.Add(Place(outBox, 1, 3));
+        var outLen = new Slider { Minimum = 0.2, Maximum = 3, Value = 0.6, VerticalAlignment = VerticalAlignment.Center, ToolTip = "Seconds" };
+        var outLenRow = Row("Out length (s)"); outLenRow.Children.Add(Place(outLen, 1, 3));
+        var apply = new Button { Content = "Apply animation", Style = (Style)FindResource("SecondaryButton"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0),
+            ToolTip = "Writes keyframes and fades (editable on the keyframe lane); replaces this title's earlier animation." };
+        apply.Click += (_, _) =>
+        {
+            var tin = (TitleIn)Math.Max(0, inBox.SelectedIndex);
+            var tout = (TitleOut)Math.Max(0, outBox.SelectedIndex);
+            double a = Math.Round(inLen.Value, 2), b = Math.Round(outLen.Value, 2);
+            _s.Execute($"Title animation: {inNames[(int)tin]} / {outNames[(int)tout]}", p => TitleAnimations.Apply(C(p, id), p.Settings, tin, tout, a, b));
+        };
+        _body.Children.Add(apply);
+        _body.Children.Add(Note("Animations are ordinary keyframes and fades: fine-tune them on the keyframe lane below.", "TextFaint"));
 
         var presets = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
         void Preset(string name, Action<TitleSettings> apply)
