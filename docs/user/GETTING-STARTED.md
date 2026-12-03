@@ -28,3 +28,6 @@ If something goes wrong: logs live in `%LOCALAPPDATA%\BadCUT\Logs`, autosaves in
     Highlights puck towards orange. Double-click a wheel to centre it again.
 15. **One effect for the whole track:** drag an effect tile from **Effects & Titles** onto the empty part of a video
     track (or select the track and use **Track effects** in the Inspector). Every clip on it gets the effect.
+16. **Two monitors?** Drag a panel's tab (Inspector, Media, Audio Mixer, Trimmer…) out of the window, or right-click
+    the tab, and it gets its own window: put it on your other screen. Close that window to put the panel back.
+    BadCUT remembers where they were next time. View › Panels lists them all.

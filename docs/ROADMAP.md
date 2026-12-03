@@ -15,7 +15,8 @@ change) · ~~auto-ducking~~ ✅ (music dips under voice) · ~~offline auto-capti
 **Tom's wishlist batches (2026-12-03):** ✅ batch 1 (portrait thumbnails, foldable Inspector, track colours, fade
 curves, any font) · ✅ batch 2 (title renderer with gradient/shadow/glow/box, text animations incl. typewriter, saved
 title styles, on-preview move/scale/stretch/rotate handles, Vegas-style effects & generators gallery) · ✅ batch 3 (colour
-wheels: lift/gamma/gain; track effects) · batch 4: panels that pop out onto other monitors.
+wheels: lift/gamma/gain; track effects) · ✅ batch 4 (panels in their own windows,
+for a second monitor).
 
 **Requested by Tom (2026-12-03, from Vegas screenshots):**
 - ✅ **Render window with the nerd numbers** (done 2026-12-03): elapsed, estimated time left and finish time (clock), average and current

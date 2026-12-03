@@ -127,6 +127,7 @@ public partial class MainWindow
         c.Add("view.quality.quarter", "Preview quality: Quarter", "View", null, () => SetQuality(4));
         c.Add("view.resetlayout", "Reset panel layout", "View", null, () =>
         {
+            DockAll();
             LeftCol.Width = new GridLength(470); RightCol.Width = new GridLength(420); TimelineRow.Height = new GridLength(360);
         });
 
@@ -203,7 +204,7 @@ public partial class MainWindow
         foreach (var id in new[] { "view.zoomin", "view.zoomout", "view.fit" }) Item(view, id);
         Sep(view);
         foreach (var id in new[] { "view.quality.full", "view.quality.half", "view.quality.quarter", "view.fullscreen", "view.popout" }) Item(view, id);
-        Sep(view); Item(view, "view.palette"); Item(view, "view.resetlayout");
+        Sep(view); BuildPanelsMenu(view); Item(view, "view.palette"); Item(view, "view.resetlayout");
 
         var insert = Top("_Insert");
         foreach (var id in new[] { "insert.title", "insert.solid", "insert.marker", "insert.region" }) Item(insert, id);
@@ -425,7 +426,7 @@ public partial class MainWindow
             if (media != null)
             {
                 var show = new MenuItem { Header = "Show media in bin" };
-                show.Click += (_, _) => { LeftTabs.SelectedIndex = 0; MediaList.SelectedItem = MediaList.Items.Cast<MediaItem>().FirstOrDefault(m => m.Asset.Id == media.Id); MediaList.ScrollIntoView(MediaList.SelectedItem); };
+                show.Click += (_, _) => { ShowPanel((TabItem)LeftTabs.Items[0], activateWindow: true); MediaList.SelectedItem = MediaList.Items.Cast<MediaItem>().FirstOrDefault(m => m.Asset.Id == media.Id); MediaList.ScrollIntoView(MediaList.SelectedItem); };
                 menu.Items.Add(show);
             }
         }
@@ -556,7 +557,7 @@ public partial class MainWindow
             EditOps.AddClip(seq, seq.FindTrack(trackId.Value)!, created);
         });
         if (created != null) _s.Select([created]);
-        RightTabs.SelectedIndex = 0;
+        ShowInspector();
     }
 
     private void InsertSolid()

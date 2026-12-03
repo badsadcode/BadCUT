@@ -45,7 +45,7 @@ public partial class MainWindow
                 created.Start = t;
                 EditOps.AddClip(p.ActiveSequence, p.ActiveSequence.FindTrack(trackId)!, created);
             });
-            if (created != null) { _s.Select([created]); RightTabs.SelectedIndex = 0; }
+            if (created != null) { _s.Select([created]); ShowInspector(); }
             return;
         }
         // Onto a whole track (dropped on its empty space, or the track is selected with no clips): effects become
@@ -58,7 +58,7 @@ public partial class MainWindow
             {
                 _s.Execute($"Track effect: {preset.Group} {preset.Name}", p => preset.Apply?.Invoke(TrackEffects.Host(p.ActiveSequence.FindTrack(trackId)!)));
                 _s.SelectTrack(_s.Sequence.FindTrack(trackId));
-                RightTabs.SelectedIndex = 0;
+                ShowInspector();
                 SetStatus($"{preset.Group}: {preset.Name} on every clip of {tr.Name}");
                 return;
             }
@@ -77,7 +77,7 @@ public partial class MainWindow
             foreach (var id in targets) if (p.ActiveSequence.FindClip(id) is { } c) preset.Apply?.Invoke(c);
         });
         if (target != null) _s.Select([target]);
-        RightTabs.SelectedIndex = 0;
+        ShowInspector();
         SetStatus($"{preset.Group}: {preset.Name} on {targets.Count} clip{(targets.Count == 1 ? "" : "s")}");
     }
 

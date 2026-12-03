@@ -35,9 +35,16 @@ public sealed class AppSettings
 
     public sealed record SavedTitleStyle(string Name, Core.Model.TitleSettings Look);
 
+    /// <summary>Panels torn off into their own windows, and where (WPF units).</summary>
+    public List<FloatingPanel> FloatingPanels { get; set; } = [];
+
+    public sealed record FloatingPanel(string Key, double Left, double Top, double Width, double Height, bool Maximized);
+
     public sealed record WindowBounds(double Left, double Top, double Width, double Height);
 
-    public static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BadCUT");
+    /// <summary>%APPDATA%\BadCUT, or BADCUT_SETTINGS_DIR (test copies use their own, so they never change the user's layout).</summary>
+    public static string Folder => Environment.GetEnvironmentVariable("BADCUT_SETTINGS_DIR") is { Length: > 0 } dir
+        ? dir : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BadCUT");
     private static string FilePath => Path.Combine(Folder, "settings.json");
 
     public static AppSettings Load()

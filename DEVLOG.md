@@ -470,3 +470,25 @@ track vignette + keyframed blur on the second clip: raw 1.17.
 **Design call:** track effects run per clip, not on the composited track. Same result for full-frame footage; on a
 picture-in-picture clip a vignette or shake follows the clip. Doing it on the composited track needs a transparent
 canvas path whose soft edges (fades) would be darkened twice unless the alpha handling is redone: not worth it yet.
+
+## #29 — 2026-12-03 · "Batch 4: room on the other monitor"
+
+**Built:** panels in their own windows. Media, Effects & Titles, Transitions, Inspector, Audio Mixer, Scopes and the
+Trimmer can each leave the editor: drag the tab out, right-click it, or View › Panels. Closing the window puts the
+panel back in its tab. When all of one side's panels are out, that side folds away (and comes back at its old width).
+Torn-off panels are remembered between sessions; one whose monitor is gone (or saved somewhere impossible) is brought
+back next to the editor. Shortcuts typed in a panel window act on the editor (text boxes keep their keys). The
+Trimmer in its own window has the keyboard when its window is active; activating it stops timeline playback and
+leaving it stops its player, like switching to its tab.
+
+**How:** the panel's content moves from its TabItem into a small owned window (PanelWindow, dark title bar) and back;
+everything that used to "select the Inspector tab" now asks for the panel instead (ShowPanel), so nothing selects
+an empty tab.
+
+**Found on the way:** something above the tabs marks their mouse presses handled, so the tab's own menu never opened
+and a drag never started; the tabs now listen with handledEventsToo. And a test copy of BadCUT used to share the
+user's settings (it would have restored its test panels in Tom's own BadCUT): BADCUT_SETTINGS_DIR gives a test copy
+its own settings folder.
+
+**Checked on Tom's two monitors:** a panel restored on the DELL at its saved spot; one saved at x = −9000 came back
+beside the editor; the torn-off Inspector follows the selection; the Trimmer window opens a double-clicked file.

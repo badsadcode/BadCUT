@@ -72,6 +72,7 @@ public partial class MainWindow : Window
         BuildMixer();
         WirePlayback();
         WireTrimmer();
+        WireDocking();
         WireTimelineScrolling();
 
         _s.ProjectChanged += OnProjectChanged;
@@ -189,8 +190,10 @@ public partial class MainWindow : Window
         _queue?.CancelAll();
         _preview.CancelPrerender();
         StopPlayback();
-        _settings.LeftPanelWidth = LeftCol.ActualWidth;
-        _settings.RightPanelWidth = RightCol.ActualWidth;
+        SaveFloatingLayout();
+        _closingMain = true;                                  // torn-off panels close with the editor, not "put back"
+        _settings.LeftPanelWidth = LeftWidthToSave;
+        _settings.RightPanelWidth = RightWidthToSave;
         _settings.TimelineHeight = TimelineRow.ActualHeight;
         _settings.PreviewQuality = _preview.QualityDivisor;
         _settings.Save();

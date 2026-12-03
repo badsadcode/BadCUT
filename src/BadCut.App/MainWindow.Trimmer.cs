@@ -8,7 +8,8 @@ namespace BadCut.App;
 /// <summary>The Trimmer tab: open a file, mark the part you want, put just that part on the timeline (Vegas-style).</summary>
 public partial class MainWindow
 {
-    private bool TrimmerActive => CenterTabs.SelectedItem == TrimmerTab;
+    /// <summary>The Trimmer has the keyboard: its tab is showing, or its own window is the active one.</summary>
+    private bool TrimmerActive => _slots.FirstOrDefault(s => s.Tab == TrimmerTab)?.Window is { } w ? w.IsActive : CenterTabs.SelectedItem == TrimmerTab;
 
     private void WireTrimmer()
     {
@@ -28,7 +29,7 @@ public partial class MainWindow
     private void OpenInTrimmer(MediaAsset media, TrimRange? range = null)
     {
         _trimmer.Open(media, range);
-        CenterTabs.SelectedItem = TrimmerTab;
+        ShowPanel(TrimmerTab, activateWindow: true);
         TrimmerPanel.Focus();
     }
 
