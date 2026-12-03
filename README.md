@@ -28,6 +28,7 @@ FFmpeg and a sample project (`Samples/Northern Frontier (Demo).badcut`) are incl
 | Speed | 0.05×–20×, Ctrl-drag edge to stretch, reverse, pitch-preserving audio |
 | Framing | **Fit** (whole picture, bars), **Fill** (cover the frame, crop) or **Blur** (whole picture over a blurred, darkened copy of itself) for clips of a different shape — e.g. 16:9 gameplay in a vertical Short. Project default + per-clip override; Position X/Y pans a filled clip (keyframeable) and moves only the sharp picture in Blur mode |
 | Pan/Crop | Vegas-style **Event Pan/Crop** window (right-click a clip or the Inspector button): drag a frame over the picture to crop, Keep shape, presets (frame shape, 16:9, 9:16, 1:1, 4:5), and a **keyframe lane** to animate it: pan-and-zoom (Ken Burns) that glides sub-pixel in the export too |
+| Effects pack (BadFX) | Per clip, in any order, each switchable and fully keyframeable (lane rows): **Gaussian blur, Sharpen, Vignette, LUT (.cube), Glow, Camera shake**. Every effect is tested GPU preview vs export (within ~1–2 levels) and plays live at 1080p60 |
 | Effects | Transform (position, scale, rotation, opacity), colour (exposure, contrast, saturation, temperature, tint) — all **keyframeable** (linear / hold / smooth / bezier), with a **keyframe lane** in the Inspector (pick a row, + to animate, drag ◆ to retime); every keyframed colour control now exports animated too |
 | Titles | Text, font, size, colour, outline, shadow, box, lower-third/credits presets |
 | Captions | **Offline auto-captions** (Tools › Auto-captions, Ctrl+Shift+T): whisper.cpp listens to the speech tracks on this PC (nothing uploaded; auto-detects English, Polish and ~90 more), captions are cut at punctuation and balanced, your spellings are enforced ("BadCUT", "Nerah"), and they land as editable title clips on a Captions track. SRT export / import |
@@ -36,7 +37,7 @@ FFmpeg and a sample project (`Samples/Northern Frontier (Demo).badcut`) are incl
 | Preview | **Real-time playback**: the sound card's clock drives the playhead and the GPU draws each frame (60 fps, video within ~1 frame of the audio clock), no prerender. Paused and scrubbing: GPU frames, matched to export within ~1 level. Titles included: each is drawn once by the exporter's own text renderer, then moved, faded and composited on the GPU |
 | UI | Dark graphite theme, command palette (Ctrl+Shift+P), Vegas-style shortcuts (customisable JSON), context menus, pop-out preview window (move/resize anywhere, remembered) and full-screen preview on a 2nd monitor |
 
-**Not yet (and not faked):** hardware decode, live meters, scopes, the BadFX effect library (blur, LUT, VHS…), masks/keying, nested sequences, proxies, transcription, subtitles. See [docs/ROADMAP.md](docs/ROADMAP.md).
+**Not yet (and not faked):** hardware decode, live meters, scopes, more BadFX effects (VHS, chroma key, masks…), masks/keying, nested sequences, proxies, transcription, subtitles. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Build & run
 

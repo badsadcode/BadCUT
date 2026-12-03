@@ -379,3 +379,27 @@ onset with the auto-duck level meter. 120 captions export fine (2.8 s for 6 s of
 
 **Not yet:** a one-click download of the engine in the app (today: a "whisper" folder next to BadCUT), the optional
 CUDA engine, and a caption style editor (the style is one preset; any caption can be restyled in the Inspector).
+
+## #25 — 2026-12-03 · "Six effects, one promise"
+
+**Built:** the first BadFX effects pack: Gaussian blur, Sharpen, Vignette, LUT (.cube), Glow, Camera shake. Per clip,
+in any order (Inspector › Effects: add, switch on/off, ↑ ↓, remove), every setting keyframeable with its own lane row
+(fixed settings like vignette size or shake speed say so instead). Effects run on the picture at its fitted size,
+after Pan/Crop and Fit/Fill, before transform and colour, the same order on the GPU and in the export.
+
+**How each stays "preview = export":** effect settings are ordinary clip params ("fx:type:instance:key"), so keyframes,
+the lane and undo needed no new code. Keyframed values reach FFmpeg filters through sendcmd, frame by frame.
+- Blur: separable Gaussian / gblur in RGB (sigma AND sigmaV: gblur copies sigma into sigmaV only at start-up, which
+  made animated blur look half-done until found).
+- Sharpen: FFmpeg's unsharp can't take keyframes, so it's built from gblur + blend grainextract + colorlevels + blend
+  grainmerge; the GPU mirrors the 8-bit steps.
+- Vignette: BadCUT computes the mask (same formula as the shader) and writes it as a PNG; multiply at opacity = amount.
+- LUT: half-float 3D texture vs lut3d (trilinear), strength via mix weights (sendcmd quoting tested first).
+- Glow: lutrgb highlight curve → blur → blend addition at opacity = amount.
+- Shake: three sine waves with per-effect phases, added to the overlay position expression and the GPU's quad.
+
+**Measured (per 4×4 patch, GPU vs export):** blur 1.1, sharpen 1.8, vignette 1.4, LUT 1.6–1.8, glow 1.3–1.4, shake 1.1,
+blur → vignette chain 1.1; colour bias stays the plain downscale's in every case (sharpen only amplifies its noise).
+In the app: Glow on Nerah plays live at full 1080p, 293/296 frames, 0 underruns.
+
+**Not yet:** per-track effects, effect presets, more effects (chroma key, VHS, masks).

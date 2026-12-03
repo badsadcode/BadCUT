@@ -100,13 +100,17 @@ public sealed class KeyframeLane : DockPanel
             if (Clip is not { } c) return;
             // Ruler: as many labelled ticks as fit (a timecode needs ~80 px), at most 6.
             int ticks = Math.Clamp((int)((ActualWidth - LabelWidth) / 80), 1, 6);
+            double lastLabelEnd = double.MinValue;
             for (int i = 0; i <= ticks; i++)
             {
                 long t = c.Duration * i / ticks;
                 double x = X(c, t);
                 dc.DrawLine(_tick, new Point(x, RulerHeight - 6), new Point(x, ActualHeight));
                 var ft = new FormattedText(Timecode.Format(t, _s.Fps), CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Palette.Mono, 9.5, _faint, 1.0);
-                dc.DrawText(ft, new Point(Math.Min(x + 2, ActualWidth - ft.Width - 2), 2));
+                double lx = Math.Min(x + 2, ActualWidth - ft.Width - 2);
+                if (lx < lastLabelEnd + 6) continue;                       // squeezed against the edge: the tick, no label
+                dc.DrawText(ft, new Point(lx, 2));
+                lastLabelEnd = lx + ft.Width;
             }
             long cursor = Cursor(c);
             for (int r = 0; r < _rows.Count; r++)
