@@ -242,7 +242,9 @@ public sealed class TimelineView : FrameworkElement
         // Thumbnails (video) or waveform (audio)
         if (media != null && !missing && track.Kind == TrackKind.Video && media.HasVideo && contentH > 12)
         {
-            double thumbH = contentH, thumbW = thumbH * 16 / 9;
+            // The picture's own shape (a portrait clip on a 16:9 timeline stays portrait, not squashed).
+            double aspect = media.Width > 0 && media.Height > 0 ? media.Width / (double)media.Height : 16 / 9.0;
+            double thumbH = contentH, thumbW = thumbH * Math.Clamp(aspect, 0.3, 4);
             double startX = Math.Max(r.Left, HeaderWidth - thumbW);
             double step = Math.Max(thumbW * 3, 160);
             for (double x = r.Left; x < r.Right && x < ActualWidth; x += step)
@@ -369,13 +371,14 @@ public sealed class TimelineView : FrameworkElement
 
         // Fades (use the effective envelope incl. crossfades so what you see is what you render)
         var env = ClipTiming.GetEnvelope(track, c);
-        DrawFade(dc, r, (env.FadeIn / (double)Flicks.PerSecond) * _pps, true);
+        bool audio = track.Kind == TrackKind.Audio;
+        DrawFade(dc, r, (env.FadeIn / (double)Flicks.PerSecond) * _pps, true, audio ? ClipTiming.AudioInCurve(c, env) : ClipTiming.VideoInCurve(c, env));
         long fadeOutLen = track.Kind == TrackKind.Video && env.CrossfadeOut ? c.FadeOut : env.FadeOut;
-        DrawFade(dc, r, (fadeOutLen / (double)Flicks.PerSecond) * _pps, false);
+        DrawFade(dc, r, (fadeOutLen / (double)Flicks.PerSecond) * _pps, false, audio ? ClipTiming.AudioOutCurve(c, env) : ClipTiming.VideoOutCurve(c));
         dc.Pop();
     }
 
-    private void DrawFade(DrawingContext dc, Rect r, double px, bool isIn)
+    private void DrawFade(DrawingContext dc, Rect r, double px, bool isIn, FadeCurve curve)
     {
         // Handle (always visible, small triangle at top corner)
         double hx = isIn ? r.Left + px : r.Right - px;
@@ -387,23 +390,51 @@ public sealed class TimelineView : FrameworkElement
         }
         dc.DrawGeometry(Palette.B(Colors.White, 0.8), null, handle);
         if (px < 1) return;
+        // The fade's actual shape (Vegas draws it too): the gain curve across the fade, shaded above it.
+        int n = Math.Clamp((int)(px / 3), 4, 48);
+        var line = new List<Point>(n + 1);
+        for (int i = 0; i <= n; i++)
+        {
+            double u = i / (double)n;                                  // progress through the fade, in time order
+            double gain = ClipTiming.Shape(curve, isIn ? u : 1 - u);
+            double x = isIn ? r.Left + u * px : r.Right - px + u * px;
+            line.Add(new Point(x, r.Bottom - gain * r.Height));
+        }
         var shade = new StreamGeometry();
         using (var ctx = shade.Open())
         {
-            if (isIn)
-            {
-                ctx.BeginFigure(new Point(r.Left, r.Top), true, true);
-                ctx.PolyLineTo([new Point(r.Left + px, r.Top), new Point(r.Left, r.Bottom)], true, false);
-            }
-            else
-            {
-                ctx.BeginFigure(new Point(r.Right, r.Top), true, true);
-                ctx.PolyLineTo([new Point(r.Right - px, r.Top), new Point(r.Right, r.Bottom)], true, false);
-            }
+            ctx.BeginFigure(new Point(line[0].X, r.Top), true, true);
+            ctx.PolyLineTo(line.Concat([new Point(line[^1].X, r.Top)]).ToList(), true, false);
         }
         dc.DrawGeometry(Palette.B(Colors.Black, 0.35), null, shade);
-        dc.DrawLine(_fadePen, isIn ? new Point(r.Left, r.Bottom) : new Point(r.Right, r.Bottom), new Point(hx, r.Top));
+        var stroke = new StreamGeometry();
+        using (var ctx = stroke.Open()) { ctx.BeginFigure(line[0], false, false); ctx.PolyLineTo(line.Skip(1).ToList(), true, false); }
+        dc.DrawGeometry(null, _fadePen, stroke);
     }
+
+    /// <summary>A small picture of a fade curve (for menus).</summary>
+    public static Geometry CurveIcon(FadeCurve curve, bool fadeIn, double w = 22, double h = 14)
+    {
+        var g = new StreamGeometry();
+        using (var ctx = g.Open())
+        {
+            for (int i = 0; i <= 16; i++)
+            {
+                double u = i / 16.0, gain = ClipTiming.Shape(curve, fadeIn ? u : 1 - u);
+                var pt = new Point(u * w, h - gain * h);
+                if (i == 0) ctx.BeginFigure(pt, false, false); else ctx.LineTo(pt, true, false);
+            }
+        }
+        g.Freeze();
+        return g;
+    }
+
+    /// <summary>The names fade curves go by in the menus.</summary>
+    public static string CurveLabel(FadeCurve c) => c switch
+    {
+        FadeCurve.Linear => "Linear", FadeCurve.Smooth => "Smooth (S-curve)", FadeCurve.EqualPower => "Equal power (crossfades)",
+        FadeCurve.Fast => "Fast", FadeCurve.Slow => "Slow", FadeCurve.Sharp => "Sharp", _ => c.ToString(),
+    };
 
     private double LevelFraction(Track track, Clip c)
     {

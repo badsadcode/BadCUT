@@ -14,7 +14,7 @@ public static class TitleRenderer
         File.WriteAllText(textFile, t.Text.Replace("\r\n", "\n"), new UTF8Encoding(false));
         string size = (t.FontSize * scale).ToString("0.##", CultureInfo.InvariantCulture);
         var sb = new StringBuilder("drawtext=");
-        string? fontFile = ResolveFontFile(t.FontFamily, t.Bold);
+        string? fontFile = t.FontFile is { } ff && File.Exists(ff) ? ff : ResolveFontFile(t.FontFamily, t.Bold);
         sb.Append(fontFile != null ? $"fontfile='{EscapePath(fontFile)}'" : $"font='{t.FontFamily.Replace("'", "")}'");
         sb.Append($":textfile='{EscapePath(textFile)}':fontsize={size}:fontcolor={Col(t.Color)}");
         sb.Append($":x=(w-text_w)/2:y=(h-text_h)*{t.VerticalAnchor.ToString("0.###", CultureInfo.InvariantCulture)}:line_spacing={(int)(t.FontSize * scale * 0.2)}");
@@ -50,7 +50,36 @@ public static class TitleRenderer
             string path = Path.Combine(fonts, bold ? f.Bold : f.Regular);
             if (File.Exists(path)) return path;
         }
+        string? installed = FromRegistry(family, bold) ?? (bold ? FromRegistry(family, false) : null);
+        if (installed != null) return installed;
         string fallback = Path.Combine(fonts, bold ? "segoeuib.ttf" : "segoeui.ttf");
         return File.Exists(fallback) ? fallback : null;
+    }
+
+    /// <summary>
+    /// Windows' installed-fonts list (machine-wide and per-user): value names like "Bahnschrift (TrueType)" or
+    /// "Arial Bold (TrueType)", data a file name in the Fonts folder or a full path (per-user installs).
+    /// </summary>
+    private static string? FromRegistry(string family, bool bold)
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        string want = family + (bold ? " Bold" : "");
+        string fonts = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
+        foreach (var root in new[] { Microsoft.Win32.Registry.LocalMachine, Microsoft.Win32.Registry.CurrentUser })
+        {
+            using var key = root.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts");
+            if (key == null) continue;
+            foreach (var name in key.GetValueNames())
+            {
+                int paren = name.LastIndexOf(" (", StringComparison.Ordinal);
+                string face = paren > 0 ? name[..paren] : name;
+                // "Cambria & Cambria Math" lists two families in one file.
+                if (!face.Split(" & ").Any(f => string.Equals(f.Trim(), want, StringComparison.OrdinalIgnoreCase))) continue;
+                if (key.GetValue(name) is not string file) continue;
+                string path = Path.IsPathRooted(file) ? file : Path.Combine(fonts, file);
+                if (File.Exists(path)) return path;
+            }
+        }
+        return null;
     }
 }

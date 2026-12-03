@@ -20,6 +20,8 @@ namespace BadCut.App.Controls;
 public sealed class InspectorPanel : ScrollViewer
 {
     private readonly StackPanel _root = new() { Margin = new Thickness(12, 6, 12, 16) };
+    /// <summary>Where rows go: the current section's foldable body (or the top of the panel before any section).</summary>
+    private Panel _body;
     private EditorSession _s = null!;
     private AssetService _assets = null!;
     private readonly List<Action> _refreshers = [];
@@ -29,6 +31,7 @@ public sealed class InspectorPanel : ScrollViewer
     public InspectorPanel()
     {
         Content = _root;
+        _body = _root;
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
         // The wheel always scrolls the panel: sliders, number boxes and combo boxes inside used to swallow it (so the
@@ -64,8 +67,8 @@ public sealed class InspectorPanel : ScrollViewer
     private string CurrentKey()
     {
         var c = _s.PrimaryClip;
-        if (c != null) return $"clip:{c.Id}:{c.Kind}:{_s.Sequence.FindTrackOf(c)?.Kind}:{string.Join(",", c.Effects.Select(e => $"{e.Id:N}{e.Enabled}{e.File}"))}";
-        if (_s.SelectedTrackId is Guid t && _s.Sequence.FindTrack(t) is { } tr) return $"track:{t}:{tr.Kind}";
+        if (c != null) return $"clip:{c.Id}:{c.Kind}:{_s.Sequence.FindTrackOf(c)?.Kind}:{string.Join(",", c.Effects.Select(e => $"{e.Id:N}{e.Enabled}{e.File}"))}:{c.FadeInCurve}{c.FadeOutCurve}{c.FadeCurve}";
+        if (_s.SelectedTrackId is Guid t && _s.Sequence.FindTrack(t) is { } tr) return $"track:{t}:{tr.Kind}:{tr.Color}";
         return "project";
     }
 
@@ -78,6 +81,7 @@ public sealed class InspectorPanel : ScrollViewer
     private void Rebuild()
     {
         _root.Children.Clear();
+        _body = _root;
         _refreshers.Clear();
         _structureKey = CurrentKey();
         var clip = _s.PrimaryClip;
@@ -114,10 +118,10 @@ public sealed class InspectorPanel : ScrollViewer
         info.Children.Add(new TextBlock { Text = summary, Style = (Style)FindResource("Dim"), FontSize = 11 });
         Grid.SetColumn(info, 1);
         header.Children.Add(info);
-        _root.Children.Add(header);
-        if (media is { IsMissing: true }) _root.Children.Add(Note($"⚠ Missing file: {media.Path}\nUse File › Relink Missing Media…", "Bad"));
-        if (media is { IsVariableFrameRate: true }) _root.Children.Add(Note("Variable frame rate source — timestamps are respected, frames are conformed to the project rate on output.", "Warn"));
-        if (media?.IsHdr == true) _root.Children.Add(Note("HDR source: HDR→SDR tone mapping is not implemented yet, so colours will look flat.", "Warn"));
+        _body.Children.Add(header);
+        if (media is { IsMissing: true }) _body.Children.Add(Note($"⚠ Missing file: {media.Path}\nUse File › Relink Missing Media…", "Bad"));
+        if (media is { IsVariableFrameRate: true }) _body.Children.Add(Note("Variable frame rate source — timestamps are respected, frames are conformed to the project rate on output.", "Warn"));
+        if (media?.IsHdr == true) _body.Children.Add(Note("HDR source: HDR→SDR tone mapping is not implemented yet, so colours will look flat.", "Warn"));
 
         if (track.Kind == TrackKind.Video)
         {
@@ -147,7 +151,7 @@ public sealed class InspectorPanel : ScrollViewer
                     ToolTip = "Crop the picture and pan/zoom across it (Ken Burns), with keyframes",
                 };
                 crop.Click += (_, _) => PanCropRequested?.Invoke(id);
-                _root.Children.Add(crop);
+                _body.Children.Add(crop);
             }
         }
 
@@ -168,7 +172,7 @@ public sealed class InspectorPanel : ScrollViewer
                 b.Click += (_, _) => _s.Execute($"Speed {v}×", p => { foreach (var c in EditOps.WithLinked(p.ActiveSequence, [C(p, id)])) EditOps.SetSpeed(p, c, v); });
                 presets.Children.Add(b);
             }
-            _root.Children.Add(presets);
+            _body.Children.Add(presets);
             Check("Loop past end of media", () => Get(id)?.Loop ?? true, v => _s.Execute(v ? "Loop on" : "Loop off", p =>
             {
                 foreach (var c in EditOps.WithLinked(p.ActiveSequence, [C(p, id)]))
@@ -180,7 +184,7 @@ public sealed class InspectorPanel : ScrollViewer
             Check("Reverse", () => Get(id)?.Reverse ?? false, v => _s.Execute("Reverse", p => { foreach (var c in EditOps.WithLinked(p.ActiveSequence, [C(p, id)])) c.Reverse = v; }));
             if (media?.HasAudio == true)
                 Check("Maintain pitch", () => Get(id)?.PreservePitch ?? true, v => _s.Execute("Maintain pitch", p => { foreach (var c in EditOps.WithLinked(p.ActiveSequence, [C(p, id)])) c.PreservePitch = v; }));
-            _root.Children.Add(Note("Frame blending / optical-flow interpolation: not implemented yet (planned).", "TextFaint"));
+            _body.Children.Add(Note("Frame blending / optical-flow interpolation: not implemented yet (planned).", "TextFaint"));
         }
 
         if (track.Kind == TrackKind.Video && clip.Kind != ClipKind.Title)
@@ -225,17 +229,32 @@ public sealed class InspectorPanel : ScrollViewer
             Section("Keyframes", null);
             var lane = new KeyframeLane(_s, id, laneRows) { Margin = new Thickness(0, 2, 0, 6) };
             _refreshers.Add(lane.Refresh);
-            _root.Children.Add(lane);
+            _body.Children.Add(lane);
         }
 
         Section("Fades", null);
         SecondsRow("Fade in (s)", () => Get(id)?.FadeIn ?? 0, v => _s.Execute("Fade in", p => EditOps.SetFadeIn(C(p, id), v)));
         SecondsRow("Fade out (s)", () => Get(id)?.FadeOut ?? 0, v => _s.Execute("Fade out", p => EditOps.SetFadeOut(C(p, id), v)));
-        var curve = Row("Curve");
-        var combo = new ComboBox { ItemsSource = Enum.GetValues<FadeCurve>(), SelectedItem = clip.FadeCurve };
-        combo.SelectionChanged += (_, _) => { if (combo.SelectedItem is FadeCurve fc && Get(id)?.FadeCurve != fc) _s.Execute("Fade curve", p => C(p, id).FadeCurve = fc); };
-        curve.Children.Add(Place(combo, 1, 3));
-        _root.Children.Add(Note("Tip: drag the small triangles on a clip's top corners to fade. Overlap two clips on a track for a crossfade.", "TextFaint"));
+        foreach (bool fadeIn in new[] { true, false })
+        {
+            var row = Row(fadeIn ? "Fade-in curve" : "Fade-out curve");
+            var curves = Enum.GetValues<FadeCurve>();
+            var env = ClipTiming.GetEnvelope(track, clip);
+            bool audio = track.Kind == TrackKind.Audio;
+            FadeCurve now = fadeIn ? (audio ? ClipTiming.AudioInCurve(clip, env) : ClipTiming.VideoInCurve(clip, env))
+                                   : (audio ? ClipTiming.AudioOutCurve(clip, env) : ClipTiming.VideoOutCurve(clip));
+            var box = new ComboBox { ItemsSource = curves.Select(TimelineView.CurveLabel).ToList(), SelectedIndex = Array.IndexOf(curves, now) };
+            bool isIn = fadeIn;
+            box.SelectionChanged += (_, _) =>
+            {
+                if (box.SelectedIndex < 0) return;
+                var picked = curves[box.SelectedIndex];
+                if (picked == now) return;
+                _s.Execute((isIn ? "Fade-in curve: " : "Fade-out curve: ") + picked, p => { if (isIn) C(p, id).FadeInCurve = picked; else C(p, id).FadeOutCurve = picked; });
+            };
+            row.Children.Add(Place(box, 1, 3));
+        }
+        _body.Children.Add(Note("Tip: drag the small triangles on a clip's top corners to fade. Overlap two clips on a track for a crossfade.", "TextFaint"));
 
         Section("Timing", null);
         var timing = new TextBlock { Style = (Style)FindResource("Dim"), FontFamily = (FontFamily)FindResource("MonoFont"), FontSize = 11.5 };
@@ -247,7 +266,7 @@ public sealed class InspectorPanel : ScrollViewer
         }
         UpdateTiming();
         _refreshers.Add(UpdateTiming);
-        _root.Children.Add(timing);
+        _body.Children.Add(timing);
     }
 
     /// <summary>Effects (BadFX): add, switch on/off, reorder, remove; each setting is a normal keyframeable row.</summary>
@@ -275,7 +294,7 @@ public sealed class InspectorPanel : ScrollViewer
             }
             menu.IsOpen = true;
         };
-        _root.Children.Add(add);
+        _body.Children.Add(add);
         for (int i = 0; i < clip.Effects.Count; i++)
         {
             var fx = clip.Effects[i];
@@ -299,7 +318,7 @@ public sealed class InspectorPanel : ScrollViewer
                 if (C(p, id).Effects.FirstOrDefault(e => e.Id == fxId) is { } e) e.Enabled = on.IsChecked == true;
             });
             head.Children.Add(on);
-            _root.Children.Add(head);
+            _body.Children.Add(head);
             if (fx.Type == Effects.Lut)
             {
                 var row = Row("File");
@@ -312,14 +331,14 @@ public sealed class InspectorPanel : ScrollViewer
                 row.Children.Add(Place(pick, 1, 3));
                 if (fx.File != null && System.IO.File.Exists(fx.File))
                 {
-                    try { var lut = CubeLut.Load(fx.File); _root.Children.Add(Note($"{lut.Title} · {lut.Size}³ entries", "TextFaint")); }
-                    catch (Exception ex) { _root.Children.Add(Note("⚠ " + ex.Message, "Bad")); }
+                    try { var lut = CubeLut.Load(fx.File); _body.Children.Add(Note($"{lut.Title} · {lut.Size}³ entries", "TextFaint")); }
+                    catch (Exception ex) { _body.Children.Add(Note("⚠ " + ex.Message, "Bad")); }
                 }
             }
             foreach (var d in type.Params) ParamRow(id, d with { Id = fx.ParamId(d.Id) });
         }
         if (clip.Effects.Count == 0)
-            _root.Children.Add(Note("Effects run on the picture before transform and colour, in this order, the same in preview and export.", "TextFaint"));
+            _body.Children.Add(Note("Effects run on the picture before transform and colour, in this order, the same in preview and export.", "TextFaint"));
     }
 
     /// <summary>Asks for a .cube LUT file (null when cancelled or unreadable, with the reason shown).</summary>
@@ -364,17 +383,21 @@ public sealed class InspectorPanel : ScrollViewer
         var t = clip.Title ?? new TitleSettings();
         var text = new TextBox { Text = t.Text, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 60, VerticalContentAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 6) };
         text.LostFocus += (_, _) => { if (Get(id)?.Title?.Text != text.Text) _s.Execute("Title text", p => { var c = C(p, id); c.Title ??= new(); c.Title.Text = text.Text; c.Name = text.Text.Split('\n')[0]; }); };
-        _root.Children.Add(text);
+        _body.Children.Add(text);
         var fontRow = Row("Font");
-        var fonts = new ComboBox { ItemsSource = new[] { "Segoe UI", "Arial", "Bahnschrift", "Impact", "Georgia", "Consolas", "Times New Roman", "Verdana" }, SelectedItem = t.FontFamily };
-        fonts.SelectionChanged += (_, _) => { if (fonts.SelectedItem is string f) _s.Execute("Title font", p => C(p, id).Title!.FontFamily = f); };
+        var fonts = FontPicker.Create(t.FontFamily);
+        fonts.SelectionChanged += (_, _) =>
+        {
+            if (fonts.SelectedItem is not FontPicker.Choice f || f.Name == Get(id)?.Title?.FontFamily) return;
+            _s.Execute("Title font", p => { var ts = C(p, id).Title!; ts.FontFamily = f.Name; ts.FontFile = FontPicker.FileFor(f.Name, ts.Bold); });
+        };
         fontRow.Children.Add(Place(fonts, 1, 3));
         Slider1("Size", 8, 400, () => Get(id)?.Title?.FontSize ?? 96, v => C(_s.Project, id).Title!.FontSize = Math.Round(v), "Title size");
         Slider1("Vertical position", 0, 1, () => Get(id)?.Title?.VerticalAnchor ?? 0.5, v => C(_s.Project, id).Title!.VerticalAnchor = Math.Round(v, 3), "Title position");
         Slider1("Outline", 0, 20, () => Get(id)?.Title?.OutlineWidth ?? 0, v => C(_s.Project, id).Title!.OutlineWidth = Math.Round(v, 1), "Title outline");
         TextRow("Colour (#RRGGBB)", () => Get(id)?.Title?.Color ?? "#FFFFFF", v => _s.Execute("Title colour", p => C(p, id).Title!.Color = v));
         TextRow("Box colour", () => Get(id)?.Title?.BackgroundColor ?? "", v => _s.Execute("Title box", p => C(p, id).Title!.BackgroundColor = string.IsNullOrWhiteSpace(v) ? null : v));
-        Check("Bold", () => Get(id)?.Title?.Bold ?? true, v => _s.Execute("Title bold", p => C(p, id).Title!.Bold = v));
+        Check("Bold", () => Get(id)?.Title?.Bold ?? true, v => _s.Execute("Title bold", p => { var ts = C(p, id).Title!; ts.Bold = v; ts.FontFile = FontPicker.FileFor(ts.FontFamily, v); }));
         Check("Drop shadow", () => Get(id)?.Title?.Shadow ?? true, v => _s.Execute("Title shadow", p => C(p, id).Title!.Shadow = v));
         var presets = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
         void Preset(string name, Action<TitleSettings> apply)
@@ -386,16 +409,18 @@ public sealed class InspectorPanel : ScrollViewer
         Preset("Centered", s => { s.VerticalAnchor = 0.5; s.FontSize = 110; s.BackgroundColor = null; });
         Preset("Lower third", s => { s.VerticalAnchor = 0.85; s.FontSize = 54; s.BackgroundColor = "#000000AA"; s.Bold = true; });
         Preset("Credits", s => { s.VerticalAnchor = 0.5; s.FontSize = 44; s.Bold = false; s.BackgroundColor = null; });
-        _root.Children.Add(presets);
-        _root.Children.Add(Note("Title animation presets: use Opacity / Position / Scale keyframes for now.", "TextFaint"));
+        _body.Children.Add(presets);
+        _body.Children.Add(Note("Title animation presets: use Opacity / Position / Scale keyframes for now.", "TextFaint"));
     }
 
     private void BuildTrack(Track track)
     {
         Guid id = track.Id;
-        _root.Children.Add(new TextBlock { Text = $"Track — {track.Name}", Style = (Style)FindResource("SectionHeader"), FontSize = 14 });
+        _body.Children.Add(new TextBlock { Text = $"Track — {track.Name}", Style = (Style)FindResource("SectionHeader"), FontSize = 14 });
         TextRow("Name", () => T(id)?.Name ?? "", v => _s.Execute("Rename track", p => p.ActiveSequence.FindTrack(id)!.Name = v));
-        TextRow("Colour", () => T(id)?.Color ?? "", v => _s.Execute("Track colour", p => p.ActiveSequence.FindTrack(id)!.Color = v));
+        var colourRow = Row("Colour");
+        colourRow.Children.Add(Place(ColorSwatches.Panel(track.Color, hex => _s.Execute("Track colour", p => p.ActiveSequence.FindTrack(id)!.Color = hex),
+            () => ColorSwatches.Normalize(Dialogs.InputDialog.Ask(Window.GetWindow(this), "Track colour", "Colour as hex (e.g. E0884C):", track.Color ?? ""))), 1, 3));
         if (track.Kind == TrackKind.Audio)
         {
             Slider1("Volume (dB)", -60, 12, () => T(id)?.VolumeDb ?? 0, v => _s.Project.ActiveSequence.FindTrack(id)!.VolumeDb = Math.Round(v, 1), "Track volume");
@@ -406,13 +431,13 @@ public sealed class InspectorPanel : ScrollViewer
             Slider1("Opacity (%)", 0, 100, () => T(id)?.Opacity ?? 100, v => _s.Project.ActiveSequence.FindTrack(id)!.Opacity = Math.Round(v, 1), "Track opacity");
         }
         Slider1("Height", 28, 240, () => T(id)?.Height ?? 56, v => _s.Project.ActiveSequence.FindTrack(id)!.Height = Math.Round(v), "Track height");
-        _root.Children.Add(Note("Track-level effect chains are planned; today effects live on clips.", "TextFaint"));
+        _body.Children.Add(Note("Track-level effect chains are planned; today effects live on clips.", "TextFaint"));
     }
 
     private void BuildProject()
     {
         var p = _s.Project;
-        _root.Children.Add(new TextBlock { Text = "Project", Style = (Style)FindResource("SectionHeader"), FontSize = 14 });
+        _body.Children.Add(new TextBlock { Text = "Project", Style = (Style)FindResource("SectionHeader"), FontSize = 14 });
         TextRow("Name", () => _s.Project.Name, v => _s.Execute("Rename project", pr => pr.Name = v));
         TextRow("Width", () => _s.Project.Settings.Width.ToString(), v => { if (int.TryParse(v, out var w) && w >= 16 && w <= 8192) _s.Execute("Project width", pr => pr.Settings.Width = w / 2 * 2); });
         TextRow("Height", () => _s.Project.Settings.Height.ToString(), v => { if (int.TryParse(v, out var h) && h >= 16 && h <= 8192) _s.Execute("Project height", pr => pr.Settings.Height = h / 2 * 2); });
@@ -440,13 +465,13 @@ public sealed class InspectorPanel : ScrollViewer
             b.Click += (_, _) => _s.Execute($"Project {name}", pr => { pr.Settings.Width = w; pr.Settings.Height = h; });
             presets.Children.Add(b);
         }
-        _root.Children.Add(presets);
+        _body.Children.Add(presets);
         var stats = new TextBlock { Style = (Style)FindResource("Dim"), Margin = new Thickness(0, 10, 0, 0) };
         void Update() => stats.Text = $"{_s.Project.Media.Count} media files · {_s.Sequence.AllClips.Count()} clips · {_s.Sequence.Tracks.Count} tracks\nDuration {Timecode.Format(_s.Sequence.Duration, _s.Fps)} · Audio {_s.Project.Settings.SampleRate / 1000.0:0.#} kHz stereo";
         Update();
         _refreshers.Add(Update);
-        _root.Children.Add(stats);
-        _root.Children.Add(Note("Select a clip to edit transform, speed, colour, audio and fades. Select a track header for track settings.", "TextFaint"));
+        _body.Children.Add(stats);
+        _body.Children.Add(Note("Select a clip to edit transform, speed, colour, audio and fades. Select a track header for track settings.", "TextFaint"));
     }
 
     // ------------------------------------------------------------------ row helpers
@@ -457,8 +482,11 @@ public sealed class InspectorPanel : ScrollViewer
 
     private void Section(string title, Action? reset)
     {
-        var g = new Grid { Margin = new Thickness(0, 12, 0, 2) };
-        g.Children.Add(new TextBlock { Text = "▾  " + title, Style = (Style)FindResource("SectionHeader"), Margin = new Thickness(0) });
+        var collapsed = _s.Settings.CollapsedInspectorSections;
+        bool isCollapsed = collapsed.Contains(title);
+        var g = new Grid { Margin = new Thickness(0, 12, 0, 2), Background = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = "Click to fold or unfold" };
+        var label = new TextBlock { Text = (isCollapsed ? "▸  " : "▾  ") + title, Style = (Style)FindResource("SectionHeader"), Margin = new Thickness(0) };
+        g.Children.Add(label);
         if (reset != null)
         {
             var b = new Button { Content = new TextBlock { Text = "\uE7A7", Style = (Style)FindResource("Icon"), FontSize = 12 }, HorizontalAlignment = HorizontalAlignment.Right, ToolTip = "Reset section", MinHeight = 20, Padding = new Thickness(4, 1, 4, 1) };
@@ -467,6 +495,19 @@ public sealed class InspectorPanel : ScrollViewer
         }
         _root.Children.Add(g);
         _root.Children.Add(new Border { Height = 1, Background = Res("BorderBrush"), Margin = new Thickness(0, 2, 0, 4) });
+        var body = new StackPanel { Visibility = isCollapsed ? Visibility.Collapsed : Visibility.Visible };
+        _root.Children.Add(body);
+        _body = body;
+        // Preview stage: the Inspector is a ScrollViewer, which takes plain mouse-downs for itself (focus).
+        g.PreviewMouseLeftButtonDown += (_, e) =>
+        {
+            if (e.OriginalSource is DependencyObject d && FindAncestor<Button>(d) is { } b && b != null && g.Children.Contains(b)) return;   // the reset button
+            e.Handled = true;
+            bool fold = body.Visibility == Visibility.Visible;
+            body.Visibility = fold ? Visibility.Collapsed : Visibility.Visible;
+            label.Text = (fold ? "▸  " : "▾  ") + title;
+            if (fold) { if (!collapsed.Contains(title)) collapsed.Add(title); } else collapsed.Remove(title);
+        };
     }
 
     private TextBlock Note(string text, string brush) =>
@@ -480,7 +521,7 @@ public sealed class InspectorPanel : ScrollViewer
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(78) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(26) });
         g.Children.Add(new TextBlock { Text = label, Foreground = Res("TextDim"), VerticalAlignment = VerticalAlignment.Center, FontSize = 12 });
-        _root.Children.Add(g);
+        _body.Children.Add(g);
         return g;
     }
 
@@ -658,7 +699,7 @@ public sealed class InspectorPanel : ScrollViewer
         bool updating = false;
         cb.Checked += (_, _) => { if (!updating) set(true); };
         cb.Unchecked += (_, _) => { if (!updating) set(false); };
-        _root.Children.Add(cb);
+        _body.Children.Add(cb);
         void Update() { updating = true; cb.IsChecked = get(); updating = false; }
         Update();
         _refreshers.Add(Update);

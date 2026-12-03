@@ -182,6 +182,21 @@ public class AudioMixerTests(MediaFixture fx)
         await AssertMixMatchesExport(p, "auto_duck", limit: 0.0005);
     }
 
+    [Theory]
+    [InlineData(FadeCurve.Linear)] [InlineData(FadeCurve.Smooth)] [InlineData(FadeCurve.EqualPower)]
+    [InlineData(FadeCurve.Fast)] [InlineData(FadeCurve.Slow)] [InlineData(FadeCurve.Sharp)]
+    public async Task EveryFadeCurve_MatchesExport(FadeCurve curve)
+    {
+        if (!Ready()) return;
+        var (p, s) = await ProjectAsync(fx.Wav);
+        var c = EditOps.PlaceMedia(p, s, p.Media[0], 0, null, s.A1()).Single();
+        EditOps.SetFadeIn(c, Sec(2));
+        EditOps.SetFadeOut(c, Sec(3));
+        c.FadeInCurve = curve;
+        c.FadeOutCurve = curve == FadeCurve.Fast ? FadeCurve.Slow : curve;            // in and out set separately too
+        await AssertMixMatchesExport(p, "fade_" + curve);
+    }
+
     [Fact]
     public async Task Varispeed_IsCloseToExport()
     {

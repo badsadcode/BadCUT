@@ -387,6 +387,19 @@ public class GpuCompositorTests(MediaFixture fx) : IDisposable
         AssertClose(await CompareAsync(p, s, 3.0, "fx_glow_animated"), "glow animated", rawLimit: 3.3);
     }
 
+    [Theory]
+    [InlineData(FadeCurve.Smooth)] [InlineData(FadeCurve.Fast)] [InlineData(FadeCurve.Sharp)]
+    public async Task VideoFadeCurves_MatchExport_AwayFromTheMidpoint(FadeCurve curve)
+    {
+        if (!Ready()) return;
+        var (p, s, m) = await ProjectAsync(640, 360, fx.Cfr60);
+        var c = EditOps.PlaceMedia(p, s, m[0], 0, s.V1(), null).Single();
+        EditOps.SetFadeIn(c, Sec(2));
+        c.FadeInCurve = curve;
+        // 25 % into the fade, where the curves differ most from a straight line (and the old linear export was wrong).
+        AssertClose(await CompareAsync(p, s, 0.5, "fade_" + curve), $"{curve} fade-in at 25 %", rawLimit: 3.0);
+    }
+
     public static TheoryData<string, double> GradingControls => new()
     {
         { ParamIds.Exposure, 0.4 }, { ParamIds.Contrast, 1.3 }, { ParamIds.Saturation, 0.6 },

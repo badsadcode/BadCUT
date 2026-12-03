@@ -348,6 +348,36 @@ public partial class MainWindow
             }
             menu.Items.Add(new Separator());
             Add("edit.reverse");
+            foreach (bool fadeIn in new[] { true, false })
+            {
+                var env = ClipTiming.GetEnvelope(track!, clip);
+                bool audio = track!.Kind == TrackKind.Audio;
+                FadeCurve now = fadeIn ? (audio ? ClipTiming.AudioInCurve(clip, env) : ClipTiming.VideoInCurve(clip, env))
+                                       : (audio ? ClipTiming.AudioOutCurve(clip, env) : ClipTiming.VideoOutCurve(clip));
+                var sub = new MenuItem { Header = fadeIn ? "Fade-in curve" : "Fade-out curve" };
+                foreach (var curve in Enum.GetValues<FadeCurve>())
+                {
+                    var icon = new System.Windows.Shapes.Path { Data = Controls.TimelineView.CurveIcon(curve, fadeIn), Stroke = System.Windows.Media.Brushes.White, StrokeThickness = 1.4, Width = 22, Height = 14 };
+                    icon.Margin = new Thickness(0, 0, 10, 0);
+                    icon.VerticalAlignment = VerticalAlignment.Center;
+                    var head = new StackPanel { Orientation = Orientation.Horizontal };          // the dark theme's menus have no icon slot
+                    head.Children.Add(icon);
+                    head.Children.Add(new TextBlock { Text = Controls.TimelineView.CurveLabel(curve), VerticalAlignment = VerticalAlignment.Center });
+                    var mi = new MenuItem { Header = head, IsChecked = curve == now };
+                    var picked = curve;
+                    mi.Click += (_, _) =>
+                    {
+                        var ids = _s.SelectedClipIds.ToList();
+                        _s.Execute((fadeIn ? "Fade-in curve: " : "Fade-out curve: ") + picked, p =>
+                        {
+                            foreach (var x in p.ActiveSequence.AllClips.Where(x => ids.Contains(x.Id)))
+                                if (fadeIn) x.FadeInCurve = picked; else x.FadeOutCurve = picked;
+                        });
+                    };
+                    sub.Items.Add(mi);
+                }
+                menu.Items.Add(sub);
+            }
             if (track?.Kind == TrackKind.Video && clip.Kind == ClipKind.Media) Add("edit.pancrop");
             var speed = new MenuItem { Header = "Playback rate" };
             foreach (var v in new[] { 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 4.0 })
@@ -411,6 +441,14 @@ public partial class MainWindow
             {
                 _s.SelectTrack(track);
                 Add("insert.deletetrack", $"Delete track '{track.Name}'");
+                var colour = new MenuItem { Header = $"Track colour" };
+                Guid trackId = track.Id;
+                colour.Items.Add(new MenuItem
+                {
+                    Header = Controls.ColorSwatches.Panel(track.Color, hex => { menu.IsOpen = false; _s.Execute("Track colour", p => p.ActiveSequence.FindTrack(trackId)!.Color = hex); }),
+                    StaysOpenOnClick = true,
+                });
+                menu.Items.Add(colour);
                 if (track.Kind == TrackKind.Audio) { menu.Items.Add(new Separator()); Add("audio.duck", $"Auto-duck '{track.Name}' under voice…"); }
             }
         }

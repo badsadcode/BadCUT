@@ -403,3 +403,24 @@ blur → vignette chain 1.1; colour bias stays the plain downscale's in every ca
 In the app: Glow on Nerah plays live at full 1080p, 293/296 frames, 0 underruns.
 
 **Not yet:** per-track effects, effect presets, more effects (chroma key, VHS, masks).
+
+## #26 — 2026-12-03 · "Batch 1 of Tom's list"
+
+**Built:** the quick wins from Tom's wishlist.
+- Timeline thumbnails keep the picture's shape (a portrait clip on a 16:9 timeline was squashed into 16:9).
+- Inspector sections fold (click the header; remembered). The first version didn't react: the Inspector is a
+  ScrollViewer, which swallows plain mouse-downs, and the "is it the reset button?" check matched any button anywhere
+  above the header. Now it listens in the preview stage and only skips its own reset button.
+- Track colours: 16 swatches picked for the dark theme (+ custom hex), in the Inspector and the track's right-click menu.
+- Fade curves: Linear, Smooth, Equal power, Fast, Slow, Sharp, separately for fade-in and fade-out (right-click a clip
+  › Fade-in/out curve, with a picture of each, or the Inspector); the clip draws each fade's real shape. One formula
+  per curve for preview, live mixer and export (FFmpeg afade's tri/hsin/qsin/ipar/qua/ihsin): every curve's live mix
+  matches the export to 70–77 dB below the signal.
+- Any installed font for titles: the picker shows every family in its own shape with a sample ("Nerah & BadCUT 123"),
+  type to jump. The title remembers the exact font file Windows uses for that family/weight, and the exporter, which
+  used to know 8 fonts and quietly fall back to Segoe UI, now also looks families up in Windows' installed-fonts list.
+
+**Fixed on the way:** video fades never matched between preview and export: the preview curved (Smooth), the exporter
+used FFmpeg's fade filter, which is linear only. They agreed only at the exact middle, which is where the old test
+looked. Video fades now go through colorchannelmixer frame by frame with the preview's own formula (25 % into a
+Smooth fade: 0.36 levels apart).

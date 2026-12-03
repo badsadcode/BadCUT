@@ -24,6 +24,8 @@ public sealed class AppSettings
     /// <summary>Auto-captions: last language ("auto", "en", "pl"…) and the words to spell right.</summary>
     public string CaptionLanguage { get; set; } = "auto";
     public string CaptionPrompt { get; set; } = "";
+    /// <summary>Inspector sections folded away (by title).</summary>
+    public List<string> CollapsedInspectorSections { get; set; } = [];
     /// <summary>Where the pop-out preview window was last (WPF units); null = never opened.</summary>
     public WindowBounds? PreviewWindow { get; set; }
 

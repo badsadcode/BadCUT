@@ -35,7 +35,10 @@ public static class ClipTiming
         return new ClipEnvelope(fadeIn, fadeOut, xIn > 0, xOut > 0);
     }
 
-    /// <summary>Fade gain shape 0..1 for progress u in [0,1].</summary>
+    /// <summary>
+    /// Fade gain 0..1 for progress u in [0,1] (fade-in; a fade-out uses the mirror). These are FFmpeg afade's curves
+    /// (tri, hsin, qsin, ipar, qua, ihsin), so audio exports exactly and video fades are exported with the same formula.
+    /// </summary>
     public static double Shape(FadeCurve curve, double u)
     {
         u = Math.Clamp(u, 0, 1);
@@ -43,9 +46,24 @@ public static class ClipTiming
         {
             FadeCurve.Linear => u,
             FadeCurve.EqualPower => Math.Sin(u * Math.PI / 2),
-            _ => u * u * (3 - 2 * u),
+            FadeCurve.Fast => 1 - (1 - u) * (1 - u),
+            FadeCurve.Slow => u * u,
+            FadeCurve.Sharp => 0.318471 * Math.Acos(1 - 2 * u),
+            _ => (1 - Math.Cos(u * Math.PI)) / 2,
         };
     }
+
+    /// <summary>FFmpeg afade's name for a curve.</summary>
+    public static string AfadeName(FadeCurve c) => c switch
+    {
+        FadeCurve.Linear => "tri", FadeCurve.EqualPower => "qsin", FadeCurve.Fast => "ipar", FadeCurve.Slow => "qua", FadeCurve.Sharp => "ihsin", _ => "hsin",
+    };
+
+    /// <summary>The curves a clip's fades use: crossfades default to a linear dissolve (video) / equal power (audio).</summary>
+    public static FadeCurve VideoInCurve(Clip c, ClipEnvelope env) => c.FadeInCurve ?? (env.CrossfadeIn ? FadeCurve.Linear : c.FadeCurve);
+    public static FadeCurve VideoOutCurve(Clip c) => c.FadeOutCurve ?? c.FadeCurve;
+    public static FadeCurve AudioInCurve(Clip c, ClipEnvelope env) => c.FadeInCurve ?? (env.CrossfadeIn ? FadeCurve.EqualPower : c.FadeCurve);
+    public static FadeCurve AudioOutCurve(Clip c, ClipEnvelope env) => c.FadeOutCurve ?? (env.CrossfadeOut ? FadeCurve.EqualPower : c.FadeCurve);
 
     /// <summary>
     /// Video alpha multiplier from fades. Crossfade-OUT is ignored for video: the outgoing clip stays
@@ -55,9 +73,9 @@ public static class ClipTiming
     {
         long local = t - c.Start;
         double f = 1;
-        if (env.FadeIn > 0 && local < env.FadeIn) f *= Shape(env.CrossfadeIn ? FadeCurve.Linear : c.FadeCurve, (double)local / env.FadeIn);
+        if (env.FadeIn > 0 && local < env.FadeIn) f *= Shape(VideoInCurve(c, env), (double)local / env.FadeIn);
         long outLen = env.CrossfadeOut ? c.FadeOut : env.FadeOut;
-        if (outLen > 0 && local > c.Duration - outLen) f *= Shape(c.FadeCurve, (double)(c.Duration - local) / outLen);
+        if (outLen > 0 && local > c.Duration - outLen) f *= Shape(VideoOutCurve(c), (double)(c.Duration - local) / outLen);
         return f;
     }
 
@@ -66,8 +84,8 @@ public static class ClipTiming
     {
         long local = t - c.Start;
         double f = 1;
-        if (env.FadeIn > 0 && local < env.FadeIn) f *= Shape(env.CrossfadeIn ? FadeCurve.EqualPower : c.FadeCurve, (double)local / env.FadeIn);
-        if (env.FadeOut > 0 && local > c.Duration - env.FadeOut) f *= Shape(env.CrossfadeOut ? FadeCurve.EqualPower : c.FadeCurve, (double)(c.Duration - local) / env.FadeOut);
+        if (env.FadeIn > 0 && local < env.FadeIn) f *= Shape(AudioInCurve(c, env), (double)local / env.FadeIn);
+        if (env.FadeOut > 0 && local > c.Duration - env.FadeOut) f *= Shape(AudioOutCurve(c, env), (double)(c.Duration - local) / env.FadeOut);
         return f;
     }
 }

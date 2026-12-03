@@ -104,8 +104,8 @@ public sealed class TimelineAudioMixer : IDisposable
             _panL = pan > 0 ? 1 - pan : 1;
             _panR = pan < 0 ? 1 + pan : 1;
             var env = ClipTiming.GetEnvelope(track, clip);
-            if (env.FadeIn > 0) _fadeIn = new Fade(0, env.FadeIn, env.CrossfadeIn ? Curve.QSin : CurveOf(clip.FadeCurve), fadeIn: true);
-            if (env.FadeOut > 0) _fadeOut = new Fade(clip.Duration - env.FadeOut, env.FadeOut, env.CrossfadeOut ? Curve.QSin : CurveOf(clip.FadeCurve), fadeIn: false);
+            if (env.FadeIn > 0) _fadeIn = new Fade(0, env.FadeIn, ClipTiming.AudioInCurve(clip, env), fadeIn: true);
+            if (env.FadeOut > 0) _fadeOut = new Fade(clip.Duration - env.FadeOut, env.FadeOut, ClipTiming.AudioOutCurve(clip, env), fadeIn: false);
         }
 
         /// <summary>Fills <paramref name="block"/> with clip-local samples starting at <paramref name="local"/>.</summary>
@@ -166,9 +166,6 @@ public sealed class TimelineAudioMixer : IDisposable
         private static double DbToGain(double db) => Math.Pow(10, db / 20);
     }
 
-    private enum Curve { Tri, QSin, HSin }
-
-    private static Curve CurveOf(FadeCurve c) => c switch { FadeCurve.Linear => Curve.Tri, FadeCurve.EqualPower => Curve.QSin, _ => Curve.HSin };
 
     /// <summary>
     /// FFmpeg's afade for one fade. Start and length are parsed as microseconds and rescaled to samples, as afade does
@@ -177,10 +174,10 @@ public sealed class TimelineAudioMixer : IDisposable
     private readonly struct Fade
     {
         private readonly long _start, _length;
-        private readonly Curve _curve;
+        private readonly FadeCurve _curve;
         private readonly bool _in;
 
-        public Fade(long startFlicks, long lengthFlicks, Curve curve, bool fadeIn)
+        public Fade(long startFlicks, long lengthFlicks, FadeCurve curve, bool fadeIn)
         {
             _start = ToAfadeSamples(startFlicks);
             _length = Math.Max(1, ToAfadeSamples(lengthFlicks));
@@ -201,15 +198,6 @@ public sealed class TimelineAudioMixer : IDisposable
             return i < 0 ? 1 : i >= _length ? 0 : Shape(_length - i);
         }
 
-        private double Shape(long index)
-        {
-            double u = Math.Clamp((double)index / _length, 0, 1);
-            return _curve switch
-            {
-                Curve.QSin => Math.Sin(u * Math.PI / 2),
-                Curve.HSin => (1 - Math.Cos(u * Math.PI)) / 2,
-                _ => u,
-            };
-        }
+        private double Shape(long index) => ClipTiming.Shape(_curve, Math.Clamp((double)index / _length, 0, 1));
     }
 }

@@ -161,8 +161,8 @@ public static class FilterGraphBuilder
                         a.Append($",asetnsamples=n={VolumeBlock}:p=0,volume=volume='pow(10,(({ExprBuilder.Build(vol, "t")})+{N(gainDb)})/20)':eval=frame");
                     else
                         a.Append($",volume={N(gainDb + (vol?.Value ?? 0))}dB");
-                    if (env.FadeIn > 0) a.Append($",afade=t=in:st=0:d={Sec(env.FadeIn)}:curve={(env.CrossfadeIn ? "qsin" : CurveName(c.FadeCurve))}");
-                    if (env.FadeOut > 0) a.Append($",afade=t=out:st={Sec(c.Duration - env.FadeOut)}:d={Sec(env.FadeOut)}:curve={(env.CrossfadeOut ? "qsin" : CurveName(c.FadeCurve))}");
+                    if (env.FadeIn > 0) a.Append($",afade=t=in:st=0:d={Sec(env.FadeIn)}:curve={ClipTiming.AfadeName(ClipTiming.AudioInCurve(c, env))}");
+                    if (env.FadeOut > 0) a.Append($",afade=t=out:st={Sec(c.Duration - env.FadeOut)}:d={Sec(env.FadeOut)}:curve={ClipTiming.AfadeName(ClipTiming.AudioOutCurve(c, env))}");
                     double pan = Math.Clamp(track.Pan + (c.Params.TryGetValue(ParamIds.Pan, out var pn) ? pn.Value : 0), -1, 1);
                     if (Math.Abs(pan) > 1e-6)
                     {
@@ -210,7 +210,6 @@ public static class FilterGraphBuilder
         return plan;
     }
 
-    private static string CurveName(FadeCurve c) => c switch { FadeCurve.Linear => "tri", FadeCurve.EqualPower => "qsin", _ => "hsin" };
 
     private static int Even(double v) => Math.Max(2, (int)Math.Round(v / 2) * 2);
 
@@ -552,9 +551,17 @@ public static class FilterGraphBuilder
 
         // Fades / crossfades (alpha) and opacity — the same envelope rules as the evaluator.
         var env = ClipTiming.GetEnvelope(track, c);
-        if (env.FadeIn > 0) sb.Append($",fade=t=in:st=0:d={Sec(env.FadeIn)}:alpha=1");
         long outLen = env.CrossfadeOut ? c.FadeOut : env.FadeOut;
-        if (outLen > 0) sb.Append($",fade=t=out:st={Sec(c.Duration - outLen)}:d={Sec(outLen)}:alpha=1");
+        if (env.FadeIn > 0 || outLen > 0)
+        {
+            // Fades of any shape: the alpha multiplier the preview uses (ClipTiming.VideoFadeFactor), fed to
+            // colorchannelmixer frame by frame. (FFmpeg's fade filter is linear only, so a Smooth fade used to
+            // export as a straight line while the preview curved.)
+            string name = "colorchannelmixer@fade" + c.Id.ToString("N")[..10];
+            double F(long t) => ClipTiming.VideoFadeFactor(c, env, t);
+            sb.Append(SendCmd(c, fps, workDir, "fade" + (blurBackground ? "bg" : ""), t => $"{name} aa {N(F(t))}", animated: true));
+            sb.Append($",{name}=aa={N(F(c.Start))}");
+        }
         double trackOpacity = track.Opacity / 100.0;
         if (c.Params.TryGetValue(ParamIds.Opacity, out var op) && op.IsAnimated)
         {

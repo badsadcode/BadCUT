@@ -4,13 +4,16 @@ public enum ClipKind { Media, Title, SolidColor }
 
 public enum TransitionKind { Dissolve, FadeThroughBlack }
 
-public enum FadeCurve { Linear, Smooth, EqualPower }
+/// <summary>Fade shapes (Vegas's set). Each is one formula used by the preview, the live mixer and the export.</summary>
+public enum FadeCurve { Linear, Smooth, EqualPower, Fast, Slow, Sharp }
 
 /// <summary>Title-clip settings (rendered by the exporter's text pass).</summary>
 public sealed class TitleSettings
 {
     public string Text { get; set; } = "Title";
     public string FontFamily { get; set; } = "Segoe UI";
+    /// <summary>The exact font file for FontFamily (+ Bold), found by the UI when the font is picked; the export uses it.</summary>
+    public string? FontFile { get; set; }
     public double FontSize { get; set; } = 96;
     public string Color { get; set; } = "#FFFFFF";
     public bool Bold { get; set; } = true;
@@ -47,6 +50,9 @@ public sealed class Clip
     public long FadeIn { get; set; }
     public long FadeOut { get; set; }
     public FadeCurve FadeCurve { get; set; } = FadeCurve.Smooth;
+    /// <summary>Shape of the fade-in / fade-out when set; otherwise <see cref="FadeCurve"/> (or the crossfade default).</summary>
+    public FadeCurve? FadeInCurve { get; set; }
+    public FadeCurve? FadeOutCurve { get; set; }
     /// <summary>Transition used when this clip overlaps the previous clip on its track.</summary>
     public TransitionKind TransitionIn { get; set; } = TransitionKind.Dissolve;
     /// <summary>Clips sharing a link group move/trim/split together (e.g. video + its audio).</summary>
