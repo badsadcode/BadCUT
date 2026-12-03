@@ -256,23 +256,57 @@ public partial class MainWindow
         SetStatus(jobs.Count == 1 ? "Export queued" : $"{jobs.Count} exports queued");
     }
 
+    private RenderWindow? _renderWindow;
+
+    /// <summary>The render window, created on demand (closing it only hides the numbers; the render goes on).</summary>
+    private RenderWindow RenderWin(RenderQueue q)
+    {
+        if (_renderWindow != null) return _renderWindow;
+        var w = _renderWindow = new RenderWindow(this, _settings.ShowRenderPicture, q.CancelCurrent);
+        w.ShowPictureChanged += on => _settings.ShowRenderPicture = on;
+        w.Closed += (_, _) => _renderWindow = null;
+        if (q.Current is { } job) w.Begin(job, q.PendingCount);
+        return w;
+    }
+
     private void WireRenderQueue(RenderQueue q)
     {
         RenderCancel.Click += (_, _) => q.CancelCurrent();
+        RenderStatusText.Cursor = System.Windows.Input.Cursors.Hand;
+        RenderStatusText.ToolTip = "Show the render window";
+        RenderStatusText.MouseLeftButtonUp += (_, _) => { if (q.Current != null) { var w = RenderWin(q); w.Show(); w.Activate(); } };
         q.Started += job => Dispatcher.BeginInvoke(() =>
         {
             RenderStatus.Visibility = Visibility.Visible;
             RenderStatusText.Text = $"Rendering {Path.GetFileName(job.OutputPath)}" + (q.PendingCount > 0 ? $" (+{q.PendingCount} queued)" : "");
             RenderProgress.Value = 0;
+            _lastRenderPicture = DateTime.MinValue;
+            var w = RenderWin(q);
+            w.Begin(job, q.PendingCount);
+            if (!w.IsVisible) w.Show();
         });
         q.Progress += (job, p) => Dispatcher.BeginInvoke(() =>
         {
             RenderProgress.Value = p.Fraction;
-            RenderStatusText.Text = $"{p.Stage} {Path.GetFileName(job.OutputPath)} {p.Fraction:P0}" + (p.Speed > 0 ? $" ({p.Speed:0.0}×)" : "");
+            string left = p.Stats?.Remaining is { } r ? $", {(r.TotalHours >= 1 ? r.ToString(@"h\:mm\:ss") : r.ToString(@"m\:ss"))} left" : "";
+            RenderStatusText.Text = $"{p.Stage} {Path.GetFileName(job.OutputPath)} {p.Fraction:P0}" + (p.Speed > 0 ? $" ({p.Speed:0.0}×{left})" : "");
+            if (_renderWindow is { IsVisible: true } w)
+            {
+                w.Report(p);
+                if (w.ShowPicture && p.Stats != null) UpdateRenderPicture(job, p.Stats, w);
+            }
         });
         q.Completed += (job, r) => Dispatcher.BeginInvoke(() =>
         {
             if (q.PendingCount == 0) RenderStatus.Visibility = Visibility.Collapsed;
+            if (_renderWindow is { IsVisible: true } rw)
+            {
+                // The window shows the outcome; no extra message boxes.
+                rw.Finish(r);
+                if (r.Success) SetStatus($"Exported {Path.GetFileName(r.OutputPath)} in {r.Elapsed:mm\\:ss} — {r.EncoderDescription}");
+                else SetStatus(r.Cancelled ? "Export cancelled — no partial file was left behind" : "Export failed", warn: !r.Cancelled);
+                return;
+            }
             if (r.Cancelled) { SetStatus("Export cancelled — no partial file was left behind"); return; }
             if (!r.Success)
             {
@@ -340,5 +374,42 @@ public partial class MainWindow
             sb.AppendLine($"  FFmpeg major version: {await ExportRunner.GetMajorVersionAsync(_s.Tools, CancellationToken.None)}");
         }
         TextViewer.Show(this, "Diagnostics", sb.ToString());
+    }
+}
+
+public partial class MainWindow
+{
+    private DateTime _lastRenderPicture = DateTime.MinValue;
+    private bool _renderPictureBusy;
+    private System.Windows.Media.Imaging.WriteableBitmap? _renderBitmap;
+
+    /// <summary>
+    /// The render window's live picture: the frame FFmpeg is at, drawn by the GPU compositor from the job's own
+    /// snapshot (the same picture the export makes, within ~1 level). At most ~3 per second and small, so the render
+    /// barely notices; skipped while the previous one is still being drawn.
+    /// </summary>
+    private async void UpdateRenderPicture(Export.ExportJob job, Export.RenderStats s, RenderWindow w)
+    {
+        if (_renderPictureBusy || (DateTime.Now - _lastRenderPicture).TotalMilliseconds < 330) return;
+        if (_preview.Gpu is not { } gpu) { w.SetPicture(null, "The live picture needs the GPU preview: " + _preview.GpuStatus); return; }
+        _renderPictureBusy = true;
+        _lastRenderPicture = DateTime.Now;
+        try
+        {
+            var settings = job.Snapshot.Settings;
+            double aspect = (job.Profile.Width > 0 && job.Profile.Height > 0 ? job.Profile.Width / (double)job.Profile.Height : settings.Width / (double)settings.Height);
+            int h = 270, wpx = Math.Max(2, (int)(h * aspect) / 2 * 2);
+            if (wpx > 480) { wpx = 480; h = Math.Max(2, (int)(wpx / aspect) / 2 * 2); }
+            long t = job.RangeStart + Core.Time.Flicks.FromSeconds(s.OutSeconds);
+            t = Math.Min(Core.Time.FrameRates.SnapToFrame(t, settings.FrameRate), Math.Max(job.RangeStart, job.RangeEnd - job.Snapshot.FrameDuration));
+            var frame = await gpu.RenderAsync(job.Snapshot, job.SequenceId, t, wpx, h);
+            if (frame == null || _renderWindow != w) return;                 // superseded by the main preview, or window gone
+            if (_renderBitmap == null || _renderBitmap.PixelWidth != frame.Width || _renderBitmap.PixelHeight != frame.Height)
+                _renderBitmap = new System.Windows.Media.Imaging.WriteableBitmap(frame.Width, frame.Height, 96, 96, System.Windows.Media.PixelFormats.Bgra32, null);
+            _renderBitmap.WritePixels(new Int32Rect(0, 0, frame.Width, frame.Height), frame.Bgra, frame.Width * 4, 0);
+            w.SetPicture(_renderBitmap);
+        }
+        catch (Exception ex) { App.Log("RENDER", "live picture: " + ex.Message); }
+        finally { _renderPictureBusy = false; }
     }
 }

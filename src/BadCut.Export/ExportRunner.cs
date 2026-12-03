@@ -8,7 +8,13 @@ using BadCut.Media;
 
 namespace BadCut.Export;
 
-public sealed record ExportProgress(double Fraction, double Speed, string Stage);
+public sealed record ExportProgress(double Fraction, double Speed, string Stage)
+{
+    /// <summary>The full numbers while FFmpeg renders (null during the other stages).</summary>
+    public RenderStats? Stats { get; init; }
+    /// <summary>The encoder doing the work, e.g. "NVIDIA NVENC (h264_nvenc)".</summary>
+    public string? Encoder { get; init; }
+}
 
 public sealed class ExportResult
 {
@@ -136,8 +142,9 @@ public static class ExportRunner
             foreach (var w in plan.Warnings) log.AppendLine("WARNING: " + w);
 
             double total = Flicks.ToSeconds(plan.Duration);
+            double fps = !prof.HasVideo ? 0 : (prof.FrameRate != null && Rational.TryParse(prof.FrameRate, out var fr) ? fr : job.Snapshot.Settings.FrameRate).ToDouble();
             var stderr = new StringBuilder();
-            int exit = await RunWithProgressAsync(tools.FfmpegPath, args, total, progress, stderr, ct).ConfigureAwait(false);
+            int exit = await RunWithProgressAsync(tools.FfmpegPath, args, new RenderStatsTracker(total, fps), plan.EncoderDescription, progress, stderr, ct).ConfigureAwait(false);
             log.AppendLine("FFmpeg output:").AppendLine(stderr.ToString());
 
             if (ct.IsCancellationRequested) throw new OperationCanceledException();
@@ -200,8 +207,10 @@ public static class ExportRunner
         }
     }
 
-    private static async Task<int> RunWithProgressAsync(string exe, List<string> args, double totalSeconds, IProgress<ExportProgress>? progress, StringBuilder stderr, CancellationToken ct)
+    private static async Task<int> RunWithProgressAsync(string exe, List<string> args, RenderStatsTracker tracker, string encoder,
+        IProgress<ExportProgress>? progress, StringBuilder stderr, CancellationToken ct)
     {
+        var clock = Stopwatch.StartNew();
         var psi = new ProcessStartInfo(exe)
         {
             RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
@@ -218,16 +227,18 @@ public static class ExportRunner
             while ((line = await proc.StandardError.ReadLineAsync().ConfigureAwait(false)) != null)
                 lock (stderr) { if (stderr.Length < 200_000) stderr.AppendLine(line); }
         });
-        double speed = 0;
+        // -progress writes blocks of key=value lines, each ending with "progress=continue" (or "end").
+        var block = new Dictionary<string, string>();
         string? l;
         while ((l = await proc.StandardOutput.ReadLineAsync().ConfigureAwait(false)) != null)
         {
             int eq = l.IndexOf('=');
             if (eq < 0) continue;
-            string key = l[..eq], val = l[(eq + 1)..].Trim();
-            if (key == "speed" && double.TryParse(val.TrimEnd('x'), NumberStyles.Float, CultureInfo.InvariantCulture, out var sp)) speed = sp;
-            if (key == "out_time_us" && long.TryParse(val, out var us) && totalSeconds > 0)
-                progress?.Report(new ExportProgress(Math.Clamp(us / 1e6 / totalSeconds, 0, 1), speed, "Rendering…"));
+            string key = l[..eq].Trim(), val = l[(eq + 1)..].Trim();
+            block[key] = val;
+            if (key != "progress") continue;
+            var stats = tracker.Update(clock.Elapsed, block);
+            progress?.Report(new ExportProgress(stats.Fraction, stats.Speed, "Rendering…") { Stats = stats, Encoder = encoder });
         }
         await errTask.ConfigureAwait(false);
         await proc.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);

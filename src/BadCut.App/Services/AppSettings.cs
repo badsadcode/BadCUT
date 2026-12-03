@@ -19,6 +19,8 @@ public sealed class AppSettings
     public bool SnapEnabled { get; set; } = true;
     public bool RippleEnabled { get; set; }
     public bool RippleAllTracks { get; set; } = true;
+    /// <summary>Render window: draw the frame being rendered.</summary>
+    public bool ShowRenderPicture { get; set; } = true;
     /// <summary>Where the pop-out preview window was last (WPF units); null = never opened.</summary>
     public WindowBounds? PreviewWindow { get; set; }
 

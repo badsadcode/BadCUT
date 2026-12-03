@@ -250,3 +250,20 @@ same points: preview vs export went from 0.02 to 0.000015 (−81 dB), for duckin
 
 **Checked:** on Nerah with Ambient_Theme on the Music track: 3 stretches of voice found (52 of 55 s, she talks a lot),
 the dips visible on the clip, live playback 244/246 frames, 0 underruns.
+
+## #17 — 2026-12-03 · "All the nerd numbers"
+
+**Built:** Tom's render window (from his Vegas wishlist). It opens when a render starts: big percentage, elapsed,
+time left, the clock time it'll finish, speed (× real time), frame N of M, average fps and fps right now, file size,
+projected final size, bitrate, duplicated/dropped frames, the encoder. "Show the frame being rendered" (remembered)
+draws the part being rendered. Hide keeps rendering (click the status bar to bring it back); at the end it offers
+Show in Explorer and Play instead of a message box.
+
+**How:** FFmpeg's -progress already sends all of it in blocks; BadCUT used to read two keys. A RenderStatsTracker now
+reads whole blocks. Time left blends the average since the start with the last 10 s, so a heavy stretch of the
+timeline moves the estimate quickly (tested: a 4× slowdown halfway). The live picture is drawn by the GPU compositor
+from the job's own snapshot (same picture as the export within ~1 level), small and at most ~3 per second, so the
+encoder doesn't notice; it isn't read back from the encoder.
+
+**Checked:** Nerah ducking, 1080p60 x264 "slow": 3,332 frames in 22 s (2.5× real time); 7 s in, it predicted 17:48:15,
+it finished at 17:48:11. Found on the way: a second BadCUT instance recovers the first one's autosave (on the roadmap).

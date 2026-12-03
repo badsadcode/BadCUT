@@ -13,7 +13,7 @@ change) · ~~auto-ducking~~ ✅ (music dips under voice) · offline auto-caption
 (per clip and per track: blur, sharpen, LUT, vignette, glow, shake). Remaining M2 steps fit in between as needed.
 
 **Requested by Tom (2026-12-03, from Vegas screenshots):**
-- **Render window with the nerd numbers:** elapsed, estimated time left and finish time (clock), average and current
+- ✅ **Render window with the nerd numbers** (done 2026-12-03): elapsed, estimated time left and finish time (clock), average and current
   render fps, speed (× real time), frame N of M, current bitrate and file size, encoder used. Optional live picture of
   the frame being rendered (toggle, off when it would slow the render).
 - **Event Pan/Crop:** crop and frame a clip on a canvas (drag the frame, keep aspect), keyframeable.
@@ -21,6 +21,9 @@ change) · ~~auto-ducking~~ ✅ (music dips under voice) · offline auto-caption
   move and step through keyframes of every parameter, including colours.
 - **Custom export settings:** a "Customize" page per template (frame size, rate, profile, bitrate mode and rates,
   two-pass, keyframe interval, audio format) and saving it as your own template.
+
+**Known bug (found 2026-12-03):** opening a second BadCUT while one is running "recovers" the first one's autosave
+as if it had crashed. Recovery should skip autosaves that belong to a running instance (lock file per session).
 
 **Ideas list:** track volume/pan envelopes · audio track FX (EQ, compressor, gate) · Event Pan/Crop window · nested
 projects · silence removal / jump cuts · beat markers on music · Shorts safe-zone overlay · speed ramps, freeze frame,
