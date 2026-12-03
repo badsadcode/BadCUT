@@ -39,6 +39,7 @@ public sealed class MediaFixture : IDisposable
 
     public MediaFixture()
     {
+        Core.Model.TitleRasterizer.Current ??= new Text.WpfTitleRasterizer();    // as the app does: titles drawn by the shared renderer
         Tools = FfmpegTools.TryLocate();
         if (Tools == null)
         {

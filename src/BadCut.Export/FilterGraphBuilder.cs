@@ -411,7 +411,19 @@ public static class FilterGraphBuilder
     {
         var sb = new StringBuilder();
         long durWithPad = c.Duration + p.FrameDuration;
-        if (c.Kind == ClipKind.Title)
+        if (c.Kind == ClipKind.Title && TitleRasterizer.Current is { } rasterizer)
+        {
+            // The shared title renderer (the GPU preview draws the very same picture), handed over as a still PNG.
+            var title = c.Title ?? new TitleSettings();
+            Directory.CreateDirectory(workDir);
+            string png = Path.Combine(workDir, $"title_{c.Id:N}_{W}x{H}.png");
+            var img = rasterizer.Render(title, W, H);
+            PngWriter.WriteBgra(png, img.Width, img.Height, img.Bgra);
+            int idx = inputIndex();
+            addInput(["-loop", "1", "-framerate", fps.ToString(), "-t", Sec(durWithPad), "-i", png]);
+            sb.Append($"[{idx}:v]format=rgba,setpts=PTS-STARTPTS");
+        }
+        else if (c.Kind == ClipKind.Title)
         {
             int idx = inputIndex();
             addInput(["-f", "lavfi", "-i", $"color=c=black@0:s={W}x{H}:r={fps}:d={Sec(durWithPad)},format=rgba"]);   // see note on base

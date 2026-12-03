@@ -15,6 +15,7 @@ public partial class App : Application
         AppDomain.CurrentDomain.UnhandledException += (_, a) => Log("FATAL", a.ExceptionObject?.ToString() ?? "unknown");
         TaskScheduler.UnobservedTaskException += (_, a) => { Log("TASK", a.Exception.ToString()); a.SetObserved(); };
         base.OnStartup(e);
+        Core.Model.TitleRasterizer.Current = new Text.WpfTitleRasterizer();   // titles: Windows' text engine, for preview and export
         var win = new MainWindow();
         MainWindow = win;
         if (e.Args.Length >= 2 && e.Args[0] == "--smoke-test")

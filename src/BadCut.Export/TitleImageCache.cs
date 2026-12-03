@@ -36,6 +36,7 @@ public sealed class TitleImageCache
 
     private byte[]? Render(TitleSettings title, int width, int height)
     {
+        if (TitleRasterizer.Current is { } shared) return shared.Render(title, width, height).Bgra;      // same picture as the export
         // Exactly the exporter's title chain: transparent canvas → yuva444p → drawtext (scaled to this height) → the
         // yuva420p every layer passes through. Then to BGRA, precisely (see FilterGraphBuilder.SwsPrecision).
         string drawtext = TitleRenderer.DrawText(title, _workDir, height / 1080.0);

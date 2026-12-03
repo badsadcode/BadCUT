@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
@@ -22,5 +22,6 @@
     <ProjectReference Include="..\..\src\BadCut.Decode\BadCut.Decode.csproj" />
     <ProjectReference Include="..\..\src\BadCut.Gpu\BadCut.Gpu.csproj" />
     <ProjectReference Include="..\..\src\BadCut.Playback\BadCut.Playback.csproj" />
+    <ProjectReference Include="..\..\src\BadCut.Text\BadCut.Text.csproj" />
   </ItemGroup>
 </Project>

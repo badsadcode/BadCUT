@@ -24,6 +24,31 @@ public sealed class TitleSettings
     public double VerticalAnchor { get; set; } = 0.5;
     public string? BackgroundColor { get; set; }
 
+    // ---- layout (sizes are pixels of a 1080-line frame)
+    /// <summary>Horizontal placement of the text block: 0 = left edge, 0.5 = centre, 1 = right edge.</summary>
+    public double HorizontalAnchor { get; set; } = 0.5;
+    public TextAlign Align { get; set; } = TextAlign.Center;
+    public bool Italic { get; set; }
+    /// <summary>Extra space between letters (px; negative = tighter).</summary>
+    public double LetterSpacing { get; set; }
+    /// <summary>Line height as a multiple of the font's own.</summary>
+    public double LineSpacing { get; set; } = 1.0;
+
+    // ---- look
+    /// <summary>Second fill colour: a top-to-bottom gradient from Color to this (null = solid).</summary>
+    public string? Color2 { get; set; }
+    public string ShadowColor { get; set; } = "#000000";
+    public double ShadowOpacity { get; set; } = 0.6;
+    public double ShadowDistance { get; set; } = 4.2;
+    /// <summary>Direction the shadow falls, degrees (45 = down-right).</summary>
+    public double ShadowAngle { get; set; } = 45;
+    public double ShadowBlur { get; set; }
+    /// <summary>Glow around the letters (null = none).</summary>
+    public string? GlowColor { get; set; }
+    public double GlowSize { get; set; } = 14;
+    public double BoxPadding { get; set; } = 24;
+    public double BoxRadius { get; set; }
+
     public TitleSettings Clone() => (TitleSettings)MemberwiseClone();
 }
 

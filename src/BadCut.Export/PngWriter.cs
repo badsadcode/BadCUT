@@ -27,6 +27,33 @@ public static class PngWriter
         Chunk(f, "IEND", []);
     }
 
+    /// <summary>8-bit RGBA PNG from straight-alpha BGRA pixels (title images for the export graph).</summary>
+    public static void WriteBgra(string path, int width, int height, byte[] bgra)
+    {
+        using var f = File.Create(path);
+        f.Write([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+        var ihdr = new byte[13];
+        BE(ihdr, 0, width); BE(ihdr, 4, height);
+        ihdr[8] = 8; ihdr[9] = 6;                                   // 8-bit, RGBA
+        Chunk(f, "IHDR", ihdr);
+        using var raw = new MemoryStream();
+        using (var z = new ZLibStream(raw, CompressionLevel.Fastest, leaveOpen: true))
+        {
+            var row = new byte[width * 4 + 1];
+            for (int y = 0; y < height; y++)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    int i = (y * width + x) * 4;
+                    row[1 + x * 4] = bgra[i + 2]; row[2 + x * 4] = bgra[i + 1]; row[3 + x * 4] = bgra[i]; row[4 + x * 4] = bgra[i + 3];
+                }
+                z.Write(row);
+            }
+        }
+        Chunk(f, "IDAT", raw.ToArray());
+        Chunk(f, "IEND", []);
+    }
+
     private static void Chunk(Stream f, string type, byte[] data)
     {
         var len = new byte[4];
