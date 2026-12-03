@@ -8,7 +8,8 @@
     <Version>0.5.0</Version>
     <Company>Bad Ideas Works</Company>
     <Product>BadCUT</Product>
-    <Copyright>Bad Ideas Works</Copyright>
+    <Copyright>Copyright (C) 2026 Bad Ideas Works · GPL-3.0-or-later</Copyright>
+    <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
     <!-- Lets the WPF app compile on Linux CI/sandboxes; it still only RUNS on Windows. -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
   </PropertyGroup>

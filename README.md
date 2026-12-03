@@ -7,8 +7,11 @@ A Bad Ideas Works production — *where bad ideas receive suspiciously serious e
 
 ![BadCUT running on Windows (CI smoke-test screenshot)](docs/screenshot-windows.png)
 
-> **Status: Milestone 1 (alpha).** The full edit → save → reopen → export loop works on real media.
-> The real-time GPU preview engine is **not** built yet — see [What works today](#what-works-today) and the [roadmap](docs/ROADMAP.md).
+> **Status: v0.5.0 (alpha).** Edit, play in real time on the GPU, export. Titles, effects, captions and a gallery are in;
+> see [What works today](#what-works-today), the [roadmap](docs/ROADMAP.md) and [the story so far](docs/site/index.html).
+>
+> **Licence:** free software under the [GNU GPL v3 or later](LICENSE). The BadCUT name and logo stay with Bad Ideas Works
+> ([details](COPYRIGHT.md)).
 
 ## Download
 
@@ -86,3 +89,10 @@ docs/                  architecture, roadmap, user docs, devlog site
 ```
 
 More: [Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) · [Milestone 2 plan](docs/MILESTONE-2-PLAN.md) · [Shortcuts](docs/user/SHORTCUTS.md) · [Getting started](docs/user/GETTING-STARTED.md) · [Devlog](DEVLOG.md) · [Third-party notices](THIRD-PARTY-NOTICES.md)
+
+## Licence
+
+BadCUT is free software: you can use, study, share and change it under the terms of the
+[GNU General Public License, version 3 or later](LICENSE). If you share a changed version, it stays under the same
+licence and comes with its source. The **BadCUT** and **Bad Ideas Works** names and logos are not covered by the GPL:
+please give a modified version its own name ([COPYRIGHT.md](COPYRIGHT.md)). Copyright (C) 2026 Bad Ideas Works.

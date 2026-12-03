@@ -50,8 +50,10 @@ jobs:
         run: |
           dotnet publish src/BadCut.App/BadCut.App.csproj -c Release -r win-x64 --self-contained true -o out/BadCUT
           Copy-Item -Recurse "$env:RUNNER_TEMP/ffmpeg" out/BadCUT/ffmpeg
-          Copy-Item README.md, LICENSE, THIRD-PARTY-NOTICES.md out/BadCUT/
+          Copy-Item README.md, LICENSE, COPYRIGHT.md, THIRD-PARTY-NOTICES.md out/BadCUT/
           Copy-Item -Recurse docs/user out/BadCUT/Docs
+          # GPL: say exactly where this build's source is (BadCUT's commit; FFmpeg's is in ffmpeg/FFMPEG-SOURCE.txt).
+          "BadCUT source for this build: https://github.com/$env:GITHUB_REPOSITORY/tree/$env:GITHUB_SHA`nFFmpeg source: see ffmpeg/FFMPEG-SOURCE.txt`nLicence: GPL-3.0-or-later (LICENSE, COPYRIGHT.md)" | Set-Content -Encoding utf8 out/BadCUT/SOURCE.txt
 
       - name: Generate sample project (procedural CC0 media)
         shell: pwsh

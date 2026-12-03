@@ -72,6 +72,7 @@ generate a voice line via NoorVox · optional, opt-in AI assistant.
 ⬜ Validated HDR workflow
 
 ## Distribution checklist (before any public release)
-⬜ Choose BadCUT's own licence (currently "all rights reserved"). Needed before sharing a build even with a friend: the build loads GPL FFmpeg in-process; putting BadCUT under the GPL is the simple route
-⬜ Decide GPL vs LGPL FFmpeg build and fulfil its obligations (see THIRD-PARTY-NOTICES.md). **More pressing since M2:** the FFmpeg DLLs are now loaded in-process for decoding
+✅ BadCUT's licence: **GPL-3.0-or-later** (Tom, 2026-12-03). Name and logo stay with Bad Ideas Works (COPYRIGHT.md)
+✅ FFmpeg: keep the GPL build (x264/x265 included); obligations listed in THIRD-PARTY-NOTICES.md
+✅ Release zips carry SOURCE.txt (this build's commit) next to ffmpeg/FFMPEG-SOURCE.txt, plus LICENSE and COPYRIGHT.md
 ⬜ Code signing, installer (optional — the zip already works)

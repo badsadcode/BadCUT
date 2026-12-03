@@ -1,5 +1,8 @@
 # Third-party notices
 
+BadCUT itself is licensed under the **GNU GPL, version 3 or later** (see `LICENSE` and `COPYRIGHT.md`). Everything
+below keeps its own licence; all of them are compatible with distributing BadCUT under the GPL.
+
 ## FFmpeg (bundled in release builds, `ffmpeg/` folder)
 
 Release zips include an unmodified **GPL** build of FFmpeg from <https://github.com/BtbN/FFmpeg-Builds>
@@ -8,13 +11,12 @@ Release zips include an unmodified **GPL** build of FFmpeg from <https://github.
 * BadCUT runs FFmpeg as **separate executables** (`ffmpeg.exe`, `ffprobe.exe`) for probing and export, **and** (since
   Milestone 2) loads FFmpeg's **shared libraries** (`avcodec-63.dll` etc.) into its own process for real-time decoding
   (`BadCut.Decode`, via FFmpeg.AutoGen). Loading a **GPL** FFmpeg build in-process means a distributed BadCUT is a
-  combined work for GPL purposes. That makes the licensing decision below more pressing: either release BadCUT under a
-  GPL-compatible licence, or load an **LGPL** FFmpeg build for in-process decoding (decoding needs no GPL parts).
+  combined work for GPL purposes. **Settled (2026-12-03): BadCUT is GPL-3.0-or-later**, so shipping the GPL build
+  (FFmpeg's GPL build is GPLv3-compatible) is fine.
 * FFmpeg source code is available from <https://ffmpeg.org> and the build scripts from the BtbN repository above.
-* The GPL build includes x264/x265 (GPL). Shipping it is fine alongside BadCUT, but **before any public/commercial
-  distribution** decide between (a) keeping the GPL build and honouring the GPL source-offer obligations for it, or
-  (b) switching to an LGPL build (loses the x264/x265 software encoders; hardware encoders and others remain).
-  This is tracked in docs/ROADMAP.md.
+* The GPL build includes x264/x265 (GPL). We keep it. Obligations when distributing a build: include the licence texts
+  (`LICENSE`, `ffmpeg/FFMPEG-LICENSE.txt`) and make the corresponding source available: BadCUT's is this repository at the
+  matching commit; FFmpeg's is the exact upstream release named in `ffmpeg/FFMPEG-SOURCE.txt` plus BtbN's build scripts.
 * Codec patents (H.264/HEVC/AAC) are a separate question from copyright licences; get advice before commercial distribution.
 
 ## whisper.cpp and Whisper models (auto-captions, optional `whisper/` folder)
