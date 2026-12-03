@@ -35,11 +35,15 @@ public static class EncoderCapabilities
         new("png", VideoCodecFamily.Png, false, "CPU"),
     ];
 
-    private static IReadOnlyList<EncoderStatus>? _cache;
+    // Two caches: an answer where hardware encoders were really tried, and a quick one where they weren't. The quick one
+    // must never answer a "test hardware" request: it lists GPU encoders as working without trying them, so an export
+    // after a hardware-off export picked NVENC on a PC without NVIDIA and failed (CI caught it).
+    private static IReadOnlyList<EncoderStatus>? _cache, _untested;
 
     public static async Task<IReadOnlyList<EncoderStatus>> DetectAsync(FfmpegTools tools, bool testHardware = true, CancellationToken ct = default)
     {
-        if (_cache != null) return _cache;
+        if (_cache != null) return _cache;                     // tested answers serve both kinds of request
+        if (!testHardware && _untested != null) return _untested;
         var r = await tools.RunFfmpegAsync(["-hide_banner", "-encoders"], ct).ConfigureAwait(false);
         var listed = new HashSet<string>(r.StdOut.Split('\n').Select(l => l.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries)).Where(p => p.Length >= 2).Select(p => p[1]));
         var result = new List<EncoderStatus>();
@@ -49,7 +53,7 @@ public static class EncoderCapabilities
             if (!e.IsHardware || !testHardware) { result.Add(new(e, true, null)); continue; }
             result.Add(await TestEncoderAsync(tools, e, ct).ConfigureAwait(false));
         }
-        _cache = result;
+        if (testHardware) _cache = result; else _untested = result;
         return result;
     }
 
@@ -96,5 +100,5 @@ public static class EncoderCapabilities
         return anyHw != null ? (anyHw.Encoder, $"Hardware: {anyHw.Encoder.Vendor} (no software encoder in this build)") : (null, $"No working encoder for {family}");
     }
 
-    public static void ResetCache() => _cache = null;
+    public static void ResetCache() { _cache = null; _untested = null; }
 }
