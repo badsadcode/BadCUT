@@ -17,15 +17,34 @@ public static class ColorSwatches
 
     private static Brush BrushOf(string hex)
     {
+        // "#RRGGBBAA" (FFmpeg / title order) → WPF's "#AARRGGBB".
+        if (hex.Length == 9 && hex[0] == '#') hex = "#" + hex[7..9] + hex[1..7];
         try { var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)); b.Freeze(); return b; }
         catch { return Brushes.Gray; }
     }
 
     /// <summary>A wrap panel of swatches; <paramref name="pick"/> gets the chosen "#RRGGBB" (current one outlined).</summary>
-    public static WrapPanel Panel(string? current, Action<string> pick, Func<string?>? custom = null)
+    public static WrapPanel Panel(string? current, Action<string> pick, Func<string?>? custom = null) => Panel(Colors, current, pick, custom);
+
+    /// <summary>Colours for text: white, black, greys, warm and cool brights.</summary>
+    public static readonly (string Hex, string Name)[] TextColors =
+    [
+        ("#FFFFFF", "White"), ("#D8D8E0", "Light grey"), ("#6B6B78", "Grey"), ("#000000", "Black"),
+        ("#FFD27A", "Gold"), ("#FFB020", "Amber"), ("#FF5A5A", "Red"), ("#FF5AA0", "Pink"),
+        ("#B07CFF", "Violet"), ("#5B8CFF", "Blue"), ("#4CB8E0", "Cyan"), ("#4CC870", "Green"), ("#E8E04C", "Yellow"),
+    ];
+
+    /// <summary>Box colours (with transparency, FFmpeg-style #RRGGBBAA).</summary>
+    public static readonly (string Hex, string Name)[] BoxColors =
+    [
+        ("#000000B0", "Black, see-through"), ("#000000FF", "Black"), ("#FFFFFFD0", "White"), ("#1E1E28E0", "Graphite"),
+        ("#8B6CFFD0", "Violet"), ("#E05B6CD0", "Red"), ("#3FBF9FD0", "Teal"), ("#E0B84CE0", "Yellow"),
+    ];
+
+    public static WrapPanel Panel((string Hex, string Name)[] colors, string? current, Action<string> pick, Func<string?>? custom = null)
     {
         var wrap = new WrapPanel { Margin = new Thickness(0, 2, 0, 2) };
-        foreach (var (hex, name) in Colors)
+        foreach (var (hex, name) in colors)
         {
             bool on = string.Equals(hex, current, StringComparison.OrdinalIgnoreCase);
             var b = new Button
@@ -47,10 +66,10 @@ public static class ColorSwatches
     }
 
     /// <summary>"#RRGGBB" from user input ("e0884c", "#E0884C"), or null if it isn't a colour.</summary>
-    public static string? Normalize(string? input)
+    public static string? Normalize(string? input, bool allowAlpha = false)
     {
         var s = input?.Trim().TrimStart('#') ?? "";
-        return s.Length == 6 && s.All(Uri.IsHexDigit) ? "#" + s.ToUpperInvariant() : null;
+        return (s.Length == 6 || allowAlpha && s.Length == 8) && s.All(Uri.IsHexDigit) ? "#" + s.ToUpperInvariant() : null;
     }
 
     private static readonly ControlTemplate SwatchTemplate = MakeTemplate();

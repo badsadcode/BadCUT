@@ -67,7 +67,7 @@ public sealed class InspectorPanel : ScrollViewer
     private string CurrentKey()
     {
         var c = _s.PrimaryClip;
-        if (c != null) return $"clip:{c.Id}:{c.Kind}:{_s.Sequence.FindTrackOf(c)?.Kind}:{string.Join(",", c.Effects.Select(e => $"{e.Id:N}{e.Enabled}{e.File}"))}:{c.FadeInCurve}{c.FadeOutCurve}{c.FadeCurve}";
+        if (c != null) return $"clip:{c.Id}:{c.Kind}:{_s.Sequence.FindTrackOf(c)?.Kind}:{string.Join(",", c.Effects.Select(e => $"{e.Id:N}{e.Enabled}{e.File}"))}:{c.FadeInCurve}{c.FadeOutCurve}{c.FadeCurve}:{(c.Title is { } tt ? $"{tt.Color2 != null}{tt.OutlineWidth > 0}{tt.Shadow}{tt.GlowColor != null}{tt.BackgroundColor != null}{tt.Bold}{tt.Italic}{tt.Align}{tt.Color}{tt.Color2}{tt.OutlineColor}{tt.ShadowColor}{tt.GlowColor}{tt.BackgroundColor}" : "")}";
         if (_s.SelectedTrackId is Guid t && _s.Sequence.FindTrack(t) is { } tr) return $"track:{t}:{tr.Kind}:{tr.Color}";
         return "project";
     }
@@ -379,38 +379,104 @@ public sealed class InspectorPanel : ScrollViewer
 
     private void BuildTitle(Guid id, Clip clip)
     {
-        Section("Title", null);
         var t = clip.Title ?? new TitleSettings();
+        TitleSettings T(Project p) => C(p, id).Title ??= new TitleSettings();
+        TitleSettings? Now() => Get(id)?.Title;
+        void Set(string label, Action<TitleSettings> change) => _s.Execute(label, p => change(T(p)));
+        void Live(string label, double min, double max, Func<TitleSettings, double> get, Action<TitleSettings, double> set, int digits = 1) =>
+            Slider1(label, min, max, () => Now() is { } x ? get(x) : min, v => set(T(_s.Project), Math.Round(v, digits)), "Title: " + label);
+        void Colours(string label, (string Hex, string Name)[] palette, Func<TitleSettings, string?> get, Action<TitleSettings, string> set, bool alpha = false)
+        {
+            var row = Row(label);
+            row.Children.Add(Place(ColorSwatches.Panel(palette, get(t), hex => Set("Title: " + label, x => set(x, hex)),
+                () => ColorSwatches.Normalize(Dialogs.InputDialog.Ask(Window.GetWindow(this), label, alpha ? "Colour as hex (RRGGBB, or RRGGBBAA with transparency):" : "Colour as hex (RRGGBB):", get(t)?.TrimStart('#') ?? ""), alpha)), 1, 3));
+        }
+
+        Section("Text", null);
         var text = new TextBox { Text = t.Text, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 60, VerticalContentAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 6) };
-        text.LostFocus += (_, _) => { if (Get(id)?.Title?.Text != text.Text) _s.Execute("Title text", p => { var c = C(p, id); c.Title ??= new(); c.Title.Text = text.Text; c.Name = text.Text.Split('\n')[0]; }); };
+        text.LostFocus += (_, _) => { if (Now()?.Text != text.Text) _s.Execute("Title text", p => { T(p).Text = text.Text; C(p, id).Name = text.Text.Split('\n')[0]; }); };
         _body.Children.Add(text);
         var fontRow = Row("Font");
         var fonts = FontPicker.Create(t.FontFamily);
-        fonts.SelectionChanged += (_, _) =>
-        {
-            if (fonts.SelectedItem is not FontPicker.Choice f || f.Name == Get(id)?.Title?.FontFamily) return;
-            _s.Execute("Title font", p => { var ts = C(p, id).Title!; ts.FontFamily = f.Name; ts.FontFile = FontPicker.FileFor(f.Name, ts.Bold); });
-        };
+        fonts.SelectionChanged += (_, _) => { if (fonts.SelectedItem is FontPicker.Choice f && f.Name != Now()?.FontFamily) Set("Title font", x => x.FontFamily = f.Name); };
         fontRow.Children.Add(Place(fonts, 1, 3));
-        Slider1("Size", 8, 400, () => Get(id)?.Title?.FontSize ?? 96, v => C(_s.Project, id).Title!.FontSize = Math.Round(v), "Title size");
-        Slider1("Vertical position", 0, 1, () => Get(id)?.Title?.VerticalAnchor ?? 0.5, v => C(_s.Project, id).Title!.VerticalAnchor = Math.Round(v, 3), "Title position");
-        Slider1("Outline", 0, 20, () => Get(id)?.Title?.OutlineWidth ?? 0, v => C(_s.Project, id).Title!.OutlineWidth = Math.Round(v, 1), "Title outline");
-        TextRow("Colour (#RRGGBB)", () => Get(id)?.Title?.Color ?? "#FFFFFF", v => _s.Execute("Title colour", p => C(p, id).Title!.Color = v));
-        TextRow("Box colour", () => Get(id)?.Title?.BackgroundColor ?? "", v => _s.Execute("Title box", p => C(p, id).Title!.BackgroundColor = string.IsNullOrWhiteSpace(v) ? null : v));
-        Check("Bold", () => Get(id)?.Title?.Bold ?? true, v => _s.Execute("Title bold", p => { var ts = C(p, id).Title!; ts.Bold = v; ts.FontFile = FontPicker.FileFor(ts.FontFamily, v); }));
-        Check("Drop shadow", () => Get(id)?.Title?.Shadow ?? true, v => _s.Execute("Title shadow", p => C(p, id).Title!.Shadow = v));
-        var presets = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+        Live("Size", 8, 400, x => x.FontSize, (x, v) => x.FontSize = v, 0);
+        var style = Row("Style");
+        var styleBar = new StackPanel { Orientation = Orientation.Horizontal };
+        ToggleButton Toggle(string content, string tip, bool on, Action<bool> set, FontWeight? weight = null, FontStyle? italic = null)
+        {
+            var b = new ToggleButton { Content = new TextBlock { Text = content, FontWeight = weight ?? FontWeights.Normal, FontStyle = italic ?? FontStyles.Normal }, IsChecked = on, ToolTip = tip, MinWidth = 30, Height = 26, Margin = new Thickness(0, 0, 4, 0) };
+            b.Click += (_, _) => set(b.IsChecked == true);
+            styleBar.Children.Add(b);
+            return b;
+        }
+        Toggle("B", "Bold", t.Bold, v => Set("Title bold", x => x.Bold = v), weight: FontWeights.Bold);
+        Toggle("I", "Italic", t.Italic, v => Set("Title italic", x => x.Italic = v), italic: FontStyles.Italic);
+        styleBar.Children.Add(new Border { Width = 10 });
+        foreach (var (a, glyph, tip) in new[] { (TextAlign.Left, "\uE8E4", "Align left"), (TextAlign.Center, "\uE8E3", "Centre"), (TextAlign.Right, "\uE8E2", "Align right") })
+        {
+            var b = new ToggleButton { Content = new TextBlock { Text = glyph, Style = (Style)FindResource("Icon"), FontSize = 12 }, IsChecked = t.Align == a, ToolTip = tip, MinWidth = 30, Height = 26, Margin = new Thickness(0, 0, 4, 0) };
+            var align = a;
+            b.Click += (_, _) => Set("Title alignment", x => x.Align = align);
+            styleBar.Children.Add(b);
+        }
+        style.Children.Add(Place(styleBar, 1, 3));
+        Live("Letter spacing", -20, 80, x => x.LetterSpacing, (x, v) => x.LetterSpacing = v);
+        Live("Line spacing", 0.5, 3, x => x.LineSpacing, (x, v) => x.LineSpacing = v, 2);
+
+        Section("Position", null);
+        Live("Horizontal", 0, 1, x => x.HorizontalAnchor, (x, v) => x.HorizontalAnchor = v, 3);
+        Live("Vertical", 0, 1, x => x.VerticalAnchor, (x, v) => x.VerticalAnchor = v, 3);
+        _body.Children.Add(Note("0 = left / top edge, 1 = right / bottom edge. Transform › Position X/Y moves the whole title too (keyframeable).", "TextFaint"));
+
+        Section("Fill & outline", null);
+        Colours("Colour", ColorSwatches.TextColors, x => x.Color, (x, v) => x.Color = v);
+        Check("Gradient", () => Now()?.Color2 != null, v => Set(v ? "Title gradient on" : "Title gradient off", x => x.Color2 = v ? (x.Color2 ?? "#FF5AA0") : null));
+        if (t.Color2 != null) Colours("Gradient to", ColorSwatches.TextColors, x => x.Color2, (x, v) => x.Color2 = v);
+        Live("Outline", 0, 20, x => x.OutlineWidth, (x, v) => x.OutlineWidth = v);
+        if (t.OutlineWidth > 0) Colours("Outline colour", ColorSwatches.TextColors, x => x.OutlineColor, (x, v) => x.OutlineColor = v);
+
+        Section("Shadow", null);
+        Check("Drop shadow", () => Now()?.Shadow ?? true, v => Set(v ? "Title shadow on" : "Title shadow off", x => x.Shadow = v));
+        if (t.Shadow)
+        {
+            Colours("Shadow colour", ColorSwatches.TextColors, x => x.ShadowColor, (x, v) => x.ShadowColor = v);
+            Live("Strength", 0, 1, x => x.ShadowOpacity, (x, v) => x.ShadowOpacity = v, 2);
+            Live("Distance", 0, 60, x => x.ShadowDistance, (x, v) => x.ShadowDistance = v);
+            Live("Direction (°)", -180, 180, x => x.ShadowAngle, (x, v) => x.ShadowAngle = v, 0);
+            Live("Softness", 0, 40, x => x.ShadowBlur, (x, v) => x.ShadowBlur = v);
+        }
+
+        Section("Glow", null);
+        Check("Glow", () => Now()?.GlowColor != null, v => Set(v ? "Title glow on" : "Title glow off", x => x.GlowColor = v ? (x.GlowColor ?? "#FFD27A") : null));
+        if (t.GlowColor != null)
+        {
+            Colours("Glow colour", ColorSwatches.TextColors, x => x.GlowColor, (x, v) => x.GlowColor = v);
+            Live("Glow size", 1, 60, x => x.GlowSize, (x, v) => x.GlowSize = v);
+        }
+
+        Section("Box", null);
+        Check("Box behind the text", () => Now()?.BackgroundColor != null, v => Set(v ? "Title box on" : "Title box off", x => x.BackgroundColor = v ? (x.BackgroundColor ?? "#000000B0") : null));
+        if (t.BackgroundColor != null)
+        {
+            Colours("Box colour", ColorSwatches.BoxColors, x => x.BackgroundColor, (x, v) => x.BackgroundColor = v, alpha: true);
+            Live("Padding", 0, 120, x => x.BoxPadding, (x, v) => x.BoxPadding = v, 0);
+            Live("Rounded corners", 0, 80, x => x.BoxRadius, (x, v) => x.BoxRadius = v, 0);
+        }
+
+        var presets = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
         void Preset(string name, Action<TitleSettings> apply)
         {
             var b = new Button { Content = name, Style = (Style)FindResource("SecondaryButton"), Margin = new Thickness(0, 0, 4, 4), Padding = new Thickness(8, 2, 8, 2) };
-            b.Click += (_, _) => _s.Execute("Title preset: " + name, p => apply(C(p, id).Title!));
+            b.Click += (_, _) => Set("Title preset: " + name, apply);
             presets.Children.Add(b);
         }
-        Preset("Centered", s => { s.VerticalAnchor = 0.5; s.FontSize = 110; s.BackgroundColor = null; });
-        Preset("Lower third", s => { s.VerticalAnchor = 0.85; s.FontSize = 54; s.BackgroundColor = "#000000AA"; s.Bold = true; });
-        Preset("Credits", s => { s.VerticalAnchor = 0.5; s.FontSize = 44; s.Bold = false; s.BackgroundColor = null; });
+        Preset("Centered", s => { s.VerticalAnchor = 0.5; s.HorizontalAnchor = 0.5; s.FontSize = 110; s.BackgroundColor = null; s.Align = TextAlign.Center; });
+        Preset("Lower third", s => { s.VerticalAnchor = 0.85; s.HorizontalAnchor = 0.08; s.Align = TextAlign.Left; s.FontSize = 54; s.BackgroundColor = "#000000AA"; s.BoxRadius = 10; s.Bold = true; });
+        Preset("Credits", s => { s.VerticalAnchor = 0.5; s.FontSize = 44; s.Bold = false; s.BackgroundColor = null; s.LineSpacing = 1.3; });
+        Preset("Neon", s => { s.Color = "#FFFFFF"; s.GlowColor = "#FF5AA0"; s.GlowSize = 18; s.Shadow = false; s.BackgroundColor = null; });
+        Preset("Gold", s => { s.Color = "#FFE9A8"; s.Color2 = "#C8902A"; s.OutlineWidth = 2; s.OutlineColor = "#3A2408"; s.Shadow = true; s.ShadowBlur = 10; s.ShadowDistance = 6; });
         _body.Children.Add(presets);
-        _body.Children.Add(Note("Title animation presets: use Opacity / Position / Scale keyframes for now.", "TextFaint"));
     }
 
     private void BuildTrack(Track track)
