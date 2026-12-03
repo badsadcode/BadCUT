@@ -355,3 +355,27 @@ to a null output, pass 2 writes the file; the render window shows "Pass 1 of 2 /
 **Fixed on the way:** with Advanced open the dialog was taller than the Dell monitor and Render fell off the bottom.
 The settings scroll now, the buttons are pinned below them, and the window fits the monitor it's on (sizes and scaling
 differ per monitor). The Advanced header was invisible (default black text on the dark theme).
+
+## #24 — 2026-12-03 · "She said it, now it's written"
+
+**Built:** offline auto-captions. Tools › Auto-captions (Ctrl+Shift+T): tick the speech tracks, pick the language
+(or auto-detect), short captions for vertical or one-line for 16:9, whole timeline or the selection, and "spell these
+right". The voice tracks are mixed alone by the live mixer, streamed to a 16 kHz mono WAV (own windowed-sinc
+decimation, so an hour needs no more memory than a second), whisper.cpp transcribes it with a time per word, and
+BadCUT groups the words into captions: cut at sentence ends, pauses and the length limit, at the last comma rather
+than mid-phrase, and a balancing pass turns "full line + stub" into even halves. Your spellings are enforced after
+recognition ("Bad Cut" → "BadCUT"). Captions land as Title clips on a "Captions" track on top, so the GPU preview,
+export, trimming and the Inspector all work on them already. File › Export / Import captions (SRT).
+
+**Engine:** whisper.cpp b5907 CPU build + ggml-large-v3-turbo-q5_0 (Tom's OK; both checksum-verified, kept out of git
+in .whisper/). Nerah's 55 s: 20 captions in 18 s on the CPU, English auto-detected:
+"Welcome to BadCUT by Bad Ideas Works, / where bad ideas receive / suspiciously serious engineering."
+
+**Found on the way:** whisper-cli reads its command line in the ANSI code page, so a path with "ë" or an emoji (or a
+Polish user name in C:\Users) arrived mangled ("M?dia ??"). It now runs in the audio's folder with plain relative
+names, and the model goes by its 8.3 short path when needed; the test runs through "Mëdia 🎞" on purpose.
+Sentence starts after silence come ~0.5 s early (whisper's word timing); a later refinement can snap them to the voice
+onset with the auto-duck level meter. 120 captions export fine (2.8 s for 6 s of 640×360).
+
+**Not yet:** a one-click download of the engine in the app (today: a "whisper" folder next to BadCUT), the optional
+CUDA engine, and a caption style editor (the style is one preset; any caption can be restyled in the Inspector).

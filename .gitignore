@@ -7,3 +7,6 @@ artifacts/
 *.badcut.autosave
 # Local FFmpeg shared build for development (build/get-ffmpeg.ps1 -Destination .ffmpeg)
 .ffmpeg/
+
+# Local whisper.cpp build + speech model for development (auto-captions)
+.whisper/

@@ -21,6 +21,9 @@ public sealed class AppSettings
     public bool RippleAllTracks { get; set; } = true;
     /// <summary>Render window: draw the frame being rendered.</summary>
     public bool ShowRenderPicture { get; set; } = true;
+    /// <summary>Auto-captions: last language ("auto", "en", "pl"…) and the words to spell right.</summary>
+    public string CaptionLanguage { get; set; } = "auto";
+    public string CaptionPrompt { get; set; } = "";
     /// <summary>Where the pop-out preview window was last (WPF units); null = never opened.</summary>
     public WindowBounds? PreviewWindow { get; set; }
 

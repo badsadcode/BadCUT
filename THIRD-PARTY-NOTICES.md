@@ -17,6 +17,14 @@ Release zips include an unmodified **GPL** build of FFmpeg from <https://github.
   This is tracked in docs/ROADMAP.md.
 * Codec patents (H.264/HEVC/AAC) are a separate question from copyright licences; get advice before commercial distribution.
 
+## whisper.cpp and Whisper models (auto-captions, optional `whisper/` folder)
+
+- whisper.cpp (ggml-org/whisper.cpp), MIT licence, © The ggml authors. Used as a separate program (`whisper-cli.exe`),
+  not linked. Development builds use release b5907 (`whisper-bin-x64.zip`, SHA-256 ecca07b2…db582b).
+- Speech model `ggml-large-v3-turbo-q5_0.bin` (huggingface.co/ggerganov/whisper.cpp, SHA-256 39422170…ffa7e2):
+  converted from OpenAI's Whisper weights, MIT licence, © OpenAI.
+- Neither is in the repository; nothing is uploaded anywhere: recognition runs on the user's PC.
+
 ## .NET runtime
 
 Release builds are self-contained and include the .NET 10 runtime and WPF — MIT licence, © .NET Foundation and Contributors.

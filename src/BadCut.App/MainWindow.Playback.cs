@@ -44,7 +44,7 @@ public partial class MainWindow
         FullscreenButton.Click += (_, _) => ShowFullscreenPreview();
         PopoutButton.Click += (_, _) => TogglePreviewPopout();
         SnapshotButton.Click += (_, _) => _commands.Run("file.exportframe");
-        PreviewProgressCancel.Click += (_, _) => { _preview.CancelPrerender(); _wantPlayAfterPrerender = false; };
+        PreviewProgressCancel.Click += (_, _) => { _preview.CancelPrerender(); _wantPlayAfterPrerender = false; _captionsCts?.Cancel(); };
     }
 
     private void WirePlayback()

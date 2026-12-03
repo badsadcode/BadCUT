@@ -9,7 +9,7 @@ ideas elsewhere, and stay friendly to beginners and modest PCs (a friend editing
 
 **Next, in order:** ~~titles on the GPU~~ ✅ (every timeline plays live) · ~~Trimmer~~ ✅ (preview a file, mark in/out,
 drag the part in) · NoorVox voice import (idea only: agree a versioned file interchange first, NoorVox's formats will
-change) · ~~auto-ducking~~ ✅ (music dips under voice) · offline auto-captions (whisper.cpp) · first Vegas-style effects
+change) · ~~auto-ducking~~ ✅ (music dips under voice) · ~~offline auto-captions~~ ✅ (whisper.cpp) · first Vegas-style effects
 (per clip and per track: blur, sharpen, LUT, vignette, glow, shake). Remaining M2 steps fit in between as needed.
 
 **Requested by Tom (2026-12-03, from Vegas screenshots):**

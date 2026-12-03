@@ -31,6 +31,9 @@ public partial class MainWindow
         c.Add("file.saveas", "Save as…", "File", "Ctrl+Shift+S", () => SaveProject(true));
         c.Add("file.import", "Import media…", "File", "Ctrl+I", ImportDialog, () => _s.Tools != null);
         c.Add("file.export", "Export / render…", "File", "Ctrl+M", ShowExportDialog, () => _s.Tools != null);
+        c.Add("tools.captions", "Auto-captions (speech to text)…", "Tools", "Ctrl+Shift+T", AutoCaptions, () => _s.Tools != null);
+        c.Add("file.exportsrt", "Export captions (SRT)…", "File", null, ExportCaptions);
+        c.Add("file.importsrt", "Import captions (SRT)…", "File", null, ImportCaptions);
         c.Add("file.exportframe", "Export current frame as PNG…", "File", "Ctrl+Shift+E", ExportFrame, () => _s.Tools != null);
         c.Add("file.relink", "Relink missing media (search folder)…", "File", null, RelinkMissing);
         c.Add("file.collect", "Collect media into folder (archive)…", "File", null, CollectMedia);
@@ -180,7 +183,7 @@ public partial class MainWindow
         };
         Sep(file); Item(file, "file.save"); Item(file, "file.saveas");
         Sep(file); Item(file, "file.import"); Item(file, "file.relink"); Item(file, "file.collect");
-        Sep(file); Item(file, "file.export"); Item(file, "file.exportframe");
+        Sep(file); Item(file, "file.export"); Item(file, "file.exportframe"); Item(file, "file.exportsrt"); Item(file, "file.importsrt");
         Sep(file); Item(file, "file.exit");
 
         var edit = Top("_Edit");
@@ -208,6 +211,7 @@ public partial class MainWindow
         foreach (var id in new[] { "insert.videotrack", "insert.audiotrack", "insert.deletetrack" }) Item(insert, id);
 
         var tools = Top("_Tools");
+        Item(tools, "tools.captions"); Sep(tools);
         foreach (var id in new[] { "tools.diagnostics", "tools.cleancache", "tools.keybindings", "tools.logs" }) Item(tools, id);
 
         var play = Top("_Playback");
