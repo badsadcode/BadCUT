@@ -26,10 +26,12 @@ jobs:
       - uses: actions/configure-pages@v5
       - name: Assemble site
         run: |
-          # The devlog page is authored as a body fragment (title/style/content); give it a full document shell.
+          # Pages written as fragments (title/style/content, like day-one.html) get a full document shell;
+          # complete documents (starting with <!DOCTYPE html>, like the story page) are copied as they are.
           mkdir -p _site
           cp -r docs/site/. _site/
           for f in docs/site/*.html; do
+            if head -c 200 "$f" | grep -qi '<!doctype html'; then continue; fi
             { printf '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n'; cat "$f"; printf '\n</html>\n'; } > "_site/$(basename "$f")"
           done
       - uses: actions/upload-pages-artifact@v3
