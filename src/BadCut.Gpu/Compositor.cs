@@ -100,7 +100,14 @@ public sealed class Compositor : IDisposable
             var quad = Placement.Corners(width, height, fitted, layer.Scale, scaleAnimated, layer.Rotation, layer.X, layer.Y, posScale);
             var uv = crop.IsNone ? FullUv(source.Rotation)
                 : UvCorners(new Vector2((float)crop.Left, (float)crop.Top), new Vector2((float)(1 - crop.Right), (float)(1 - crop.Bottom)), source.Rotation);
-            Draw(target, _ps, _alphaBlend, source, quad, uv, Grade(layer, brightness: 0));
+            ITextureSource drawFrom = source;
+            if (c.Kind == ClipKind.Media && Effects.Active(c).ToList() is { Count: > 0 } fx)
+            {
+                // Effects run on the picture at its fitted size (as the exporter runs them right after its fit scale).
+                drawFrom = RunEffects(c, fx, source, uv, (int)Math.Max(2, fitted.W), (int)Math.Max(2, fitted.H), time, height);
+                uv = UvCorners(Vector2.Zero, Vector2.One, 0);
+            }
+            Draw(target, _ps, _alphaBlend, drawFrom, quad, uv, Grade(layer, brightness: 0));
         }
         return new CompositeFrame(width, height, ReadBack(target), notOnGpu);
     }
@@ -111,6 +118,39 @@ public sealed class Compositor : IDisposable
     /// The Blur backdrop (exporter: scale to cover, crop, quarter-size area downscale, gblur, upscale, eq=brightness=-0.08),
     /// drawn full-frame under the clip. Ignores position/scale/rotation; keeps grading, fades and opacity.
     /// </summary>
+    private RenderTexture? _fxA, _fxB;
+
+    /// <summary>
+    /// The clip's effects, in order, on its picture at the fitted size <paramref name="w"/>×<paramref name="h"/>:
+    /// copy the (cropped, upright) source there, then ping-pong between two textures, one pass per step.
+    /// <paramref name="frameH"/> is the output height: effect sizes are in pixels of a 1080-line frame.
+    /// </summary>
+    private RenderTexture RunEffects(Clip clip, List<EffectInstance> effects, SourceTexture source, Quad uv, int w, int h, long time, int frameH)
+    {
+        var a = _fxA = RenderTexture.Ensure(Device, _fxA, w, h);
+        var b = _fxB = RenderTexture.Ensure(Device, _fxB, w, h);
+        var full = new Quad(new(0, 0), new(w, 0), new(0, h), new(w, h));
+        var identity = UvCorners(Vector2.Zero, Vector2.One, 0);
+        Draw(a, _ps, _noBlend, source, full, uv, Pass(Vector2.Zero));
+        var (cur, other) = (a, b);
+        double px = frameH / 1080.0;
+        foreach (var fx in effects)
+        {
+            switch (fx.Type)
+            {
+                case Effects.Blur:
+                {
+                    float sigma = (float)(Effects.Value(clip, fx, "amount", time) * px);
+                    if (sigma < 0.05f) break;
+                    Draw(other, _psBlur, _noBlend, cur, full, identity, Pass(Vector2.Zero, new Vector2(1f / w, 0), sigma));
+                    Draw(cur, _psBlur, _noBlend, other, full, identity, Pass(Vector2.Zero, new Vector2(0, 1f / h), sigma));
+                    break;
+                }
+            }
+        }
+        return cur;
+    }
+
     private void DrawBlurBackdrop(SourceTexture source, VideoLayer layer, int width, int height, CropRect crop, (int W, int H)? picture)
     {
         int qw = EvenRound(width / 4.0), qh = EvenRound(height / 4.0);
@@ -273,6 +313,7 @@ public sealed class Compositor : IDisposable
     {
         foreach (var t in _titleTextures.Values) t.Texture.Dispose();
         _titleTextures.Clear();
+        _fxA?.Dispose(); _fxB?.Dispose();
         _target?.Dispose(); _quarterA?.Dispose(); _quarterB?.Dispose(); _staging?.Dispose();
         _vs.Dispose(); _ps.Dispose(); _psDown.Dispose(); _psBlur.Dispose();
         _constants.Dispose(); _linear.Dispose(); _alphaBlend.Dispose(); _noBlend.Dispose();

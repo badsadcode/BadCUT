@@ -258,6 +258,24 @@ public class GpuCompositorTests(MediaFixture fx) : IDisposable
         AssertClose(await CompareAsync(p, s, 3.0, "grade_animated_late"), "animated exposure + temperature + tint, later", rawLimit: 3.5, farOffLimit: 0.03);
     }
 
+    [Fact]
+    public async Task BlurEffect_MatchesExport_StillAndAnimated()
+    {
+        if (!Ready()) return;
+        var (p, s, m) = await ProjectAsync(640, 360, fx.Cfr60);
+        var c = EditOps.PlaceMedia(p, s, m[0], 0, s.V1(), null).Single();
+        var blur = Effects.Add(c, Effects.Blur);
+        c.Params[blur.ParamId("amount")].Value = 12;
+        AssertClose(await CompareAsync(p, s, 1.0, "fx_blur"), "blur 12 px");
+        var a = c.Params[blur.ParamId("amount")];
+        a.SetKeyframe(0, 0);
+        a.SetKeyframe(Sec(4), 30);
+        AssertClose(await CompareAsync(p, s, 2.0, "fx_blur_animated"), "blur animated, 15 px at 2 s");
+        blur.Enabled = false;
+        // Off = no effect pass at all: a plain 1280×720 → 640×360 downscale of the busy test pattern (the scale test's 3.0).
+        AssertClose(await CompareAsync(p, s, 2.0, "fx_blur_off"), "blur switched off", rawLimit: 3.0);
+    }
+
     public static TheoryData<string, double> GradingControls => new()
     {
         { ParamIds.Exposure, 0.4 }, { ParamIds.Contrast, 1.3 }, { ParamIds.Saturation, 0.6 },

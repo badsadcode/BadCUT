@@ -50,6 +50,8 @@ public sealed class Clip
     /// <summary>Transition used when this clip overlaps the previous clip on its track.</summary>
     public TransitionKind TransitionIn { get; set; } = TransitionKind.Dissolve;
     /// <summary>Clips sharing a link group move/trim/split together (e.g. video + its audio).</summary>
+    /// <summary>Effects (BadFX) in the order they run; their settings are in <see cref="Params"/>.</summary>
+    public List<EffectInstance> Effects { get; set; } = [];
     public Guid? LinkGroup { get; set; }
     /// <summary>Fit/Fill override for this clip; null follows <see cref="ProjectSettings.DefaultFit"/>.</summary>
     public FrameFit? Fit { get; set; }
@@ -114,6 +116,7 @@ public sealed class Clip
         c.Id = Guid.NewGuid();
         c.Title = Title?.Clone();
         c.Params = Params.ToDictionary(kv => kv.Key, kv => kv.Value.Clone());
+        c.Effects = Effects.Select(e => e.Clone()).ToList();                 // same instance ids: their params were copied too
         return c;
     }
 }

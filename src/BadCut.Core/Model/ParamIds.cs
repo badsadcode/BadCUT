@@ -53,7 +53,7 @@ public static class ParamIds
     ];
 
     public static ParamDescriptor? Find(string id) =>
-        Video.FirstOrDefault(p => p.Id == id) ?? Crop.FirstOrDefault(p => p.Id == id) ?? Audio.FirstOrDefault(p => p.Id == id);
+        Video.FirstOrDefault(p => p.Id == id) ?? Crop.FirstOrDefault(p => p.Id == id) ?? Audio.FirstOrDefault(p => p.Id == id) ?? Effects.Describe(id);
 
     public static double DefaultOf(string id) => Find(id)?.Default ?? 0;
 }

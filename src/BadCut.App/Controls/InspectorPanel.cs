@@ -64,7 +64,7 @@ public sealed class InspectorPanel : ScrollViewer
     private string CurrentKey()
     {
         var c = _s.PrimaryClip;
-        if (c != null) return $"clip:{c.Id}:{c.Kind}:{_s.Sequence.FindTrackOf(c)?.Kind}";
+        if (c != null) return $"clip:{c.Id}:{c.Kind}:{_s.Sequence.FindTrackOf(c)?.Kind}:{string.Join(",", c.Effects.Select(e => $"{e.Id:N}{e.Enabled}"))}";
         if (_s.SelectedTrackId is Guid t && _s.Sequence.FindTrack(t) is { } tr) return $"track:{t}:{tr.Kind}";
         return "project";
     }
@@ -189,6 +189,8 @@ public sealed class InspectorPanel : ScrollViewer
             foreach (var d in ParamIds.Video.Where(d => d.Group == "Color Grading")) ParamRow(id, d);
         }
 
+        if (track.Kind == TrackKind.Video && clip.Kind == ClipKind.Media && media?.HasVideo == true) BuildEffects(id, clip);
+
         if (clip.Kind == ClipKind.Title) BuildTitle(id, clip);
 
         if (track.Kind == TrackKind.Audio)
@@ -248,6 +250,57 @@ public sealed class InspectorPanel : ScrollViewer
         _root.Children.Add(timing);
     }
 
+    /// <summary>Effects (BadFX): add, switch on/off, reorder, remove; each setting is a normal keyframeable row.</summary>
+    private void BuildEffects(Guid id, Clip clip)
+    {
+        Section("Effects", clip.Effects.Count == 0 ? null : () => _s.Execute("Remove all effects", p =>
+        {
+            var c = C(p, id);
+            foreach (var e in c.Effects.ToList()) Effects.Remove(c, e.Id);
+        }));
+        var add = new Button { Content = "+ Add effect", Style = (Style)FindResource("SecondaryButton"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 2, 0, 6) };
+        add.Click += (_, _) =>
+        {
+            var menu = new ContextMenu { PlacementTarget = add };
+            foreach (var t in Effects.All)
+            {
+                var mi = new MenuItem { Header = t.Name, ToolTip = t.Description };
+                mi.Click += (_, _) => _s.Execute($"Add {t.Name}", p => Effects.Add(C(p, id), t.Id));
+                menu.Items.Add(mi);
+            }
+            menu.IsOpen = true;
+        };
+        _root.Children.Add(add);
+        for (int i = 0; i < clip.Effects.Count; i++)
+        {
+            var fx = clip.Effects[i];
+            if (Effects.Find(fx.Type) is not { } type) continue;
+            Guid fxId = fx.Id;
+            var head = new DockPanel { Margin = new Thickness(0, 6, 0, 2) };
+            Button Icon(string glyph, string tip, Action a, bool enabled = true)
+            {
+                var b = new Button { Content = new TextBlock { Text = glyph, Style = (Style)FindResource("Icon"), FontSize = 11 }, ToolTip = tip, MinHeight = 20, Padding = new Thickness(4, 1, 4, 1), Margin = new Thickness(2, 0, 0, 0), IsEnabled = enabled };
+                b.Click += (_, _) => a();
+                DockPanel.SetDock(b, Dock.Right);
+                head.Children.Add(b);
+                return b;
+            }
+            Icon("\uE711", "Remove this effect", () => _s.Execute($"Remove {type.Name}", p => Effects.Remove(C(p, id), fxId)));
+            Icon("\uE70D", "Later in the chain", () => _s.Execute("Move effect", p => Effects.Move(C(p, id), fxId, +1)), i < clip.Effects.Count - 1);
+            Icon("\uE70E", "Earlier in the chain", () => _s.Execute("Move effect", p => Effects.Move(C(p, id), fxId, -1)), i > 0);
+            var on = new CheckBox { Content = type.Name, IsChecked = fx.Enabled, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, ToolTip = type.Description };
+            on.Click += (_, _) => _s.Execute(on.IsChecked == true ? $"{type.Name} on" : $"{type.Name} off", p =>
+            {
+                if (C(p, id).Effects.FirstOrDefault(e => e.Id == fxId) is { } e) e.Enabled = on.IsChecked == true;
+            });
+            head.Children.Add(on);
+            _root.Children.Add(head);
+            foreach (var d in type.Params) ParamRow(id, d with { Id = fx.ParamId(d.Id) });
+        }
+        if (clip.Effects.Count == 0)
+            _root.Children.Add(Note("Effects run on the picture before transform and colour, in this order, the same in preview and export.", "TextFaint"));
+    }
+
     /// <summary>The lane's rows for a clip: what moves together keyframes together (X and Y, the four crop edges…).</summary>
     private static List<KeyframeRow> KeyframeRowsFor(Clip clip, Track track, MediaAsset? media)
     {
@@ -260,6 +313,8 @@ public sealed class InspectorPanel : ScrollViewer
             rows.Add(new("Opacity", [ParamIds.Opacity]));
             if (clip.Kind != ClipKind.Title) rows.Add(new("Colour", ParamIds.Video.Where(d => d.Group == "Color Grading").Select(d => d.Id).ToList()));
             if (clip.Kind == ClipKind.Media && media?.HasVideo == true) rows.Add(new("Pan/Crop", ParamIds.Crop.Select(d => d.Id).ToList()));
+            foreach (var fx in clip.Effects)
+                if (Effects.Find(fx.Type) is { } type) rows.Add(new(type.Name, type.Params.Select(p => fx.ParamId(p.Id)).ToList()));
         }
         else
         {

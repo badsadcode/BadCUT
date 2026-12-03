@@ -256,6 +256,51 @@ public static class FilterGraphBuilder
                $",scale={pw}:{ph}:flags=bicubic";
     }
 
+    /// <summary>
+    /// The clip's effects (BadFX), in order, on the fitted picture: the same maths as the GPU compositor's RunEffects.
+    /// Keyframed settings reach filters that can't evaluate time through sendcmd, frame by frame.
+    /// </summary>
+    private static string EffectsChain(Clip c, Rational fps, int frameH, string workDir)
+    {
+        var sb = new StringBuilder();
+        double px = frameH / 1080.0;
+        foreach (var fx in Effects.Active(c))
+        {
+            string tag = fx.Id.ToString("N")[..10];
+            switch (fx.Type)
+            {
+                case Effects.Blur:
+                {
+                    // Gaussian in full-resolution RGB(A), like the GPU's separable pass (see the Blur backdrop notes).
+                    // sigmaV is set too: gblur copies sigma into it only at start-up, so commands must change both.
+                    string name = "gblur@fx" + tag;
+                    double Sigma(long t) => Math.Max(0.01, Effects.Value(c, fx, "amount", t) * px);
+                    string cmd = SendCmd(c, fps, workDir, tag, t => $"{name} sigma {N(Sigma(t))}, {name} sigmaV {N(Sigma(t))}", c.Params.TryGetValue(fx.ParamId("amount"), out var v) && v.IsAnimated);
+                    sb.Append($",scale=flags=bicubic{SwsPrecision},format=gbrap{cmd},{name}=sigma={N(Sigma(c.Start))}:sigmaV={N(Sigma(c.Start))}:steps=4,scale=flags=bicubic{SwsPrecision},format=yuva420p");
+                    break;
+                }
+            }
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// ",sendcmd=f='…'" feeding per-frame values to a named filter (written to a file in the work folder; each line
+    /// takes effect half a frame before its frame), or "" when the value doesn't move.
+    /// </summary>
+    private static string SendCmd(Clip c, Rational fps, string workDir, string tag, Func<long, string> commandsAt, bool animated)
+    {
+        if (!animated) return "";
+        var lines = new StringBuilder();
+        long frames = (long)Math.Ceiling(Flicks.ToSeconds(c.Duration) * fps.ToDouble());
+        for (long i = 1; i <= frames; i++)
+            lines.Append(N((i - 0.5) / fps.ToDouble())).Append(' ').Append(commandsAt(c.Start + FrameRates.FrameToFlicks(i, fps))).Append(";\n");
+        Directory.CreateDirectory(workDir);
+        string file = Path.Combine(workDir, $"fx_{tag}_{c.Id:N}.cmd");
+        File.WriteAllText(file, lines.ToString());
+        return $",sendcmd=f='{TitleRenderer.EscapePath(file)}'";
+    }
+
     /// <summary>True when a Blur-framed clip's shape differs from the frame, so there are bars to fill.</summary>
     private static bool NeedsBlurBackground(Project p, Clip c, MediaAsset? media, int W, int H)
     {
@@ -327,6 +372,7 @@ public static class FilterGraphBuilder
             sb.Append($",scale=w='{round}(iw*{fit}/2)*2':h='{round}(ih*{fit}/2)*2':out_color_matrix=bt709:out_range=tv:flags=bicubic{precision}");
         }
         sb.Append(",format=yuva420p");
+        if (!blurBackground && c.Kind == ClipKind.Media) sb.Append(EffectsChain(c, fps, H, workDir));
 
         // Scale relative to the fitted size (never on the blur backdrop, which always fills the frame).
         AnimatedValue? sc = null, rot = null;
