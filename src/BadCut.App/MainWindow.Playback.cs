@@ -47,8 +47,13 @@ public partial class MainWindow
         PreviewProgressCancel.Click += (_, _) => { _preview.CancelPrerender(); _wantPlayAfterPrerender = false; _captionsCts?.Cancel(); };
     }
 
+    private Controls.TransformOverlay? _transformOverlay;
+
     private void WirePlayback()
     {
+        // Move / scale / stretch / rotate handles on the preview (hidden while playing).
+        _transformOverlay = new Controls.TransformOverlay(_s, () => _playing || PreviewMedia.Visibility == Visibility.Visible);
+        PreviewHost.Children.Insert(PreviewHost.Children.IndexOf(PreviewMedia) + 1, _transformOverlay);
         _preview.FrameReady += (bmp, error) =>
         {
             if (_playing && _live == null) return;     // prerender playback shows its own video
@@ -122,7 +127,7 @@ public partial class MainWindow
         if (_s.Playhead >= _s.Sequence.Duration - _s.FrameDuration) _s.Playhead = _loopPlayback && _s.Sequence.LoopStart is long ls ? ls : 0;
         _playStartPosition = _s.Playhead;
         if (!StartLiveAt(_s.Playhead, out why)) return false;
-        _playing = true;
+        _playing = true; _transformOverlay?.InvalidateVisual();
         _preview.ResetLiveStats();
         ((TextBlock)_playButton.Content).Text = "\uE769";                     // pause
         PreviewMessage.Text = "";
@@ -152,7 +157,7 @@ public partial class MainWindow
         PreviewMedia.Visibility = Visibility.Visible;
         PreviewImage.Visibility = Visibility.Hidden;
         PreviewMedia.Play();
-        _playing = true;
+        _playing = true; _transformOverlay?.InvalidateVisual();
         ((TextBlock)_playButton.Content).Text = "\uE769";
         PreviewBadgeText.Text = "Interim playback · prerendered preview (stale after edits)";
         PreviewMessage.Text = "";
@@ -162,6 +167,7 @@ public partial class MainWindow
     {
         if (!_playing) return;
         _playing = false;
+        _transformOverlay?.InvalidateVisual();
         if (_live != null)
         {
             App.Log("PLAYBACK", $"live playback on {_live.DeviceDescription}: {_preview.Live}; {_live.Underruns} audio underruns");

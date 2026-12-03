@@ -515,7 +515,12 @@ public static class FilterGraphBuilder
         if (!blurBackground && c.Kind == ClipKind.Media)
             sb.Append(EffectsChain(c, fps, H, workDir, FittedSize(c, media, W, H, c.EffectiveFit(p.Settings)), addInput, inputIndex));
 
-        // Scale relative to the fitted size (never on the blur backdrop, which always fills the frame).
+        // Stretch (Width/Height %), then scale relative to that size (never on the blur backdrop, which always fills the frame).
+        double stretchX = c.Params.TryGetValue(ParamIds.StretchX, out var stx) ? stx.Value : 100;
+        double stretchY = c.Params.TryGetValue(ParamIds.StretchY, out var sty) ? sty.Value : 100;
+        bool stretched = !blurBackground && (Math.Abs(stretchX - 100) > 1e-6 || Math.Abs(stretchY - 100) > 1e-6);
+        if (stretched)
+            sb.Append($",scale=w='max(2\\,trunc(iw*{N(stretchX / 100)}/2)*2)':h='max(2\\,trunc(ih*{N(stretchY / 100)}/2)*2)':flags=bicubic");
         AnimatedValue? sc = null, rot = null;
         if (!blurBackground) { c.Params.TryGetValue(ParamIds.Scale, out sc); c.Params.TryGetValue(ParamIds.Rotation, out rot); }
         if (sc != null && sc.IsAnimated)
@@ -523,6 +528,11 @@ public static class FilterGraphBuilder
             // Animated scale must NOT change the frame size per frame: FFmpeg >= 7 rejects mid-stream size
             // changes. Pad onto a fixed transparent canvas and zoom with zoompan, whose output size is constant.
             var (fw, fh) = FittedSize(c, media, W, H, c.EffectiveFit(p.Settings));
+            if (stretched)
+            {
+                fw = Math.Max(2, (int)Math.Truncate(fw * stretchX / 100 / 2) * 2);
+                fh = Math.Max(2, (int)Math.Truncate(fh * stretchY / 100 / 2) * 2);
+            }
             double maxS = 0, minS = double.MaxValue;
             for (int i = 0; i <= 64; i++)
             {

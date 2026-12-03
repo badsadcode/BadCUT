@@ -760,21 +760,7 @@ public sealed class InspectorPanel : ScrollViewer
         _refreshers.Add(Update);
     }
 
-    private void SetParam(Project p, Guid id, string paramId, double v)
-    {
-        var c = C(p, id);
-        var av = c.GetOrCreateParam(paramId);
-        if (av.IsAnimated)
-        {
-            long local = Math.Clamp(FrameRates.SnapToFrame(_s.Playhead, p.Settings.FrameRate), c.Start, c.End) - c.Start;
-            var existing = av.Keyframes.FirstOrDefault(k => k.Time == local);
-            if (existing != null) existing.Value = v; else av.SetKeyframe(local, v, Interpolation.Smooth);
-        }
-        else
-        {
-            av.Value = v;
-        }
-    }
+    private void SetParam(Project p, Guid id, string paramId, double v) => ParamEdit.Set(p, C(p, id), paramId, v, _s.Playhead);
 
     private static string Format(double v, ParamDescriptor d) =>
         (d.Step >= 1 ? v.ToString("0", CultureInfo.InvariantCulture) : d.Step >= 0.1 ? v.ToString("0.0", CultureInfo.InvariantCulture) : v.ToString("0.00", CultureInfo.InvariantCulture)) + (d.Unit is "%" or "°" ? d.Unit : "");

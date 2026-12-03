@@ -34,6 +34,20 @@ public static class Placement
         return (Math.Floor(mw * s / 2) * 2, Math.Floor(mh * s / 2) * 2);
     }
 
+    /// <summary>
+    /// Stretch (Width/Height %) on the fitted size: even-truncated, at least 2 px, like the exporter's scale filter
+    /// right after the clip's effects.
+    /// </summary>
+    public static (double W, double H) Stretched((double W, double H) fitted, double stretchX, double stretchY)
+    {
+        if (Math.Abs(stretchX - 100) < 1e-6 && Math.Abs(stretchY - 100) < 1e-6) return fitted;
+        return (Math.Max(2, Math.Truncate(fitted.W * stretchX / 100 / 2) * 2), Math.Max(2, Math.Truncate(fitted.H * stretchY / 100 / 2) * 2));
+    }
+
+    /// <summary>The clip's stretch (Width %, Height %): one value per clip.</summary>
+    public static (double X, double Y) Stretch(Clip c) =>
+        (c.Params.TryGetValue(ParamIds.StretchX, out var x) ? x.Value : 100, c.Params.TryGetValue(ParamIds.StretchY, out var y) ? y.Value : 100);
+
     public static Quad Corners(int frameW, int frameH, (double W, double H) fitted, double scale, bool scaleAnimated,
         double rotationDeg, double x, double y, double posScale)
     {

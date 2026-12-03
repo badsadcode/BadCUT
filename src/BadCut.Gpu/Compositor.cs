@@ -110,7 +110,8 @@ public sealed class Compositor : IDisposable
                     var (dx, dy) = Effects.ShakeOffset(c, sh, time);
                     shakeX += dx * p.Settings.Height / 1080.0; shakeY += dy * p.Settings.Height / 1080.0;
                 }
-            var quad = Placement.Corners(width, height, fitted, layer.Scale, scaleAnimated, layer.Rotation, layer.X + shakeX, layer.Y + shakeY, posScale);
+            var (stretchX, stretchY) = Placement.Stretch(c);
+            var quad = Placement.Corners(width, height, Placement.Stretched(fitted, stretchX, stretchY), layer.Scale, scaleAnimated, layer.Rotation, layer.X + shakeX, layer.Y + shakeY, posScale);
             var uv = crop.IsNone ? FullUv(source.Rotation)
                 : UvCorners(new Vector2((float)crop.Left, (float)crop.Top), new Vector2((float)(1 - crop.Right), (float)(1 - crop.Bottom)), source.Rotation);
             ITextureSource drawFrom = source;

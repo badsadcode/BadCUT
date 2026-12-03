@@ -193,6 +193,37 @@ public class GpuCompositorTests(MediaFixture fx) : IDisposable
         AssertClose(await CompareAsync(p, s, 2.0, "transform"), "scale + position + rotation", boxedLimit: 2.0, rawLimit: 3.0, farOffLimit: 0.05);
     }
 
+    [Fact]
+    public async Task StretchRotation_MatchExport()
+    {
+        if (!Ready()) return;
+        var (p, s, m) = await ProjectAsync(640, 360, fx.Cfr60);
+        var c = EditOps.PlaceMedia(p, s, m[0], 0, s.V1(), null).Single();
+        c.GetOrCreateParam(ParamIds.StretchX).Value = 55;
+        c.GetOrCreateParam(ParamIds.StretchY).Value = 130;
+        c.GetOrCreateParam(ParamIds.Scale).Value = 70;
+        c.GetOrCreateParam(ParamIds.PositionX).Value = -60;
+        c.GetOrCreateParam(ParamIds.Rotation).Value = -20;
+        AssertClose(await CompareAsync(p, s, 2.0, "stretch"), "stretch + scale + rotation", boxedLimit: 2.0, rawLimit: 3.0, farOffLimit: 0.05);
+    }
+
+    [Fact]
+    public async Task StretchWithAnimatedScale_MatchExport()
+    {
+        if (!Ready()) return;
+        var (p, s, m) = await ProjectAsync(640, 360, fx.Cfr60);
+        EditOps.PlaceMedia(p, s, m[0], 0, s.V1(), null);
+        var top = EditOps.AddTrack(s, TrackKind.Video);
+        var t = AddTitle(s, top, new TitleSettings { Text = "WIDE", FontSize = 120 }, startSec: 0, durSec: 4);
+        t.GetOrCreateParam(ParamIds.StretchX).Value = 160;
+        t.GetOrCreateParam(ParamIds.Scale).SetKeyframe(0, 60, Interpolation.Linear);
+        t.GetOrCreateParam(ParamIds.Scale).SetKeyframe(Sec(4), 110, Interpolation.Linear);
+        foreach (var at in new[] { 0.5, 2.5 })
+            // The export resamples twice here (stretch scale, then zoompan) where the GPU samples once: a little softer,
+            // not misplaced (unstretched, the same zoom scores raw 3.4 / boxed 1.8; a shifted picture scores far worse).
+            AssertClose(await CompareAsync(p, s, at, $"stretch_zoom_{at}"), $"stretched title zooming at {at} s", boxedLimit: 2.4, rawLimit: 4.2);
+    }
+
     private static void Crop(Clip c, double l, double t, double r, double b)
     {
         c.GetOrCreateParam(ParamIds.CropLeft).Value = l; c.GetOrCreateParam(ParamIds.CropTop).Value = t;

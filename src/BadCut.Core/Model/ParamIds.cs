@@ -14,6 +14,9 @@ public static class ParamIds
     public const string PositionY = "transform.y";
     public const string Scale = "transform.scale";
     public const string Rotation = "transform.rotation";
+    /// <summary>Stretch: width and height as % of the picture's own (on top of Scale; one value per clip).</summary>
+    public const string StretchX = "transform.stretchx";
+    public const string StretchY = "transform.stretchy";
     public const string Opacity = "composite.opacity";
     public const string Exposure = "color.exposure";
     public const string Contrast = "color.contrast";
@@ -34,6 +37,8 @@ public static class ParamIds
         new(PositionX, "Transform", "Position X", 0, -4000, 4000, "px", 1),
         new(PositionY, "Transform", "Position Y", 0, -4000, 4000, "px", 1),
         new(Scale, "Transform", "Scale", 100, 1, 800, "%", 0.5),
+        new(StretchX, "Transform", "Width", 100, 5, 500, "%", 0.5) { Animatable = false },
+        new(StretchY, "Transform", "Height", 100, 5, 500, "%", 0.5) { Animatable = false },
         new(Rotation, "Transform", "Rotation", 0, -360, 360, "°", 0.5),
         new(Opacity, "Transform", "Opacity", 100, 0, 100, "%", 0.5),
         new(Exposure, "Color Grading", "Exposure", 0, -3, 3, "EV", 0.01),
