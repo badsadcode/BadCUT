@@ -311,6 +311,34 @@ public static class FilterGraphBuilder
                       .Append($"{L("se")}{L("sf")}blend=all_mode=grainmerge{ToYuv}");
                     break;
                 }
+                case Effects.Lut:
+                {
+                    // lut3d (trilinear, like the GPU's filtered 3D texture), then mix with the original by strength.
+                    string mx = "mix@lt" + tag;
+                    double Strength(long t) => Math.Clamp(Effects.Value(c, fx, "strength", t), 0, 1);
+                    string W(long t) => $"{N(1 - Strength(t))} {N(Strength(t))}";
+                    string cmd = SendCmd(c, fps, workDir, tag, t => $"{mx} weights '{W(t)}'", Anim(fx, "strength"));
+                    string L(string n) => $"[{n}{tag}]";
+                    sb.Append($"{ToRgb}{cmd},split=2{L("la")}{L("lb")};{L("lb")}lut3d=file='{TitleRenderer.EscapePath(fx.File!)}':interp=trilinear{L("lc")};")
+                      .Append($"{L("la")}{L("lc")}{mx}=inputs=2:weights='{W(c.Start)}':scale=1{ToYuv}");
+                    break;
+                }
+                case Effects.Glow:
+                {
+                    // Highlights (lutrgb, the GPU's PSHighlight curve), blurred, added on with opacity = amount.
+                    int th = (int)Math.Round(Effects.StaticValue(c, fx, "threshold") * 255);
+                    string curve = th >= 255 ? "0" : $"clip(round((val-{th})*255/{255 - th}),0,255)";
+                    string gb = "gblur@gl" + tag, bl = "blend@gl" + tag;
+                    double Sigma(long t) => Math.Max(0.01, Effects.Value(c, fx, "radius", t) * px);
+                    double Amount(long t) => Math.Clamp(Effects.Value(c, fx, "amount", t), 0, 1);
+                    string cmd = SendCmd(c, fps, workDir, tag, t => $"{gb} sigma {N(Sigma(t))}, {gb} sigmaV {N(Sigma(t))}, {bl} all_opacity {N(Amount(t))}",
+                        Anim(fx, "radius") || Anim(fx, "amount"));
+                    string L(string n) => $"[{n}{tag}]";
+                    sb.Append($"{ToRgb}{cmd},split=2{L("ga")}{L("gb")};{L("gb")}lutrgb=r='{curve}':g='{curve}':b='{curve}',")
+                      .Append($"{gb}=sigma={N(Sigma(c.Start))}:sigmaV={N(Sigma(c.Start))}:steps=4{L("gc")};")
+                      .Append($"{L("ga")}{L("gc")}{bl}=all_mode=addition:all_opacity={N(Amount(c.Start))}{ToYuv}");
+                    break;
+                }
                 case Effects.Vignette:
                 {
                     // Multiply by BadCUT's own mask image (Effects.VignetteMask, the GPU's formula) with opacity = amount.

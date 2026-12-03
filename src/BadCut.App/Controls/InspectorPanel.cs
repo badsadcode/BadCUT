@@ -64,7 +64,7 @@ public sealed class InspectorPanel : ScrollViewer
     private string CurrentKey()
     {
         var c = _s.PrimaryClip;
-        if (c != null) return $"clip:{c.Id}:{c.Kind}:{_s.Sequence.FindTrackOf(c)?.Kind}:{string.Join(",", c.Effects.Select(e => $"{e.Id:N}{e.Enabled}"))}";
+        if (c != null) return $"clip:{c.Id}:{c.Kind}:{_s.Sequence.FindTrackOf(c)?.Kind}:{string.Join(",", c.Effects.Select(e => $"{e.Id:N}{e.Enabled}{e.File}"))}";
         if (_s.SelectedTrackId is Guid t && _s.Sequence.FindTrack(t) is { } tr) return $"track:{t}:{tr.Kind}";
         return "project";
     }
@@ -265,7 +265,12 @@ public sealed class InspectorPanel : ScrollViewer
             foreach (var t in Effects.All)
             {
                 var mi = new MenuItem { Header = t.Name, ToolTip = t.Description };
-                mi.Click += (_, _) => _s.Execute($"Add {t.Name}", p => Effects.Add(C(p, id), t.Id));
+                mi.Click += (_, _) =>
+                {
+                    string? file = null;
+                    if (t.Id == Effects.Lut && (file = PickLut(null)) == null) return;          // a LUT needs its .cube file
+                    _s.Execute($"Add {t.Name}", p => { var e = Effects.Add(C(p, id), t.Id); e.File = file; });
+                };
                 menu.Items.Add(mi);
             }
             menu.IsOpen = true;
@@ -295,10 +300,39 @@ public sealed class InspectorPanel : ScrollViewer
             });
             head.Children.Add(on);
             _root.Children.Add(head);
+            if (fx.Type == Effects.Lut)
+            {
+                var row = Row("File");
+                string label = fx.File == null ? "Choose .cube…" : System.IO.Path.GetFileName(fx.File) + (System.IO.File.Exists(fx.File) ? "" : "  (missing!)");
+                var pick = new Button { Content = label, Style = (Style)FindResource("SecondaryButton"), HorizontalAlignment = HorizontalAlignment.Left, ToolTip = fx.File };
+                pick.Click += (_, _) =>
+                {
+                    if (PickLut(fx.File) is { } f) _s.Execute("LUT file", p => { if (C(p, id).Effects.FirstOrDefault(e => e.Id == fxId) is { } e) e.File = f; });
+                };
+                row.Children.Add(Place(pick, 1, 3));
+                if (fx.File != null && System.IO.File.Exists(fx.File))
+                {
+                    try { var lut = CubeLut.Load(fx.File); _root.Children.Add(Note($"{lut.Title} · {lut.Size}³ entries", "TextFaint")); }
+                    catch (Exception ex) { _root.Children.Add(Note("⚠ " + ex.Message, "Bad")); }
+                }
+            }
             foreach (var d in type.Params) ParamRow(id, d with { Id = fx.ParamId(d.Id) });
         }
         if (clip.Effects.Count == 0)
             _root.Children.Add(Note("Effects run on the picture before transform and colour, in this order, the same in preview and export.", "TextFaint"));
+    }
+
+    /// <summary>Asks for a .cube LUT file (null when cancelled or unreadable, with the reason shown).</summary>
+    private string? PickLut(string? current)
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Choose a LUT (.cube)", Filter = "3D LUT (*.cube)|*.cube|All files|*.*",
+            InitialDirectory = current != null ? System.IO.Path.GetDirectoryName(current) : null,
+        };
+        if (dlg.ShowDialog(Window.GetWindow(this)) != true) return null;
+        try { CubeLut.Load(dlg.FileName); return dlg.FileName; }
+        catch (Exception ex) { MessageBox.Show(Window.GetWindow(this), ex.Message, "LUT", MessageBoxButton.OK, MessageBoxImage.Warning); return null; }
     }
 
     /// <summary>The lane's rows for a clip: what moves together keyframes together (X and Y, the four crop edges…).</summary>

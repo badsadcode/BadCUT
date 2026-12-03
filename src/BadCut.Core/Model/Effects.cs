@@ -7,6 +7,8 @@ public sealed class EffectInstance
     /// <summary>Which effect: an <see cref="EffectType.Id"/> ("blur", "sharpen", …).</summary>
     public string Type { get; set; } = "";
     public bool Enabled { get; set; } = true;
+    /// <summary>A file the effect uses (LUT: the .cube file).</summary>
+    public string? File { get; set; }
 
     /// <summary>The clip-param id of one of this effect's settings: "fx:&lt;type&gt;:&lt;instance&gt;:&lt;key&gt;".</summary>
     public string ParamId(string key) => Effects.ParamId(Type, Id, key);
@@ -30,6 +32,8 @@ public static class Effects
     public const string Sharpen = "sharpen";
     public const string Vignette = "vignette";
     public const string Shake = "shake";
+    public const string Lut = "lut";
+    public const string Glow = "glow";
 
     public static readonly IReadOnlyList<EffectType> All =
     [
@@ -47,6 +51,16 @@ public static class Effects
             new("amount", "Effects", "Amount", 0.5, 0, 1, "", 0.01),
             new("size", "Effects", "Size", 0.75, 0.1, 1.5, "", 0.01) { Animatable = false },
             new("softness", "Effects", "Softness", 0.6, 0.05, 1.5, "", 0.01) { Animatable = false },
+        ]),
+        new(Lut, "LUT (colour look)", "Applies a .cube colour lookup table (film looks, camera log to Rec.709…).",
+        [
+            new("strength", "Effects", "Strength", 1, 0, 1, "", 0.01),
+        ]),
+        new(Glow, "Glow", "Bright parts bloom softly into their surroundings.",
+        [
+            new("amount", "Effects", "Amount", 0.6, 0, 1, "", 0.01),
+            new("radius", "Effects", "Radius", 18, 1, 60, "px", 0.5),
+            new("threshold", "Effects", "Threshold", 0.65, 0, 0.95, "", 0.01) { Animatable = false },
         ]),
         new(Shake, "Camera shake", "Hand-held wobble, impacts, earthquakes. Animate the amount for a hit.",
         [
@@ -96,6 +110,13 @@ public static class Effects
             return (imin, Math.Max(imin + 1, imax), 0, 255);
         }
         return (0, 255, (int)Math.Round(c - c * amount), (int)Math.Round(c + (255 - c) * amount));
+    }
+
+    /// <summary>Glow's highlight curve (8-bit, like the exporter's lutrgb): what's above the threshold, stretched to full range.</summary>
+    public static int GlowHighlight(int v, double threshold)
+    {
+        int t = (int)Math.Round(threshold * 255);
+        return t >= 255 ? 0 : Math.Clamp((int)Math.Round((v - t) * 255.0 / (255 - t)), 0, 255);
     }
 
     /// <summary>A setting that doesn't animate (Vignette's size/softness, Shake's speed): its value at the clip's start.</summary>
@@ -161,7 +182,9 @@ public static class Effects
         if (!fx.Enabled) return true;
         return fx.Type switch
         {
-            Blur or Sharpen or Vignette or Shake => clip.Params.TryGetValue(fx.ParamId("amount"), out var a) && !a.IsAnimated && a.Value <= 0.001,
+            Blur or Sharpen or Vignette or Shake or Glow => clip.Params.TryGetValue(fx.ParamId("amount"), out var a) && !a.IsAnimated && a.Value <= 0.001,
+            Lut => string.IsNullOrEmpty(fx.File) || !System.IO.File.Exists(fx.File)
+                   || clip.Params.TryGetValue(fx.ParamId("strength"), out var st) && !st.IsAnimated && st.Value <= 0.001,
             _ => false,
         };
     }

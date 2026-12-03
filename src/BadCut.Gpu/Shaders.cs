@@ -13,7 +13,8 @@ internal static class Shaders
 {
     public const string Source = """
         Texture2D Src : register(t0);
-        Texture2D Src2 : register(t1);          // a second input (Sharpen: the blurred copy)
+        Texture2D Src2 : register(t1);          // a second input (Sharpen: the blurred copy; Glow: blurred highlights)
+        Texture3D Lut3 : register(t2);          // LUT effect: the .cube table
         SamplerState Linear : register(s0);
 
         cbuffer Layer : register(b0)
@@ -111,6 +112,34 @@ internal static class Shaders
             float m = round((1 - x * x * (3 - 2 * x)) * 255);
             float3 mul = floor(a.rgb * m / 255);
             return float4(floor(a.rgb + (mul - a.rgb) * Grade.y), a.a) / 255;
+        }
+
+        // LUT = FFmpeg's lut3d (trilinear) then mix with the original by strength, in 8-bit:
+        //   L = round(lut(A)·255), out = (A·(1 − s) + L·s) truncated. Blur = (domain min RGB, size), Mix.xyz = domain max.
+        float4 PSLut(VsOut i) : SV_Target
+        {
+            float4 a = round(Src.Sample(Linear, i.uv) * 255);
+            float n = Blur.w;
+            float3 t = saturate((a.rgb / 255 - Blur.xyz) / (Mix.xyz - Blur.xyz));
+            float3 l = clamp(round(Lut3.Sample(Linear, (t * (n - 1) + 0.5) / n).rgb * 255), 0, 255);
+            return float4(floor(a.rgb * (1 - Grade.y) + l * Grade.y), a.a) / 255;
+        }
+
+        // Glow, step 1 = FFmpeg's lutrgb: what's above the threshold T (Grade.y, 0..255), stretched to full range.
+        float4 PSHighlight(VsOut i) : SV_Target
+        {
+            float4 a = round(Src.Sample(Linear, i.uv) * 255);
+            float t = Grade.y;
+            float3 h = t >= 255 ? 0 : clamp(round((a.rgb - t) * 255 / (255 - t)), 0, 255);
+            return float4(h, a.a) / 255;
+        }
+
+        // Glow, step 3 = FFmpeg's blend=addition with all_opacity (Grade.y): out = A + (min(A + B, 255) − A)·o, truncated.
+        float4 PSGlowAdd(VsOut i) : SV_Target
+        {
+            float4 a = round(Src.Sample(Linear, i.uv) * 255), b = round(Src2.Sample(Linear, i.uv) * 255);
+            float3 add = min(a.rgb + b.rgb, 255);
+            return float4(floor(a.rgb + (add - a.rgb) * Grade.y), a.a) / 255;
         }
 
         // One direction of a separable Gaussian (FFmpeg: gblur). Run twice: horizontal, then vertical.

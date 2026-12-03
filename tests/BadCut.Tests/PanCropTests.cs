@@ -102,4 +102,15 @@ public class PanCropTests
         KeyframeOps.ClearKeyframes(c, Ids, Sec(1));
         Assert.False(Cropping.IsAnimated(c));
     }
+
+    [Fact]
+    public void CubeLut_ReadsTheCommonFormat_AndExplainsWhatItCant()
+    {
+        var lut = CubeLut.Parse(["# comment", "TITLE \"Warm\"", "LUT_3D_SIZE 2", "DOMAIN_MIN 0 0 0", "DOMAIN_MAX 1 1 1",
+            "0 0 0", "1 0 0", "0 1 0", "1 1 0", "0 0 1", "1 0 1", "0 1 1", "1 1 1"]);
+        Assert.Equal((2, "Warm", 24), (lut.Size, lut.Title, lut.Data.Length));
+        Assert.Equal(1f, lut.Data[3]);                                       // entry 1 = red, red changes fastest
+        Assert.Throws<InvalidDataException>(() => CubeLut.Parse(["LUT_1D_SIZE 4", "0 0 0"]));
+        Assert.Throws<InvalidDataException>(() => CubeLut.Parse(["LUT_3D_SIZE 2", "0 0 0"]));
+    }
 }

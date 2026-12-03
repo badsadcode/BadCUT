@@ -337,6 +337,56 @@ public class GpuCompositorTests(MediaFixture fx) : IDisposable
         AssertClose(await CompareAsync(p, s, 1.0, "fx_chain"), "blur then vignette");
     }
 
+    /// <summary>A 17³ "film look" .cube: lifted, warm, softened blues (nonlinear, so interpolation matters).</summary>
+    private string WriteTestLut()
+    {
+        string path = Path.Combine(fx.Dir, "film_look.cube");
+        if (File.Exists(path)) return path;
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("TITLE \"Test look\"").AppendLine("LUT_3D_SIZE 17");
+        for (int b = 0; b < 17; b++)
+            for (int g = 0; g < 17; g++)
+                for (int r = 0; r < 17; r++)
+                {
+                    double R = r / 16.0, G = g / 16.0, B = b / 16.0;
+                    sb.AppendLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                        $"{Math.Pow(R, 0.8) * 0.95 + 0.04:0.000000} {G * 0.9 + 0.05:0.000000} {Math.Sqrt(B) * 0.85:0.000000}"));
+                }
+        File.WriteAllText(path, sb.ToString());
+        return path;
+    }
+
+    [Fact]
+    public async Task LutEffect_MatchesExport_FullAndAnimatedStrength()
+    {
+        if (!Ready()) return;
+        var (p, s, m) = await ProjectAsync(640, 360, fx.Cfr60);
+        var c = EditOps.PlaceMedia(p, s, m[0], 0, s.V1(), null).Single();
+        var l = Effects.Add(c, Effects.Lut);
+        l.File = WriteTestLut();
+        AssertClose(await CompareAsync(p, s, 1.0, "fx_lut"), "LUT at full strength", rawLimit: 3.3);
+        var st = c.Params[l.ParamId("strength")];
+        st.SetKeyframe(0, 0);
+        st.SetKeyframe(Sec(4), 1);
+        AssertClose(await CompareAsync(p, s, 2.0, "fx_lut_half"), "LUT animated (50 % at 2 s)", rawLimit: 3.3);
+    }
+
+    [Fact]
+    public async Task GlowEffect_MatchesExport_StillAndAnimated()
+    {
+        if (!Ready()) return;
+        var (p, s, m) = await ProjectAsync(640, 360, fx.Cfr60);
+        var c = EditOps.PlaceMedia(p, s, m[0], 0, s.V1(), null).Single();
+        var g = Effects.Add(c, Effects.Glow);
+        AssertClose(await CompareAsync(p, s, 1.0, "fx_glow"), "glow", rawLimit: 3.3);
+        var a = c.Params[g.ParamId("amount")];
+        a.SetKeyframe(0, 0);
+        a.SetKeyframe(Sec(4), 1);
+        c.Params[g.ParamId("radius")].SetKeyframe(0, 5);
+        c.Params[g.ParamId("radius")].SetKeyframe(Sec(4), 40);
+        AssertClose(await CompareAsync(p, s, 3.0, "fx_glow_animated"), "glow animated", rawLimit: 3.3);
+    }
+
     public static TheoryData<string, double> GradingControls => new()
     {
         { ParamIds.Exposure, 0.4 }, { ParamIds.Contrast, 1.3 }, { ParamIds.Saturation, 0.6 },
