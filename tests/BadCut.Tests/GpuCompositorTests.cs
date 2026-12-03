@@ -276,6 +276,67 @@ public class GpuCompositorTests(MediaFixture fx) : IDisposable
         AssertClose(await CompareAsync(p, s, 2.0, "fx_blur_off"), "blur switched off", rawLimit: 3.0);
     }
 
+    [Fact]
+    public async Task SharpenEffect_MatchesExport_StillAndAnimated()
+    {
+        if (!Ready()) return;
+        var (p, s, m) = await ProjectAsync(640, 360, fx.Cfr60);
+        var c = EditOps.PlaceMedia(p, s, m[0], 0, s.V1(), null).Single();
+        var sh = Effects.Add(c, Effects.Sharpen);
+        c.Params[sh.ParamId("amount")].Value = 1.5;
+        // Sharpening amplifies the downscale's pixel differences (×(1 + amount)); the colour bias stays the baseline's
+        // (measured +0.4/+1.0/−0.4 vs +0.6/+0.9/+0.3 with no effect), so only the per-pixel limit is wider.
+        AssertClose(await CompareAsync(p, s, 1.0, "fx_sharpen"), "sharpen 1.5", rawLimit: 4.2, farOffLimit: 0.03);
+        var a = c.Params[sh.ParamId("amount")];
+        a.SetKeyframe(0, 0.2);
+        a.SetKeyframe(Sec(4), 2.2);
+        AssertClose(await CompareAsync(p, s, 2.0, "fx_sharpen_animated"), "sharpen animated (1.2 at 2 s)", rawLimit: 4.2, farOffLimit: 0.03);
+    }
+
+    [Fact]
+    public async Task VignetteEffect_MatchesExport_StillAndAnimated()
+    {
+        if (!Ready()) return;
+        var (p, s, m) = await ProjectAsync(640, 360, fx.Cfr60);
+        var c = EditOps.PlaceMedia(p, s, m[0], 0, s.V1(), null).Single();
+        var v = Effects.Add(c, Effects.Vignette);
+        c.Params[v.ParamId("amount")].Value = 0.8;
+        // Per pixel ≈ the plain downscale's 2.65 (same colour bias); darkening adds a little rounding.
+        AssertClose(await CompareAsync(p, s, 1.0, "fx_vignette"), "vignette 0.8", rawLimit: 3.3);
+        var a = c.Params[v.ParamId("amount")];
+        a.SetKeyframe(0, 0);
+        a.SetKeyframe(Sec(4), 1);
+        AssertClose(await CompareAsync(p, s, 3.0, "fx_vignette_animated"), "vignette animated (0.75 at 3 s)", rawLimit: 3.3);
+    }
+
+    [Fact]
+    public async Task ShakeEffect_MovesThePictureLikeTheExport()
+    {
+        if (!Ready()) return;
+        var (p, s, m) = await ProjectAsync(640, 360, fx.Cfr60);
+        var c = EditOps.PlaceMedia(p, s, m[0], 0, s.V1(), null).Single();
+        c.GetOrCreateParam(ParamIds.Scale).Value = 80;                   // smaller, so the moving edges show in the frame
+        var sh = Effects.Add(c, Effects.Shake);
+        c.Params[sh.ParamId("amount")].Value = 60;
+        foreach (var t in new[] { 0.5, 1.3, 2.7 })
+            AssertClose(await CompareAsync(p, s, t, $"fx_shake_{t}"), $"shake at {t} s", rawLimit: 3.0, farOffLimit: 0.05);
+        var (dx, _) = Effects.ShakeOffset(c, sh, Sec(1.3));
+        Assert.True(Math.Abs(dx) > 1, "the test should catch a real offset");
+    }
+
+    [Fact]
+    public async Task TwoEffectsInOrder_MatchExport()
+    {
+        if (!Ready()) return;
+        var (p, s, m) = await ProjectAsync(640, 360, fx.Cfr60);
+        var c = EditOps.PlaceMedia(p, s, m[0], 0, s.V1(), null).Single();
+        var b = Effects.Add(c, Effects.Blur);
+        c.Params[b.ParamId("amount")].Value = 4;
+        var v = Effects.Add(c, Effects.Vignette);
+        c.Params[v.ParamId("amount")].Value = 0.7;
+        AssertClose(await CompareAsync(p, s, 1.0, "fx_chain"), "blur then vignette");
+    }
+
     public static TheoryData<string, double> GradingControls => new()
     {
         { ParamIds.Exposure, 0.4 }, { ParamIds.Contrast, 1.3 }, { ParamIds.Saturation, 0.6 },

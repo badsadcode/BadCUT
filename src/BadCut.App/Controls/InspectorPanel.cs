@@ -314,7 +314,7 @@ public sealed class InspectorPanel : ScrollViewer
             if (clip.Kind != ClipKind.Title) rows.Add(new("Colour", ParamIds.Video.Where(d => d.Group == "Color Grading").Select(d => d.Id).ToList()));
             if (clip.Kind == ClipKind.Media && media?.HasVideo == true) rows.Add(new("Pan/Crop", ParamIds.Crop.Select(d => d.Id).ToList()));
             foreach (var fx in clip.Effects)
-                if (Effects.Find(fx.Type) is { } type) rows.Add(new(type.Name, type.Params.Select(p => fx.ParamId(p.Id)).ToList()));
+                if (Effects.Find(fx.Type) is { } type) rows.Add(new(type.Name, type.Params.Where(p => p.Animatable).Select(p => fx.ParamId(p.Id)).ToList()));
         }
         else
         {
@@ -481,6 +481,7 @@ public sealed class InspectorPanel : ScrollViewer
         double Current() => Get(id) is { } c ? c.Param(d.Id, Math.Clamp(_s.Playhead, c.Start, c.End)) : d.Default;
         var box = NumberBox("", v => _s.Execute(d.Label, p => SetParam(p, id, d.Id, Math.Clamp(v, d.Min, d.Max))));
         var key = new ToggleButton { Content = new TextBlock { Text = "◆", FontSize = 10, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }, ToolTip = "Toggle keyframe at playhead", MinHeight = 20, Padding = new Thickness(3, 1, 3, 1), Margin = new Thickness(4, 0, 0, 0) };
+        if (!d.Animatable) { key.Visibility = Visibility.Hidden; key.ToolTip = null; row.ToolTip = "This setting can't change during the clip (it uses one value for the whole clip)."; }
         slider.PreviewMouseLeftButtonDown += (_, _) => { if (!_s.History.InTransaction) { _editing = true; _s.History.Begin(d.Label); } };
         slider.PreviewMouseLeftButtonUp += (_, _) => { if (_editing) { _editing = false; _s.History.Commit(); Refresh(); } };
         slider.LostMouseCapture += (_, _) => { if (_editing && Mouse.LeftButton != MouseButtonState.Pressed) { _editing = false; _s.History.Commit(); Refresh(); } };

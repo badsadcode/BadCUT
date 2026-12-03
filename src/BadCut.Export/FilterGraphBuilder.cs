@@ -114,6 +114,11 @@ public static class FilterGraphBuilder
                     string xe = c.Params.TryGetValue(ParamIds.PositionX, out var px) ? ExprBuilder.Build(px, tl, v => v * posScale) : "0";
                     string ye = c.Params.TryGetValue(ParamIds.PositionY, out var py) ? ExprBuilder.Build(py, tl, v => v * posScale) : "0";
                     bool animatedPos = (px?.IsAnimated ?? false) || (py?.IsAnimated ?? false);
+                    if (ShakeExpr(c, tl, p.Settings.Height, posScale) is { } shake)
+                    {
+                        xe = $"({xe})+{shake.X}"; ye = $"({ye})+{shake.Y}";
+                        animatedPos = true;
+                    }
                     string outLbl = $"[o{layer}]";
                     g.Append($"{current}{lbl}overlay=x='(W-w)/2+({xe})':y='(H-h)/2+({ye})':eof_action=pass:format=auto{(animatedPos ? ":eval=frame" : "")}{outLbl};");
                     current = outLbl;
@@ -260,11 +265,14 @@ public static class FilterGraphBuilder
     /// The clip's effects (BadFX), in order, on the fitted picture: the same maths as the GPU compositor's RunEffects.
     /// Keyframed settings reach filters that can't evaluate time through sendcmd, frame by frame.
     /// </summary>
-    private static string EffectsChain(Clip c, Rational fps, int frameH, string workDir)
+    private static string EffectsChain(Clip c, Rational fps, int frameH, string workDir, (int W, int H) fitted,
+        Action<string[]> addInput, Func<int> inputIndex)
     {
         var sb = new StringBuilder();
         double px = frameH / 1080.0;
-        foreach (var fx in Effects.Active(c))
+        bool Anim(EffectInstance fx, string key) => c.Params.TryGetValue(fx.ParamId(key), out var v) && v.IsAnimated;
+        const string ToRgb = ",scale=flags=bicubic" + SwsPrecision + ",format=gbrap", ToYuv = ",scale=flags=bicubic" + SwsPrecision + ",format=yuva420p";
+        foreach (var fx in Effects.PixelEffects(c))
         {
             string tag = fx.Id.ToString("N")[..10];
             switch (fx.Type)
@@ -279,9 +287,69 @@ public static class FilterGraphBuilder
                     sb.Append($",scale=flags=bicubic{SwsPrecision},format=gbrap{cmd},{name}=sigma={N(Sigma(c.Start))}:sigmaV={N(Sigma(c.Start))}:steps=4,scale=flags=bicubic{SwsPrecision},format=yuva420p");
                     break;
                 }
+                case Effects.Sharpen:
+                {
+                    // Unsharp mask from filters that take keyframes: E = grainextract(A, blur A), scaled around 128 by
+                    // colorlevels, then grainmerge back onto A (the GPU's PSSharpen does the same 8-bit steps).
+                    string gb = "gblur@sh" + tag, cl = "colorlevels@sh" + tag;
+                    double Sigma(long t) => Math.Max(0.01, Effects.Value(c, fx, "radius", t) * px);
+                    string Levels(long t)
+                    {
+                        var (a, b, o1, o2) = Effects.SharpenLevels(Effects.Value(c, fx, "amount", t));
+                        return string.Join(", ", new[] { "r", "g", "b" }.SelectMany(ch => new[] { $"{cl} {ch}imin {N(a / 255.0)}", $"{cl} {ch}imax {N(b / 255.0)}", $"{cl} {ch}omin {N(o1 / 255.0)}", $"{cl} {ch}omax {N(o2 / 255.0)}" }));
+                    }
+                    string LevelsInit()
+                    {
+                        var (a, b, o1, o2) = Effects.SharpenLevels(Effects.Value(c, fx, "amount", c.Start));
+                        return string.Join(":", new[] { "r", "g", "b" }.SelectMany(ch => new[] { $"{ch}imin={N(a / 255.0)}", $"{ch}imax={N(b / 255.0)}", $"{ch}omin={N(o1 / 255.0)}", $"{ch}omax={N(o2 / 255.0)}" }));
+                    }
+                    string cmd = SendCmd(c, fps, workDir, tag, t => $"{gb} sigma {N(Sigma(t))}, {gb} sigmaV {N(Sigma(t))}, " + Levels(t),
+                        Anim(fx, "amount") || Anim(fx, "radius"));
+                    string L(string n) => $"[{n}{tag}]";
+                    sb.Append($"{ToRgb}{cmd},split=2{L("sa")}{L("sb")};{L("sb")}{gb}=sigma={N(Sigma(c.Start))}:sigmaV={N(Sigma(c.Start))}:steps=4{L("sc")};")
+                      .Append($"{L("sa")}split=2{L("sd")}{L("se")};{L("sd")}{L("sc")}blend=all_mode=grainextract,{cl}={LevelsInit()}{L("sf")};")
+                      .Append($"{L("se")}{L("sf")}blend=all_mode=grainmerge{ToYuv}");
+                    break;
+                }
+                case Effects.Vignette:
+                {
+                    // Multiply by BadCUT's own mask image (Effects.VignetteMask, the GPU's formula) with opacity = amount.
+                    double size = Effects.StaticValue(c, fx, "size"), soft = Effects.StaticValue(c, fx, "softness");
+                    Directory.CreateDirectory(workDir);
+                    string mask = Path.Combine(workDir, $"vignette_{tag}_{fitted.W}x{fitted.H}.png");
+                    PngWriter.WriteGray(mask, fitted.W, fitted.H, (x, y) =>
+                        (byte)Math.Round(Effects.VignetteMask((x + 0.5) / fitted.W * 2 - 1, (y + 0.5) / fitted.H * 2 - 1, size, soft) * 255));
+                    int idx = inputIndex();
+                    addInput(["-loop", "1", "-framerate", fps.ToString(), "-i", mask]);
+                    string bl = "blend@vg" + tag;
+                    double Amount(long t) => Math.Clamp(Effects.Value(c, fx, "amount", t), 0, 1);
+                    string cmd = SendCmd(c, fps, workDir, tag, t => $"{bl} all_opacity {N(Amount(t))}", Anim(fx, "amount"));
+                    sb.Append($"{ToRgb}{cmd}[vA{tag}];[{idx}:v]format=gbrap[vM{tag}];[vA{tag}][vM{tag}]{bl}=all_mode=multiply:all_opacity={N(Amount(c.Start))}:shortest=1{ToYuv}");
+                    break;
+                }
             }
         }
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// Camera shake as overlay expressions (output pixels): the same three sine waves as Effects.ShakeOffset, scaled
+    /// from 1080-line pixels to project pixels to output pixels. Null when the clip doesn't shake.
+    /// </summary>
+    private static (string X, string Y)? ShakeExpr(Clip c, string tl, int projectHeight, double posScale)
+    {
+        if (c.Kind != ClipKind.Media) return null;
+        var parts = new List<(string X, string Y)>();
+        foreach (var fx in Effects.Active(c).Where(e => e.Type == Effects.Shake))
+        {
+            string amount = c.Params.TryGetValue(fx.ParamId("amount"), out var a) ? ExprBuilder.Build(a, tl) : "0";
+            double speed = Effects.StaticValue(c, fx, "speed"), scale = projectHeight / 1080.0 * posScale;
+            var (phx, phy) = Effects.ShakePhases(fx.Id);
+            string Wave(double[] ph) => string.Join("+", Enumerable.Range(0, 3).Select(i =>
+                $"{N(Effects.ShakeWeights[i])}*sin({N(2 * Math.PI * Effects.ShakeFrequencies[i] * speed)}*{tl}+{N(ph[i])})"));
+            parts.Add(($"({amount})*{N(scale)}*({Wave(phx)})", $"({amount})*{N(scale)}*({Wave(phy)})"));
+        }
+        return parts.Count == 0 ? null : (string.Join("+", parts.Select(x => x.X)), string.Join("+", parts.Select(x => x.Y)));
     }
 
     /// <summary>
@@ -372,7 +440,8 @@ public static class FilterGraphBuilder
             sb.Append($",scale=w='{round}(iw*{fit}/2)*2':h='{round}(ih*{fit}/2)*2':out_color_matrix=bt709:out_range=tv:flags=bicubic{precision}");
         }
         sb.Append(",format=yuva420p");
-        if (!blurBackground && c.Kind == ClipKind.Media) sb.Append(EffectsChain(c, fps, H, workDir));
+        if (!blurBackground && c.Kind == ClipKind.Media)
+            sb.Append(EffectsChain(c, fps, H, workDir, FittedSize(c, media, W, H, c.EffectiveFit(p.Settings)), addInput, inputIndex));
 
         // Scale relative to the fitted size (never on the blur backdrop, which always fills the frame).
         AnimatedValue? sc = null, rot = null;

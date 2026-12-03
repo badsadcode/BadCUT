@@ -13,6 +13,7 @@ internal static class Shaders
 {
     public const string Source = """
         Texture2D Src : register(t0);
+        Texture2D Src2 : register(t1);          // a second input (Sharpen: the blurred copy)
         SamplerState Linear : register(s0);
 
         cbuffer Layer : register(b0)
@@ -87,6 +88,29 @@ internal static class Shaders
             float2 t = Target.zw;
             return (Src.Sample(Linear, i.uv + float2(-t.x, -t.y)) + Src.Sample(Linear, i.uv + float2(t.x, -t.y))
                   + Src.Sample(Linear, i.uv + float2(-t.x,  t.y)) + Src.Sample(Linear, i.uv + float2(t.x,  t.y))) / 4;
+        }
+
+        // Sharpen = FFmpeg's blend=grainextract → colorlevels → blend=grainmerge, in 8-bit like the exporter:
+        //   E = clip(A − B + 128), E' = omin + (E − imin)·(omax − omin)/(imax − imin) (truncated), out = clip(A + E' − 128).
+        // So out ≈ A + amount·(A − blur(A)), an unsharp mask. Blur = (imin, imax, omin, omax) in 0..255.
+        float4 PSSharpen(VsOut i) : SV_Target
+        {
+            float4 a = round(Src.Sample(Linear, i.uv) * 255), b = round(Src2.Sample(Linear, i.uv) * 255);
+            float4 e = clamp(a - b + 128, 0, 255);
+            float3 l = clamp(floor(Blur.z + (e.rgb - Blur.x) * (Blur.w - Blur.z) / (Blur.y - Blur.x)), 0, 255);
+            return clamp(a + float4(l, e.a) - 128, 0, 255) / 255;
+        }
+
+        // Vignette = FFmpeg's blend=multiply with all_opacity = amount against BadCUT's mask image (Effects.VignetteMask):
+        //   M = mask (8-bit), mul = A·M/255 (truncated), out = A + (mul − A)·amount (truncated). Blur = (size, softness).
+        float4 PSVignette(VsOut i) : SV_Target
+        {
+            float4 a = round(Src.Sample(Linear, i.uv) * 255);
+            float2 p = i.uv * 2 - 1;
+            float x = saturate((length(p) - Blur.x) / max(1e-6, Blur.y));
+            float m = round((1 - x * x * (3 - 2 * x)) * 255);
+            float3 mul = floor(a.rgb * m / 255);
+            return float4(floor(a.rgb + (mul - a.rgb) * Grade.y), a.a) / 255;
         }
 
         // One direction of a separable Gaussian (FFmpeg: gblur). Run twice: horizontal, then vertical.

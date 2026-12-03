@@ -27,6 +27,9 @@ public sealed record EffectType(string Id, string Name, string Description, IRea
 public static class Effects
 {
     public const string Blur = "blur";
+    public const string Sharpen = "sharpen";
+    public const string Vignette = "vignette";
+    public const string Shake = "shake";
 
     public static readonly IReadOnlyList<EffectType> All =
     [
@@ -34,7 +37,77 @@ public static class Effects
         [
             new("amount", "Effects", "Blur radius", 8, 0, 60, "px", 0.5),
         ]),
+        new(Sharpen, "Sharpen", "Crisper edges and detail (unsharp mask). Small amounts look best.",
+        [
+            new("amount", "Effects", "Amount", 0.8, 0, 3, "", 0.05),
+            new("radius", "Effects", "Radius", 1.5, 0.3, 6, "px", 0.1),
+        ]),
+        new(Vignette, "Vignette", "Darkens the edges to pull the eye to the middle.",
+        [
+            new("amount", "Effects", "Amount", 0.5, 0, 1, "", 0.01),
+            new("size", "Effects", "Size", 0.75, 0.1, 1.5, "", 0.01) { Animatable = false },
+            new("softness", "Effects", "Softness", 0.6, 0.05, 1.5, "", 0.01) { Animatable = false },
+        ]),
+        new(Shake, "Camera shake", "Hand-held wobble, impacts, earthquakes. Animate the amount for a hit.",
+        [
+            new("amount", "Effects", "Amount", 10, 0, 120, "px", 0.5),
+            new("speed", "Effects", "Speed", 2, 0.2, 12, "Hz", 0.1) { Animatable = false },
+        ]),
     ];
+
+    // ------------------------------------------------------------------ shared maths (GPU and export use these)
+
+    /// <summary>Camera shake's three sine waves: relative frequencies and weights (sum of weights = 1).</summary>
+    public static readonly double[] ShakeFrequencies = [1.0, 2.37, 5.13], ShakeWeights = [0.6, 0.3, 0.1];
+
+    /// <summary>The wave phases for one shake effect (from its id, so each shake wobbles its own way): X then Y.</summary>
+    public static (double[] X, double[] Y) ShakePhases(Guid instance)
+    {
+        var b = instance.ToByteArray();
+        double Ph(int i) => b[i] / 255.0 * 2 * Math.PI;
+        return ([Ph(0), Ph(1), Ph(2)], [Ph(3), Ph(4), Ph(5)]);
+    }
+
+    /// <summary>The shake offset (in 1080-line pixels) at clip-local <paramref name="seconds"/>.</summary>
+    public static (double X, double Y) ShakeOffset(Clip clip, EffectInstance fx, long t)
+    {
+        double amount = Value(clip, fx, "amount", t), speed = StaticValue(clip, fx, "speed");
+        double sec = (t - clip.Start) / (double)Time.Flicks.PerSecond;
+        var (px, py) = ShakePhases(fx.Id);
+        double x = 0, y = 0;
+        for (int i = 0; i < 3; i++)
+        {
+            x += ShakeWeights[i] * Math.Sin(2 * Math.PI * ShakeFrequencies[i] * speed * sec + px[i]);
+            y += ShakeWeights[i] * Math.Sin(2 * Math.PI * ShakeFrequencies[i] * speed * sec + py[i]);
+        }
+        return (x * amount, y * amount);
+    }
+
+    /// <summary>
+    /// Sharpen's colorlevels ranges (8-bit: imin, imax, omin, omax) that scale grainextract's E around 128 by
+    /// <paramref name="amount"/>: stretch the input range for amounts above 1, squeeze the output range below 1.
+    /// </summary>
+    public static (int IMin, int IMax, int OMin, int OMax) SharpenLevels(double amount)
+    {
+        const double c = 128;
+        if (amount >= 1)
+        {
+            int imin = (int)Math.Round(c - c / amount), imax = (int)Math.Round(c + (255 - c) / amount);
+            return (imin, Math.Max(imin + 1, imax), 0, 255);
+        }
+        return (0, 255, (int)Math.Round(c - c * amount), (int)Math.Round(c + (255 - c) * amount));
+    }
+
+    /// <summary>A setting that doesn't animate (Vignette's size/softness, Shake's speed): its value at the clip's start.</summary>
+    public static double StaticValue(Clip clip, EffectInstance fx, string key) => Value(clip, fx, key, clip.Start);
+
+    /// <summary>Vignette mask, 1 in the middle falling to 0 outside: the same function on the GPU and in the export's mask.</summary>
+    public static double VignetteMask(double u, double v, double size, double softness)
+    {
+        double d = Math.Sqrt(u * u + v * v);                                  // u, v in -1..1 across the picture
+        double x = Math.Clamp((d - size) / Math.Max(1e-6, softness), 0, 1);
+        return 1 - x * x * (3 - 2 * x);                                       // 1 − smoothstep
+    }
 
     public static EffectType? Find(string type) => All.FirstOrDefault(t => t.Id == type);
 
@@ -88,10 +161,13 @@ public static class Effects
         if (!fx.Enabled) return true;
         return fx.Type switch
         {
-            Blur => clip.Params.TryGetValue(fx.ParamId("amount"), out var a) && !a.IsAnimated && a.Value <= 0.01,
+            Blur or Sharpen or Vignette or Shake => clip.Params.TryGetValue(fx.ParamId("amount"), out var a) && !a.IsAnimated && a.Value <= 0.001,
             _ => false,
         };
     }
+
+    /// <summary>Effects that change pixels (run in the effect pass chain), as opposed to Shake, which moves the picture.</summary>
+    public static IEnumerable<EffectInstance> PixelEffects(Clip clip) => Active(clip).Where(e => e.Type != Shake);
 
     /// <summary>The clip's effects that do something, in order.</summary>
     public static IEnumerable<EffectInstance> Active(Clip clip) =>

@@ -27,7 +27,7 @@ public sealed class Compositor : IDisposable
 {
     private readonly GpuDevice _gpu;
     private readonly ID3D11VertexShader _vs;
-    private readonly ID3D11PixelShader _ps, _psDown, _psBlur;
+    private readonly ID3D11PixelShader _ps, _psDown, _psBlur, _psSharpen, _psVignette;
     private readonly ID3D11Buffer _constants;
     private readonly ID3D11SamplerState _linear;
     private readonly ID3D11BlendState _alphaBlend, _noBlend;
@@ -44,6 +44,8 @@ public sealed class Compositor : IDisposable
         _ps = Device.CreatePixelShader(Compile("PS", "ps_5_0"));
         _psDown = Device.CreatePixelShader(Compile("PSDown", "ps_5_0"));
         _psBlur = Device.CreatePixelShader(Compile("PSBlur", "ps_5_0"));
+        _psSharpen = Device.CreatePixelShader(Compile("PSSharpen", "ps_5_0"));
+        _psVignette = Device.CreatePixelShader(Compile("PSVignette", "ps_5_0"));
         _constants = Device.CreateBuffer(new BufferDescription((uint)Marshal.SizeOf<LayerConstants>(), BindFlags.ConstantBuffer));
         _linear = Device.CreateSamplerState(SamplerDescription.LinearClamp);
         // Straight alpha like FFmpeg's overlay: rgb = src·a + dst·(1 − a). The target stays opaque.
@@ -97,11 +99,19 @@ public sealed class Compositor : IDisposable
                 DrawBlurBackdrop(source, layer, width, height, crop, picture);
 
             bool scaleAnimated = c.Params.TryGetValue(ParamIds.Scale, out var sc) && sc.IsAnimated;
-            var quad = Placement.Corners(width, height, fitted, layer.Scale, scaleAnimated, layer.Rotation, layer.X, layer.Y, posScale);
+            // Camera shake moves the picture (1080-line pixels → project pixels), like the exporter's overlay expression.
+            double shakeX = 0, shakeY = 0;
+            if (c.Kind == ClipKind.Media)
+                foreach (var sh in Effects.Active(c).Where(e => e.Type == Effects.Shake))
+                {
+                    var (dx, dy) = Effects.ShakeOffset(c, sh, time);
+                    shakeX += dx * p.Settings.Height / 1080.0; shakeY += dy * p.Settings.Height / 1080.0;
+                }
+            var quad = Placement.Corners(width, height, fitted, layer.Scale, scaleAnimated, layer.Rotation, layer.X + shakeX, layer.Y + shakeY, posScale);
             var uv = crop.IsNone ? FullUv(source.Rotation)
                 : UvCorners(new Vector2((float)crop.Left, (float)crop.Top), new Vector2((float)(1 - crop.Right), (float)(1 - crop.Bottom)), source.Rotation);
             ITextureSource drawFrom = source;
-            if (c.Kind == ClipKind.Media && Effects.Active(c).ToList() is { Count: > 0 } fx)
+            if (c.Kind == ClipKind.Media && Effects.PixelEffects(c).ToList() is { Count: > 0 } fx)
             {
                 // Effects run on the picture at its fitted size (as the exporter runs them right after its fit scale).
                 drawFrom = RunEffects(c, fx, source, uv, (int)Math.Max(2, fitted.W), (int)Math.Max(2, fitted.H), time, height);
@@ -118,7 +128,7 @@ public sealed class Compositor : IDisposable
     /// The Blur backdrop (exporter: scale to cover, crop, quarter-size area downscale, gblur, upscale, eq=brightness=-0.08),
     /// drawn full-frame under the clip. Ignores position/scale/rotation; keeps grading, fades and opacity.
     /// </summary>
-    private RenderTexture? _fxA, _fxB;
+    private RenderTexture? _fxA, _fxB, _fxC;
 
     /// <summary>
     /// The clip's effects, in order, on its picture at the fitted size <paramref name="w"/>×<paramref name="h"/>:
@@ -144,6 +154,29 @@ public sealed class Compositor : IDisposable
                     if (sigma < 0.05f) break;
                     Draw(other, _psBlur, _noBlend, cur, full, identity, Pass(Vector2.Zero, new Vector2(1f / w, 0), sigma));
                     Draw(cur, _psBlur, _noBlend, other, full, identity, Pass(Vector2.Zero, new Vector2(0, 1f / h), sigma));
+                    break;
+                }
+                case Effects.Sharpen:
+                {
+                    double amount = Effects.Value(clip, fx, "amount", time);
+                    float sigma = (float)Math.Max(0.01, Effects.Value(clip, fx, "radius", time) * px);
+                    var blurred = _fxC = RenderTexture.Ensure(Device, _fxC, w, h);
+                    Draw(other, _psBlur, _noBlend, cur, full, identity, Pass(Vector2.Zero, new Vector2(1f / w, 0), sigma));
+                    Draw(blurred, _psBlur, _noBlend, other, full, identity, Pass(Vector2.Zero, new Vector2(0, 1f / h), sigma));
+                    var (imin, imax, omin, omax) = Effects.SharpenLevels(amount);
+                    var k = Pass(Vector2.Zero);
+                    k.Blur = new Vector4(imin, imax, omin, omax);
+                    Draw(other, _psSharpen, _noBlend, cur, full, identity, k, blurred);
+                    (cur, other) = (other, cur);
+                    break;
+                }
+                case Effects.Vignette:
+                {
+                    var k = Pass(Vector2.Zero);
+                    k.Grade = new Vector4(1, (float)Math.Clamp(Effects.Value(clip, fx, "amount", time), 0, 1), 1, 0);
+                    k.Blur = new Vector4((float)Effects.StaticValue(clip, fx, "size"), (float)Effects.StaticValue(clip, fx, "softness"), 0, 0);
+                    Draw(other, _psVignette, _noBlend, cur, full, identity, k);
+                    (cur, other) = (other, cur);
                     break;
                 }
             }
@@ -219,7 +252,8 @@ public sealed class Compositor : IDisposable
 
     // ------------------------------------------------------------------ drawing
 
-    private void Draw(RenderTexture into, ID3D11PixelShader shader, ID3D11BlendState blend, ITextureSource from, Quad quad, Quad uv, LayerConstants k)
+    private void Draw(RenderTexture into, ID3D11PixelShader shader, ID3D11BlendState blend, ITextureSource from, Quad quad, Quad uv, LayerConstants k,
+        ITextureSource? second = null)
     {
         k.Pos01 = new Vector4(quad.TopLeft, quad.TopRight.X, quad.TopRight.Y);
         k.Pos23 = new Vector4(quad.BottomLeft, quad.BottomRight.X, quad.BottomRight.Y);
@@ -238,8 +272,10 @@ public sealed class Compositor : IDisposable
         Ctx.PSSetConstantBuffer(0, _constants);
         Ctx.PSSetSampler(0, _linear);
         Ctx.PSSetShaderResource(0, from.Srv);
+        if (second != null) Ctx.PSSetShaderResource(1, second.Srv);
         Ctx.Draw(4, 0);
         Ctx.PSSetShaderResource(0, null!);                                     // unbind: it may be a render target next
+        if (second != null) Ctx.PSSetShaderResource(1, null!);
         Ctx.OMSetRenderTargets((ID3D11RenderTargetView)null!);
     }
 
@@ -315,7 +351,8 @@ public sealed class Compositor : IDisposable
         _titleTextures.Clear();
         _fxA?.Dispose(); _fxB?.Dispose();
         _target?.Dispose(); _quarterA?.Dispose(); _quarterB?.Dispose(); _staging?.Dispose();
-        _vs.Dispose(); _ps.Dispose(); _psDown.Dispose(); _psBlur.Dispose();
+        _vs.Dispose(); _ps.Dispose(); _psDown.Dispose(); _psBlur.Dispose(); _psSharpen.Dispose(); _psVignette.Dispose();
+        _fxC?.Dispose();
         _constants.Dispose(); _linear.Dispose(); _alphaBlend.Dispose(); _noBlend.Dispose();
     }
 

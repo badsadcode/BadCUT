@@ -1,7 +1,11 @@
 namespace BadCut.Core.Model;
 
 /// <summary>Describes one clip parameter the inspector can show, keyframe and export.</summary>
-public sealed record ParamDescriptor(string Id, string Group, string Label, double Default, double Min, double Max, string Unit = "", double Step = 0.01);
+public sealed record ParamDescriptor(string Id, string Group, string Label, double Default, double Min, double Max, string Unit = "", double Step = 0.01)
+{
+    /// <summary>False for settings that can't change over a clip (they use their value at the clip's start).</summary>
+    public bool Animatable { get; init; } = true;
+}
 
 /// <summary>Built-in clip parameters. Ids are stable — they are persisted in project files.</summary>
 public static class ParamIds
