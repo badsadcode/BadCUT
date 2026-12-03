@@ -15,17 +15,21 @@ public sealed record KeyframeRow(string Label, IReadOnlyList<string> ParamIds);
 
 /// <summary>
 /// The keyframe lane (Vegas's strip under an effect): a ruler for one clip, a diamond per keyframe of each row,
-/// and the cursor (the timeline playhead). Click to move the cursor, drag a diamond to move it (one undo step),
-/// right-click a diamond to delete it or change how it moves. The buttons above it add / delete / jump.
-/// Generic: any group of clip parameters can be a row.
+/// and the cursor (the timeline playhead). Click a row to pick it and move the cursor, drag a diamond to move it (one
+/// undo step), right-click a diamond to delete it or change how it moves. The buttons above work on the picked row
+/// (+ / delete / clear) or on all rows (jump). Generic: any group of clip parameters can be a row.
 /// </summary>
 public sealed class KeyframeLane : DockPanel
 {
     private readonly LaneView _view;
 
+    private readonly TextBlock _rowLabel = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 11, Margin = new Thickness(6, 0, 0, 0) };
+
     public KeyframeLane(EditorSession s, Guid clipId, IReadOnlyList<KeyframeRow> rows)
     {
         _view = new LaneView(s, clipId, rows);
+        _view.SelectedRowChanged += () => _rowLabel.Text = rows.Count > 1 ? "Row: " + rows[_view.SelectedRow].Label : "";
+        _view.ToolTip = "Click: pick a row and move the cursor · drag ◆: move it · right-click ◆: delete / how it moves";
         var bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
         Button B(string glyph, string tip, Action a)
         {
@@ -34,14 +38,13 @@ public sealed class KeyframeLane : DockPanel
             bar.Children.Add(b);
             return b;
         }
-        B("", "Previous keyframe", () => _view.Jump(-1));
-        B("", "Add a keyframe at the cursor (every row)", () => _view.AddAtCursor());
-        B("", "Delete the keyframe at the cursor", () => _view.DeleteAtCursor());
-        B("", "Next keyframe", () => _view.Jump(1));
-        B("", "Remove all keyframes (keep the values at the cursor)", () => _view.ClearAll());
-        var hint = new TextBlock { Text = "Click: move the cursor · drag ◆: move it · right-click ◆: delete / how it moves", VerticalAlignment = VerticalAlignment.Center, FontSize = 11, Margin = new Thickness(8, 0, 0, 0) };
-        hint.SetResourceReference(TextBlock.ForegroundProperty, "TextFaint");
-        bar.Children.Add(hint);
+        B("\uE892", "Previous keyframe", () => _view.Jump(-1));
+        B("\uE710", "Add a keyframe at the cursor (picked row)", () => _view.AddAtCursor());
+        B("\uE738", "Delete the picked row's keyframe at the cursor", () => _view.DeleteAtCursor());
+        B("\uE893", "Next keyframe", () => _view.Jump(1));
+        B("\uE74D", "Remove all of the picked row's keyframes (keep its values at the cursor)", () => _view.ClearAll());
+        _rowLabel.SetResourceReference(TextBlock.ForegroundProperty, "TextFaint");
+        bar.Children.Add(_rowLabel);
         SetDock(bar, Dock.Top);
         Children.Add(bar);
         Children.Add(_view);
@@ -57,9 +60,24 @@ public sealed class KeyframeLane : DockPanel
         private readonly IReadOnlyList<KeyframeRow> _rows;
         private (int Row, long Time)? _drag;
         private bool _scrubbing;
+        private int _selected = -1;
+
+        /// <summary>The row the +, delete and clear buttons act on.</summary>
+        public int SelectedRow
+        {
+            get
+            {
+                if (_selected < 0 && Clip is { } c)                          // default: the first animated row, else the first
+                    _selected = Math.Max(0, Enumerable.Range(0, _rows.Count).FirstOrDefault(r => KeyframeOps.IsAnimated(c, _rows[r].ParamIds), 0));
+                return Math.Clamp(_selected, 0, _rows.Count - 1);
+            }
+            set { _selected = Math.Clamp(value, 0, _rows.Count - 1); SelectedRowChanged?.Invoke(); InvalidateVisual(); }
+        }
+
+        public event Action? SelectedRowChanged;
 
         private readonly Brush _bg = Palette.B("C.Bg0"), _rowBg = Palette.B("C.Bg2"), _text = Palette.B("C.TextDim"), _faint = Palette.B("C.TextFaint");
-        private readonly Brush _key = Palette.B("C.Accent"), _keyAtCursor = Brushes.White;
+        private readonly Brush _key = Palette.B("C.Accent"), _keyAtCursor = Brushes.White, _picked = Palette.B(Palette.C("C.Accent"), 0.18);
         private readonly Pen _cursor = Palette.P(Brushes.White, 1.5), _tick = Palette.P(Palette.B("C.Bg4"), 1), _segment = Palette.P(Palette.B(Palette.C("C.Accent"), 0.5), 2);
 
         public LaneView(EditorSession s, Guid clipId, IReadOnlyList<KeyframeRow> rows)
@@ -67,6 +85,7 @@ public sealed class KeyframeLane : DockPanel
             _s = s; _clipId = clipId; _rows = rows;
             Height = RulerHeight + rows.Count * RowHeight + 4;
             Focusable = true;
+            Loaded += (_, _) => SelectedRowChanged?.Invoke();
         }
 
         private Clip? Clip => _s.Sequence.AllClips.FirstOrDefault(c => c.Id == _clipId);
@@ -92,6 +111,7 @@ public sealed class KeyframeLane : DockPanel
             for (int r = 0; r < _rows.Count; r++)
             {
                 double y = RowY(r);
+                if (_rows.Count > 1 && r == SelectedRow) dc.DrawRectangle(_picked, null, new Rect(0, y + 1, ActualWidth, RowHeight - 2));
                 dc.DrawRectangle(_rowBg, null, new Rect(LabelWidth, y + 2, Math.Max(0, ActualWidth - LabelWidth - 4), RowHeight - 4));
                 dc.DrawText(new FormattedText(_rows[r].Label, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, Palette.Ui, 11.5, _text, 1.0), new Point(6, y + 6));
                 var times = KeyframeOps.Times(c, _rows[r].ParamIds);
@@ -131,6 +151,9 @@ public sealed class KeyframeLane : DockPanel
             Focus();
             if (Clip is not { } c) return;
             var p = e.GetPosition(this);
+            int row = (int)Math.Floor((p.Y - RulerHeight) / RowHeight);
+            if (row >= 0 && row < _rows.Count && row != SelectedRow) SelectedRow = row;
+            if (p.X < LabelWidth) { e.Handled = true; return; }              // the label just picks the row
             if (HitKey(c, p) is { } hit)
             {
                 _drag = hit;
@@ -189,25 +212,30 @@ public sealed class KeyframeLane : DockPanel
 
         private IReadOnlyList<string> AllIds => _rows.SelectMany(r => r.ParamIds).Distinct().ToList();
 
+        private IReadOnlyList<string> PickedIds => _rows[SelectedRow].ParamIds;
+
         public void AddAtCursor()
         {
             if (Clip is not { } c) return;
             long t = Cursor(c);
-            Edit("Add keyframe", cl => { foreach (var r in _rows) KeyframeOps.AddKeyframe(cl, r.ParamIds.ToList(), t); });
+            var ids = PickedIds.ToList();
+            Edit($"Add keyframe ({_rows[SelectedRow].Label})", cl => KeyframeOps.AddKeyframe(cl, ids, t));
         }
 
         public void DeleteAtCursor()
         {
             if (Clip is not { } c) return;
             long t = Cursor(c);
-            Edit("Delete keyframe", cl => KeyframeOps.DeleteKeyframe(cl, AllIds, t));
+            var ids = PickedIds;
+            Edit($"Delete keyframe ({_rows[SelectedRow].Label})", cl => KeyframeOps.DeleteKeyframe(cl, ids, t));
         }
 
         public void ClearAll()
         {
             if (Clip is not { } c) return;
             long t = Cursor(c);
-            Edit("Remove keyframes", cl => KeyframeOps.ClearKeyframes(cl, AllIds, t));
+            var ids = PickedIds;
+            Edit($"Remove keyframes ({_rows[SelectedRow].Label})", cl => KeyframeOps.ClearKeyframes(cl, ids, t));
         }
 
         public void Jump(int dir)

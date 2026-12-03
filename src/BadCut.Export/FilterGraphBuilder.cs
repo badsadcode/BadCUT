@@ -371,14 +371,38 @@ public static class FilterGraphBuilder
             sb.Append($",eq=contrast='{ce}':saturation='{se2}':eval={(Anim(ParamIds.Contrast) || Anim(ParamIds.Saturation) ? "frame" : "init")}");
         }
         double exposure = Val(ParamIds.Exposure), temp = Val(ParamIds.Temperature), tint = Val(ParamIds.Tint);
-        foreach (var id in new[] { ParamIds.Exposure, ParamIds.Temperature, ParamIds.Tint })
-            if (Anim(id)) plan.Warnings.Add($"'{c.Name}': keyframes on {ParamIds.Find(id)!.Label} export as a constant for now.");
-        if (Math.Abs(exposure) > 1e-6 || Math.Abs(temp) > 1e-6 || Math.Abs(tint) > 1e-6)
+        bool mixAnimated = Anim(ParamIds.Exposure) || Anim(ParamIds.Temperature) || Anim(ParamIds.Tint);
+        (double R, double G, double B) Mix(double e, double tp, double tn)
         {
-            double k = Math.Pow(2, exposure);
-            double r = k * (1 + temp / 400.0), gC = k * (1 - tint / 400.0), b = k * (1 - temp / 400.0);
+            double k = Math.Pow(2, e);
+            return (k * (1 + tp / 400.0), k * (1 - tn / 400.0), k * (1 - tp / 400.0));
+        }
+        if (mixAnimated || Math.Abs(exposure) > 1e-6 || Math.Abs(temp) > 1e-6 || Math.Abs(tint) > 1e-6)
+        {
             // colorchannelmixer is RGB-only: convert there and back explicitly, with precise rounding.
-            sb.Append($",scale=flags=bicubic{SwsPrecision},format=gbrap,colorchannelmixer=rr={N(r)}:gg={N(gC)}:bb={N(b)},scale=flags=bicubic{SwsPrecision},format=yuva420p");
+            var (r, gC, b) = Mix(c.Param(ParamIds.Exposure, c.Start), c.Param(ParamIds.Temperature, c.Start), c.Param(ParamIds.Tint, c.Start));
+            string name = "colorchannelmixer@grade" + c.Id.ToString("N")[..10];
+            string cmds = "";
+            if (mixAnimated)
+            {
+                // colorchannelmixer can't take expressions of time, but it accepts commands: sendcmd feeds it the
+                // keyframed values frame by frame (written to a file; each takes effect half a frame early, so it is
+                // in place for its frame). Same values the GPU evaluates at the same frame times.
+                var lines = new StringBuilder();
+                long frames = (long)Math.Ceiling(Flicks.ToSeconds(c.Duration) * fps.ToDouble());
+                for (long i = 1; i <= frames; i++)
+                {
+                    long local = FrameRates.FrameToFlicks(i, fps);
+                    var (ri, gi, bi) = Mix(c.Param(ParamIds.Exposure, c.Start + local), c.Param(ParamIds.Temperature, c.Start + local), c.Param(ParamIds.Tint, c.Start + local));
+                    double at = (i - 0.5) / fps.ToDouble();
+                    lines.Append(N(at)).Append(' ').Append($"{name} rr {N(ri)}, {name} gg {N(gi)}, {name} bb {N(bi)};").Append('\n');
+                }
+                string file = Path.Combine(workDir, $"grade_{c.Id:N}.cmd");
+                Directory.CreateDirectory(workDir);
+                File.WriteAllText(file, lines.ToString());
+                cmds = $",sendcmd=f='{TitleRenderer.EscapePath(file)}'";
+            }
+            sb.Append($",scale=flags=bicubic{SwsPrecision},format=gbrap{cmds},{name}=rr={N(r)}:gg={N(gC)}:bb={N(b)},scale=flags=bicubic{SwsPrecision},format=yuva420p");
         }
 
         // Fades / crossfades (alpha) and opacity — the same envelope rules as the evaluator.

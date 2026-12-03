@@ -296,3 +296,21 @@ the way: perspective maps pixel corners, not centres; corrected by ½(1−k) sou
 
 **Measured:** GPU vs export: still crop 0.96, blurred-backdrop crop 0.69, animated crop mid-move 2.0 levels (softness:
 two resamples vs one). In the app: a keyframed zoom on Nerah plays live, 301/305 frames, 0 underruns.
+
+## #20 — 2026-12-03 · "Everything on one strip"
+
+**Built:** the keyframe lane in the Inspector. Select a clip: a Keyframes section shows one row per animatable group
+(Position, Scale, Rotation, Opacity, Colour, Pan/Crop; Volume and Pan on audio). Click a row to pick it; + animates
+that row at the cursor, delete / clear act on it, ◀ ▶ jump through every keyframe; drag ◆ to retime, right-click for
+Linear / Smooth / Hold. The Pan/Crop window uses the same control with one row.
+
+**Fixed on the way:** keyframes on Exposure, Temperature and Tint exported as constants (with a warning); the lane
+would have made that easy to trip over. FFmpeg's colorchannelmixer can't evaluate time, but it takes commands, so
+sendcmd now feeds it the keyframed values frame by frame. The animated export matches a still grade with the same
+values to the decimal (2.74 raw / 2.23 % at 3.0 s, both).
+
+**Also:** my file-writing tool turned ""-style icon escapes into invisible characters again (the play-button
+bug); the lane's icons are escapes now and the whole tree was re-swept.
+
+**Not seen on screen yet:** the Inspector lane compiled, its operations are tested and the control works in the
+Pan/Crop window; I stopped clicking around in the app when Tom started using it.

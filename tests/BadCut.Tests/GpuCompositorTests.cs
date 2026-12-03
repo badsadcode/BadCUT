@@ -239,6 +239,25 @@ public class GpuCompositorTests(MediaFixture fx) : IDisposable
         AssertClose(await CompareAsync(p, s, 2.0, "crop_animated"), "animated crop halfway", boxedLimit: 2.5, rawLimit: 4.0, farOffLimit: 0.06);
     }
 
+    [Fact]
+    public async Task AnimatedExposureTemperatureTint_MatchExportMidAnimation()
+    {
+        if (!Ready()) return;
+        var (p, s, m) = await ProjectAsync(640, 360, fx.Cfr60);
+        var c = EditOps.PlaceMedia(p, s, m[0], 0, s.V1(), null).Single();
+        foreach (var (id, a, b) in new[] { (ParamIds.Exposure, -0.5, 0.6), (ParamIds.Temperature, -40.0, 30.0), (ParamIds.Tint, 20.0, -25.0) })
+        {
+            var v = c.GetOrCreateParam(id);
+            v.SetKeyframe(Sec(0.5), a);
+            v.SetKeyframe(Sec(3.5), b);
+        }
+        // Formerly exported as constants; now sendcmd feeds colorchannelmixer the keyframed values frame by frame.
+        // Limits: the SAME values as a still grade measure identically here (checked: 3.2 raw at 1.7 s; 2.74 raw and
+        // 2.23 % far-off at 3.0 s, to the decimal): the RGB round trip on this busy pattern, not the animation.
+        AssertClose(await CompareAsync(p, s, 1.7, "grade_animated"), "animated exposure + temperature + tint", rawLimit: 3.5);
+        AssertClose(await CompareAsync(p, s, 3.0, "grade_animated_late"), "animated exposure + temperature + tint, later", rawLimit: 3.5, farOffLimit: 0.03);
+    }
+
     public static TheoryData<string, double> GradingControls => new()
     {
         { ParamIds.Exposure, 0.4 }, { ParamIds.Contrast, 1.3 }, { ParamIds.Saturation, 0.6 },

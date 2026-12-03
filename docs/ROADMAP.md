@@ -17,8 +17,8 @@ change) · ~~auto-ducking~~ ✅ (music dips under voice) · offline auto-caption
   render fps, speed (× real time), frame N of M, current bitrate and file size, encoder used. Optional live picture of
   the frame being rendered (toggle, off when it would slow the render).
 - ✅ **Event Pan/Crop** (done 2026-12-03): crop and frame a clip on a canvas (drag the frame, keep shape), keyframeable.
-- 🟡 **Keyframe lane per effect:** the lane exists (generic control, in the Pan/Crop window). Still to do: show it in the
-  Inspector for transform, colour and audio, and in every effect window as effects arrive.
+- ✅ **Keyframe lane** (done 2026-12-03): in the Pan/Crop window and in the Inspector (Position, Scale, Rotation,
+  Opacity, Colour, Pan/Crop; Volume and Pan for audio). Effects get a row when they arrive.
 - **Custom export settings:** a "Customize" page per template (frame size, rate, profile, bitrate mode and rates,
   two-pass, keyframe interval, audio format) and saving it as your own template.
 

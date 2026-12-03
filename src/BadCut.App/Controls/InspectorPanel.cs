@@ -201,6 +201,16 @@ public sealed class InspectorPanel : ScrollViewer
             foreach (var d in ParamIds.Audio) ParamRow(id, d);
         }
 
+        // Keyframe lane: every animatable group of this clip on one strip (pick a row, + to animate it).
+        var laneRows = KeyframeRowsFor(clip, track, media);
+        if (laneRows.Count > 0)
+        {
+            Section("Keyframes", null);
+            var lane = new KeyframeLane(_s, id, laneRows) { Margin = new Thickness(0, 2, 0, 6) };
+            _refreshers.Add(lane.Refresh);
+            _root.Children.Add(lane);
+        }
+
         Section("Fades", null);
         SecondsRow("Fade in (s)", () => Get(id)?.FadeIn ?? 0, v => _s.Execute("Fade in", p => EditOps.SetFadeIn(C(p, id), v)));
         SecondsRow("Fade out (s)", () => Get(id)?.FadeOut ?? 0, v => _s.Execute("Fade out", p => EditOps.SetFadeOut(C(p, id), v)));
@@ -221,6 +231,27 @@ public sealed class InspectorPanel : ScrollViewer
         UpdateTiming();
         _refreshers.Add(UpdateTiming);
         _root.Children.Add(timing);
+    }
+
+    /// <summary>The lane's rows for a clip: what moves together keyframes together (X and Y, the four crop edges…).</summary>
+    private static List<KeyframeRow> KeyframeRowsFor(Clip clip, Track track, MediaAsset? media)
+    {
+        var rows = new List<KeyframeRow>();
+        if (track.Kind == TrackKind.Video)
+        {
+            rows.Add(new("Position", [ParamIds.PositionX, ParamIds.PositionY]));
+            rows.Add(new("Scale", [ParamIds.Scale]));
+            rows.Add(new("Rotation", [ParamIds.Rotation]));
+            rows.Add(new("Opacity", [ParamIds.Opacity]));
+            if (clip.Kind != ClipKind.Title) rows.Add(new("Colour", ParamIds.Video.Where(d => d.Group == "Color Grading").Select(d => d.Id).ToList()));
+            if (clip.Kind == ClipKind.Media && media?.HasVideo == true) rows.Add(new("Pan/Crop", ParamIds.Crop.Select(d => d.Id).ToList()));
+        }
+        else
+        {
+            rows.Add(new("Volume", [ParamIds.Volume]));
+            rows.Add(new("Pan", [ParamIds.Pan]));
+        }
+        return rows;
     }
 
     private void BuildTitle(Guid id, Clip clip)
