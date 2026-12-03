@@ -21,6 +21,13 @@ public sealed class Track
     /// <summary>Kept sorted by Start (see <see cref="SortClips"/>).</summary>
     public List<Clip> Clips { get; set; } = [];
 
+    /// <summary>
+    /// Video only: holds the track's effects (applied to every clip on it, after the clip's own) and their settings.
+    /// A hidden clip starting at 0, so keyframes are in timeline time. Null until the first track effect.
+    /// See BadCut.Timeline.TrackEffects.
+    /// </summary>
+    public Clip? FxHost { get; set; }
+
     public void SortClips() => Clips.Sort((a, b) => a.Start != b.Start ? a.Start.CompareTo(b.Start) : a.Id.CompareTo(b.Id));
 
     public IEnumerable<Clip> ClipsInRange(long from, long to) => Clips.Where(c => c.End > from && c.Start < to);

@@ -15,7 +15,7 @@ public static class ClipTiming
         long xIn = 0, xOut = 0;
         foreach (var other in track.Clips)
         {
-            if (other == clip) continue;
+            if (other == clip || other.Id == clip.Id) continue;          // by id too: renderers see a copy carrying track effects
             // 'other' starts before 'clip' and overlaps its start -> crossfade in.
             if (other.Start < clip.Start && other.End > clip.Start)
                 xIn = Math.Max(xIn, Math.Min(other.End, clip.End) - clip.Start);

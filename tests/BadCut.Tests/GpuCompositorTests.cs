@@ -469,6 +469,26 @@ public class GpuCompositorTests(MediaFixture fx) : IDisposable
         AssertClose(await CompareAsync(p, s, 1.5, $"wheels_{withMixer}"), withMixer ? "colour wheels + exposure/temperature" : "colour wheels", rawLimit: 3.3, farOffLimit: 0.03);
     }
 
+    [Fact]
+    public async Task TrackEffects_ApplyToEveryClip_LikeTheExport()
+    {
+        if (!Ready()) return;
+        var (p, s, m) = await ProjectAsync(640, 360, fx.Cfr60);
+        var first = EditOps.PlaceMedia(p, s, m[0], 0, s.V1(), null).Single();
+        var second = EditOps.PlaceMedia(p, s, m[0], first.End, s.V1(), null).Single();
+        var host = TrackEffects.Host(s.V1());
+        var vignette = Effects.Add(host, Effects.Vignette);
+        host.Params[vignette.ParamId("amount")].Value = 0.7;
+        var blur = Effects.Add(host, Effects.Blur);
+        // Keyframed in TIMELINE time: 0 px at the second clip's start, 12 px a second later.
+        host.GetOrCreateParam(blur.ParamId("amount")).SetKeyframe(second.Start, 0, Interpolation.Linear);
+        host.GetOrCreateParam(blur.ParamId("amount")).SetKeyframe(second.Start + Sec(1), 12, Interpolation.Linear);
+        double at = Flicks.ToSeconds(second.Start) + 0.5;                     // halfway up the ramp: 6 px
+        Assert.Equal(6, Effects.Value(TrackEffects.Apply(s.V1(), second), TrackEffects.Apply(s.V1(), second).Effects[^1], "amount", Sec(at)), 6);
+        AssertClose(await CompareAsync(p, s, at, "track_fx_second"), "track vignette + keyframed blur, second clip", rawLimit: 3.3);
+        AssertClose(await CompareAsync(p, s, 1.0, "track_fx_first"), "track effects, first clip", rawLimit: 3.3);
+    }
+
     public static TheoryData<string, double> GradingControls => new()
     {
         { ParamIds.Exposure, 0.4 }, { ParamIds.Contrast, 1.3 }, { ParamIds.Saturation, 0.6 },

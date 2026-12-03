@@ -68,7 +68,8 @@ public sealed class InspectorPanel : ScrollViewer
     {
         var c = _s.PrimaryClip;
         if (c != null) return $"clip:{c.Id}:{c.Kind}:{_s.Sequence.FindTrackOf(c)?.Kind}:{string.Join(",", c.Effects.Select(e => $"{e.Id:N}{e.Enabled}{e.File}"))}:{c.FadeInCurve}{c.FadeOutCurve}{c.FadeCurve}:{(c.Title is { } tt ? $"{tt.Color2 != null}{tt.OutlineWidth > 0}{tt.Shadow}{tt.GlowColor != null}{tt.BackgroundColor != null}{tt.Bold}{tt.Italic}{tt.Align}{tt.Color}{tt.Color2}{tt.OutlineColor}{tt.ShadowColor}{tt.GlowColor}{tt.BackgroundColor}" : "")}";
-        if (_s.SelectedTrackId is Guid t && _s.Sequence.FindTrack(t) is { } tr) return $"track:{t}:{tr.Kind}:{tr.Color}";
+        if (_s.SelectedTrackId is Guid t && _s.Sequence.FindTrack(t) is { } tr)
+            return $"track:{t}:{tr.Kind}:{tr.Color}:{string.Join(",", tr.FxHost?.Effects.Select(e => $"{e.Id:N}{e.Enabled}{e.File}") ?? [])}";
         return "project";
     }
 
@@ -272,9 +273,9 @@ public sealed class InspectorPanel : ScrollViewer
     }
 
     /// <summary>Effects (BadFX): add, switch on/off, reorder, remove; each setting is a normal keyframeable row.</summary>
-    private void BuildEffects(Guid id, Clip clip)
+    private void BuildEffects(Guid id, Clip clip, string title = "Effects", string? emptyNote = null)
     {
-        Section("Effects", clip.Effects.Count == 0 ? null : () => _s.Execute("Remove all effects", p =>
+        Section(title, clip.Effects.Count == 0 ? null : () => _s.Execute("Remove all effects", p =>
         {
             var c = C(p, id);
             foreach (var e in c.Effects.ToList()) Effects.Remove(c, e.Id);
@@ -339,8 +340,8 @@ public sealed class InspectorPanel : ScrollViewer
             }
             foreach (var d in type.Params) ParamRow(id, d with { Id = fx.ParamId(d.Id) });
         }
-        if (clip.Effects.Count == 0)
-            _body.Children.Add(Note("Effects run on the picture before transform and colour, in this order, the same in preview and export.", "TextFaint"));
+        if (clip.Effects.Count == 0 || emptyNote != null)
+            _body.Children.Add(Note(emptyNote ?? "Effects run on the picture before transform and colour, in this order, the same in preview and export.", "TextFaint"));
     }
 
     /// <summary>Asks for a .cube LUT file (null when cancelled or unreadable, with the reason shown).</summary>
@@ -566,7 +567,10 @@ public sealed class InspectorPanel : ScrollViewer
             Slider1("Opacity (%)", 0, 100, () => T(id)?.Opacity ?? 100, v => _s.Project.ActiveSequence.FindTrack(id)!.Opacity = Math.Round(v, 1), "Track opacity");
         }
         Slider1("Height", 28, 240, () => T(id)?.Height ?? 56, v => _s.Project.ActiveSequence.FindTrack(id)!.Height = Math.Round(v), "Track height");
-        _body.Children.Add(Note("Track-level effect chains are planned; today effects live on clips.", "TextFaint"));
+        if (track.Kind == TrackKind.Video)
+            BuildEffects(id, track.FxHost ?? new Clip(), "Track effects",
+                "Track effects run on every video clip on this track, after the clip's own effects (the same in preview and export). " +
+                "On a picture-in-picture clip they follow the clip, not the whole frame. Tip: drag an effect from the gallery onto the track's empty space.");
     }
 
     private void BuildProject()
@@ -610,8 +614,10 @@ public sealed class InspectorPanel : ScrollViewer
     }
 
     // ------------------------------------------------------------------ row helpers
-    private Clip? Get(Guid id) => _s.Sequence.FindClip(id);
-    private static Clip C(Project p, Guid id) => p.ActiveSequence.FindClip(id) ?? throw new InvalidOperationException("Clip no longer exists.");
+    // A track's id stands for its effects holder (TrackEffects), so the clip editors (effects, parameter rows) work on tracks too.
+    private Clip? Get(Guid id) => _s.Sequence.FindClip(id) ?? _s.Sequence.FindTrack(id)?.FxHost;
+    private static Clip C(Project p, Guid id) => p.ActiveSequence.FindClip(id)
+        ?? (p.ActiveSequence.FindTrack(id) is { } t ? TrackEffects.Host(t) : throw new InvalidOperationException("Clip no longer exists."));
     private Track? T(Guid id) => _s.Sequence.FindTrack(id);
     private Brush Res(string key) => (Brush)FindResource(key);
 

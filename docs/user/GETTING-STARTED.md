@@ -24,3 +24,7 @@
 If something goes wrong: logs live in `%LOCALAPPDATA%\BadCUT\Logs`, autosaves in `%LOCALAPPDATA%\BadCUT\Autosave`.
 13. **Effects in one click:** select a clip, open **Effects & Titles**, pick Glow, Vignette, a colour look… The tiles
     show your own clip with each effect. Click one (or drag it onto a clip), then fine-tune it in the Inspector.
+14. **Grade like a colourist:** in the Inspector's **Colour wheels**, drag the Shadows puck towards teal and the
+    Highlights puck towards orange. Double-click a wheel to centre it again.
+15. **One effect for the whole track:** drag an effect tile from **Effects & Titles** onto the empty part of a video
+    track (or select the track and use **Track effects** in the Inspector). Every clip on it gets the effect.

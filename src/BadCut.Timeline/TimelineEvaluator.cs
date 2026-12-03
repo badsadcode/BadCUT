@@ -32,9 +32,10 @@ public static class TimelineEvaluator
             var track = seq.Tracks[i];
             if (track.Kind != TrackKind.Video || !IsTrackAudible(seq, track)) continue;
             // Earlier clips first so the incoming clip of a crossfade is drawn on top.
-            foreach (var c in track.Clips.Where(c => c.Contains(t)).OrderBy(c => c.Start))
+            foreach (var c0 in track.Clips.Where(c => c.Contains(t)).OrderBy(c => c.Start))
             {
-                var env = ClipTiming.GetEnvelope(track, c);
+                var c = TrackEffects.Apply(track, c0);              // the clip's own effects, then the track's
+                var env = ClipTiming.GetEnvelope(track, c0);
                 double opacity = c.Param(ParamIds.Opacity, t) / 100.0 * ClipTiming.VideoFadeFactor(c, env, t) * track.Opacity / 100.0;
                 if (opacity <= 0) continue;
                 layers.Add(new VideoLayer(track, c, p.FindMedia(c.MediaId), c.SourceTimeAt(t, p.FindMedia(c.MediaId)?.Duration ?? 0), Math.Clamp(opacity, 0, 1),

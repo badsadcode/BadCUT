@@ -448,3 +448,25 @@ Smooth fade: 0.36 levels apart).
 
 **Not done:** stretch is one value per clip (no keyframes yet); dragging a side stretches about the centre, not the
 opposite edge.
+
+## #28 — 2026-12-03 · "Batch 3: colour, everywhere at once"
+
+**Built:**
+- **Colour wheels** (lift / gamma / gain): shadows, midtones, highlights, each a colour puck (direction = hue,
+  distance = strength, Ctrl = fine, double-click = centre) and a brightness slider. One formula (`ColorWheels`): per
+  channel `y = clamp(gain·(v + lift·(1 − v)))`, `out = y^exponent`. The exporter writes it out as `lutrgb` inside the
+  RGB stretch the channel mixer already uses (no extra conversion); the shader runs the same numbers with the same
+  8-bit rounding. One value per clip: `lutrgb` can't change over time, so no keyframes rather than a mismatch.
+  Gallery: "Teal & orange" and "Moonlight", looks only wheels can make.
+- **Track effects**: effects on a whole video track, run on every clip after its own (Vegas: event FX, then track
+  FX). Stored on a hidden holder clip on the track (starts at 0, so its keyframes are in timeline time);
+  `TrackEffects.Apply` hands every renderer the clip with its track's effects added (keyframes shifted into clip
+  time) in the evaluator and the exporter, the only two places that read the timeline. Drop a gallery effect on a
+  track's empty space, or use Track effects in the track's Inspector.
+
+**Numbers:** 288 tests. Wheels vs export: boxed 1.27–1.38 (the same as the plain grading controls), raw 2.8–3.0;
+track vignette + keyframed blur on the second clip: raw 1.17.
+
+**Design call:** track effects run per clip, not on the composited track. Same result for full-frame footage; on a
+picture-in-picture clip a vignette or shake follows the clip. Doing it on the composited track needs a transparent
+canvas path whose soft edges (fades) would be darkened twice unless the alpha handling is redone: not worth it yet.

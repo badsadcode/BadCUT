@@ -192,4 +192,30 @@ public class PanCropTests
         var lifted = ColorWheels.Compute(id => id == ColorWheels.Master(ColorWheels.Wheel.Lift) ? 0.5 : 0);
         Assert.True(ColorWheels.Apply(lifted, 0, 0) > 20 && ColorWheels.Apply(lifted, 0, 255) == 255);   // shadows up, white stays
     }
+
+    [Fact]
+    public void TrackEffects_MergeWithoutTouchingTheClip_AndSurviveSaving()
+    {
+        var p = Project.CreateDefault("fx");
+        var v1 = p.ActiveSequence.Tracks.First(t => t.Kind == TrackKind.Video);
+        var c = new Clip { Kind = ClipKind.Media, Start = Sec(10), Duration = Sec(5) };
+        Effects.Add(c, Effects.Sharpen);
+        v1.Clips.Add(c);
+        Assert.Same(c, TrackEffects.Apply(v1, c));                               // no track effects: the clip itself
+        var glow = Effects.Add(TrackEffects.Host(v1), Effects.Glow);
+        TrackEffects.Host(v1).GetOrCreateParam(glow.ParamId("amount")).SetKeyframe(Sec(12), 0.9, Interpolation.Linear);
+
+        var seen = TrackEffects.Apply(v1, c);
+        Assert.Equal(c.Id, seen.Id);
+        Assert.Equal([Effects.Sharpen, Effects.Glow], seen.Effects.Select(e => e.Type));   // the clip's own first
+        Assert.Single(c.Effects);                                                // the clip itself is untouched
+        Assert.Equal(Sec(2), seen.Params[glow.ParamId("amount")].Keyframes[0].Time);    // timeline 12 s = 2 s into the clip
+        var title = new Clip { Kind = ClipKind.Title, Start = 0, Duration = Sec(2), Title = new TitleSettings() };
+        Assert.Same(title, TrackEffects.Apply(v1, title));                       // titles don't run effects
+
+        var back = BadCut.Core.Serialization.ProjectJson.Deserialize(BadCut.Core.Serialization.ProjectJson.Serialize(p));
+        var host = back.ActiveSequence.Tracks.First(t => t.Kind == TrackKind.Video).FxHost;
+        Assert.NotNull(host);
+        Assert.Equal(Effects.Glow, Assert.Single(host!.Effects).Type);
+    }
 }

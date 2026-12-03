@@ -83,8 +83,9 @@ public static class FilterGraphBuilder
             foreach (var track in Enumerable.Reverse(seq.Tracks))
             {
                 if (track.Kind != TrackKind.Video || !TimelineEvaluator.IsTrackAudible(seq, track)) continue;
-                foreach (var c in track.Clips.OrderBy(c => c.Start))
+                foreach (var c0 in track.Clips.OrderBy(c => c.Start))
                 {
+                    var c = TrackEffects.Apply(track, c0);          // the clip's own effects, then the track's (as the GPU sees it)
                     long visStart = Math.Max(c.Start, rangeStart), visEnd = Math.Min(c.End, rangeEnd);
                     if (visEnd <= visStart) continue;
                     var media = p.FindMedia(c.MediaId);

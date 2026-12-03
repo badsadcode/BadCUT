@@ -48,9 +48,30 @@ public partial class MainWindow
             if (created != null) { _s.Select([created]); RightTabs.SelectedIndex = 0; }
             return;
         }
+        // Onto a whole track (dropped on its empty space, or the track is selected with no clips): effects become
+        // track effects; looks go on every video clip on it.
+        var wholeTrack = track ?? (target == null && !_s.SelectedClips.Any() && _s.SelectedTrackId is Guid st ? _s.Sequence.FindTrack(st) : null);
+        if (target == null && wholeTrack is { Kind: TrackKind.Video } tr)
+        {
+            var trackId = tr.Id;
+            if (preset.EffectType != null)
+            {
+                _s.Execute($"Track effect: {preset.Group} {preset.Name}", p => preset.Apply?.Invoke(TrackEffects.Host(p.ActiveSequence.FindTrack(trackId)!)));
+                _s.SelectTrack(_s.Sequence.FindTrack(trackId));
+                RightTabs.SelectedIndex = 0;
+                SetStatus($"{preset.Group}: {preset.Name} on every clip of {tr.Name}");
+                return;
+            }
+            target = null;
+            var all = tr.Clips.Where(c => c.Kind == ClipKind.Media).Select(c => c.Id).ToList();
+            if (all.Count == 0) { SetStatus($"{tr.Name} has no video clips", warn: true); return; }
+            _s.Execute($"{preset.Group}: {preset.Name} on {tr.Name}", p => { foreach (var id in all) if (p.ActiveSequence.FindClip(id) is { } c) preset.Apply?.Invoke(c); });
+            SetStatus($"{preset.Group}: {preset.Name} on {all.Count} clips of {tr.Name}");
+            return;
+        }
         var targets = (target != null ? [target] : _s.SelectedClips.ToList())
             .Where(c => c.Kind == ClipKind.Media && _s.Sequence.FindTrackOf(c)?.Kind == TrackKind.Video).Select(c => c.Id).ToList();
-        if (targets.Count == 0) { SetStatus($"Select a video clip first (or drag '{preset.Name}' onto one)", warn: true); return; }
+        if (targets.Count == 0) { SetStatus($"Select a video clip or a track first (or drag '{preset.Name}' onto one)", warn: true); return; }
         _s.Execute($"{preset.Group}: {preset.Name}", p =>
         {
             foreach (var id in targets) if (p.ActiveSequence.FindClip(id) is { } c) preset.Apply?.Invoke(c);
