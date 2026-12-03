@@ -84,6 +84,8 @@ public partial class MainWindow
         }
         Add("Open in Trimmer", () => OpenInTrimmer(sel[0]), sel.Count == 1);
         Add("Add to timeline at playhead", AddSelectedMediaAtPlayhead, sel.Count > 0);
+        Add(sel.Count == 1 && sel[0].AudioStreamCount > 1 ? $"Extract audio ({sel[0].AudioStreamCount} tracks)…" : "Extract audio…",
+            () => ExtractAudio(sel[0]), sel.Count == 1 && sel[0].AudioStreamCount > 0 && !sel[0].IsMissing && _s.Tools != null);
         Add(sel.All(m => m.Favorite) && sel.Count > 0 ? "Remove from favorites" : "Add to favorites", () =>
         {
             var ids = sel.Select(m => m.Id).ToHashSet();
@@ -206,6 +208,32 @@ public partial class MainWindow
             _assets.Thumbnail(a, a.Duration / 10);
         }
         return result;
+    }
+
+    /// <summary>Every audio stream of a file as its own file (OBS mic / game / mix separately), in one FFmpeg run.</summary>
+    private async void ExtractAudio(MediaAsset m)
+    {
+        string folder = Directory.Exists(_settings.LastExportFolder) ? _settings.LastExportFolder : Path.GetDirectoryName(m.Path) ?? "";
+        var dlg = ExtractAudioDialog.Ask(this, m, folder);
+        if (dlg == null || _s.Tools == null) return;
+        _settings.LastExportFolder = dlg.Folder;
+        SetStatus($"Extracting audio from {m.Name}…");
+        try
+        {
+            var files = await Export.AudioExtractor.RunAsync(_s.Tools, m, dlg.Format, dlg.Folder, dlg.Overwrite, dlg.Streams);
+            App.Log("EXTRACT", $"{m.Name}: {string.Join(", ", files)}");
+            SetStatus($"Extracted {files.Count} audio file(s) to {dlg.Folder}");
+            string list = string.Join(Environment.NewLine, files.Select(Path.GetFileName));
+            if (MessageBox.Show(this, $"Done:{Environment.NewLine}{Environment.NewLine}{list}{Environment.NewLine}{Environment.NewLine}Show in Explorer?", "Extract audio",
+                    MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
+                Process.Start("explorer.exe", $"/select,\"{files[0]}\"");
+        }
+        catch (Exception ex)
+        {
+            App.Log("EXTRACT", ex.ToString());
+            SetStatus("Extract audio failed: " + ex.Message, warn: true);
+            MessageBox.Show(this, ex.Message, "Extract audio", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     private void AddSelectedMediaAtPlayhead()

@@ -20,6 +20,11 @@ public sealed class ExportDialog : DialogBase
     private readonly AppSettings _settings;
     private ExportProfile _p;
     private readonly ComboBox _preset = new(), _container = new(), _codec = new(), _rate = new(), _audio = new(), _range = new(), _fps = new(), _loudness = new();
+    private readonly ComboBox _files = new()
+    {
+        ItemsSource = new[] { "One mixed file", "One file per audio track (stems)", "Mixed file + stems" }, SelectedIndex = 0,
+        ToolTip = "Stems: each audio track on its own (with its fades, gains and pan), so they add up to the mix. Loudness normalization applies to the mixed file only.",
+    };
     private readonly CheckBox _hw = new() { Content = "Prefer hardware encoder (NVENC / AMF / Quick Sync)" };
     private readonly CheckBox _overwrite = new() { Content = "Overwrite if the file exists" };
     private readonly CheckBox _limit = new()
@@ -115,6 +120,7 @@ public sealed class ExportDialog : DialogBase
         _range.ItemsSource = ranges;
         _range.SelectedIndex = 0;
         Row(g3, "Range", _range);
+        Row(g3, "Audio files", _files);
         var pathRow = new DockPanel();
         var browse = new Button { Content = "Browse…", Style = (Style)Application.Current.Resources["SecondaryButton"], Margin = new Thickness(6, 0, 0, 0) };
         DockPanel.SetDock(browse, Dock.Right);
@@ -136,7 +142,7 @@ public sealed class ExportDialog : DialogBase
         _container.SelectionChanged += (_, _) => { if (_loading || _container.SelectedItem is not ContainerFormat c) return; _p.Container = c; FillCompatible(); UpdatePathExtension(); Update(); };
         // Picking a target sets the limiter to that target's default (on for streaming, off for broadcast).
         _loudness.SelectionChanged += (_, _) => { if (!_loading && _loudness.SelectedIndex > 0) _limit.IsChecked = LoudnessTarget.Common[_loudness.SelectedIndex - 1].LimitByDefault; };
-        foreach (var cb in new[] { _codec, _rate, _audio, _fps, _range, _loudness }) cb.SelectionChanged += (_, _) => { if (!_loading) { ReadForm(); Update(); } };
+        foreach (var cb in new[] { _codec, _rate, _audio, _fps, _range, _loudness, _files }) cb.SelectionChanged += (_, _) => { if (!_loading) { ReadForm(); Update(); } };
         _limit.Click += (_, _) => { ReadForm(); Update(); };
         foreach (var tb in new[] { _w, _h, _quality, _bitrate, _target, _abitrate }) tb.TextChanged += (_, _) => { if (!_loading) { ReadForm(); Update(); } };
         _hw.Click += (_, _) => { ReadForm(); Update(); };
@@ -234,6 +240,8 @@ public sealed class ExportDialog : DialogBase
         _target.IsEnabled = video && _p.RateControl == RateControl.TargetSize;
         _abitrate.IsEnabled = _p.AudioCodec is AudioCodec.Aac or AudioCodec.Opus or AudioCodec.Mp3;
         _loudness.IsEnabled = _p.HasAudio;
+        _files.IsEnabled = !video && _p.HasAudio;                       // stems: audio-only formats
+        if (!_files.IsEnabled) _files.SelectedIndex = 0;
         _limit.IsEnabled = _p.HasAudio && _loudness.SelectedIndex > 0;
 
         if (!video) _encoderInfo.Text = "Audio only.";
@@ -292,12 +300,18 @@ public sealed class ExportDialog : DialogBase
             var (a, b) = Range();
             jobs.Add(new ExportJob(_s.Project, _s.Sequence.Id, _p, path, a, b) { AllowOverwrite = _overwrite.IsChecked == true });
         }
+        if (_files.IsEnabled && _files.SelectedIndex > 0)
+        {
+            var mode = (AudioFiles)_files.SelectedIndex;
+            jobs = jobs.SelectMany(j => Stems.Expand(_s.Project, j, mode)).ToList();
+            if (jobs.Count == 0) { MessageBox.Show(this, "No audio track has a clip in this range.", "Export"); return; }
+        }
         var existing = jobs.Where(j => File.Exists(Path.ChangeExtension(j.OutputPath, _p.Extension))).ToList();
         if (existing.Count > 0 && _overwrite.IsChecked != true)
         {
             if (MessageBox.Show(this, $"{Path.GetFileName(existing[0].OutputPath)}{(existing.Count > 1 ? $" and {existing.Count - 1} more" : "")} already exist(s). Overwrite?", "Export",
                     MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-            jobs = jobs.Select(j => new ExportJob(_s.Project, j.SequenceId, j.Profile, j.OutputPath, j.RangeStart, j.RangeEnd) { AllowOverwrite = true }).ToList();
+            jobs = jobs.Select(j => new ExportJob(j.Snapshot, j.SequenceId, j.Profile, j.OutputPath, j.RangeStart, j.RangeEnd) { AllowOverwrite = true }).ToList();
         }
         _settings.LastExportFolder = dir;
         _settings.LastExportPreset = _preset.SelectedItem as string ?? _settings.LastExportPreset;

@@ -314,3 +314,13 @@ bug); the lane's icons are escapes now and the whole tree was re-swept.
 
 **Not seen on screen yet:** the Inspector lane compiled, its operations are tested and the control works in the
 Pan/Crop window; I stopped clicking around in the app when Tom started using it.
+
+## #21 — 2026-12-03 · "Stems"
+
+**Built:** audio-only exports (WAV / FLAC / MP3) get an "Audio files" choice: one mixed file, one file per audio track
+(stems, named "song - A1 Dialogue.wav"…), or both. Each stem is the normal export of a copy where only that track is
+heard, so it keeps its fades, gains, pan and the master volume, and the stems add up to the mix (tested: within 16-bit
+rounding). Loudness normalization and the limiter stay on the mixed file; per stem they'd break the sum.
+And right-click media › Extract audio…: every audio stream of a file as its own file (an OBS recording's mix, game and
+mic separately), untouched ("Original": AAC → .m4a, no re-encode, instant) or as WAV 24-bit / FLAC / MP3 320, written
+as .partial and renamed on success.
