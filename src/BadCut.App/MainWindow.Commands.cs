@@ -107,6 +107,7 @@ public partial class MainWindow
         c.Add("play.prerender", "Prerender preview for playback", "Playback", "Shift+B", () => _ = EnsurePrerenderAsync(false), () => _s.Tools != null);
 
         // Timeline / view
+        c.Add("audio.duck", "Auto-duck music under voice…", "Timeline", "Ctrl+Shift+D", AutoDuckMusic, () => _s.Tools != null);
         c.Add("timeline.snap", "Toggle snapping", "Timeline", "F8", () => _s.SnapEnabled = !_s.SnapEnabled);
         c.Add("timeline.ripple", "Toggle auto-ripple", "Timeline", "Ctrl+L", () => _s.RippleEnabled = !_s.RippleEnabled);
         c.Add("timeline.ripplescope", "Ripple affects all tracks (toggle)", "Timeline", null, () => { _settings.RippleAllTracks = !_settings.RippleAllTracks; UpdateToggleButtons(); SetStatus(_settings.RippleAllTracks ? "Ripple: all tracks (locked tracks protected)" : "Ripple: affected tracks only"); });
@@ -214,6 +215,7 @@ public partial class MainWindow
 
         var tl = Top("_Timeline");
         foreach (var id in new[] { "timeline.snap", "timeline.ripple", "timeline.ripplescope" }) Item(tl, id);
+        Sep(tl); Item(tl, "audio.duck");
 
         var help = Top("_Help");
         Item(help, "help.shortcuts"); Item(help, "help.about");
@@ -402,6 +404,7 @@ public partial class MainWindow
             {
                 _s.SelectTrack(track);
                 Add("insert.deletetrack", $"Delete track '{track.Name}'");
+                if (track.Kind == TrackKind.Audio) { menu.Items.Add(new Separator()); Add("audio.duck", $"Auto-duck '{track.Name}' under voice…"); }
             }
         }
         menu.PlacementTarget = Timeline;

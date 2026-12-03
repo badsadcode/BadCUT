@@ -232,3 +232,21 @@ fights the main preview for frames.
 
 **Changed:** double-clicking media now opens it in the Trimmer (as in Vegas) instead of adding it at the playhead;
 "Add to timeline at playhead" is still on the right-click menu, and dragging from the list works as before.
+
+## #16 — 2026-12-03 · "Music, hush"
+
+**Built:** auto-ducking, third item of the agreed plan. Timeline › Auto-duck music under voice (Ctrl+Shift+D, or
+right-click an audio track). Tick which tracks dip (music) and which are the voice; pick how far (−12 dB default) and
+how sensitive. BadCUT mixes the voice tracks alone with the live mixer, measures them every 20 ms, finds the talking
+(short sounds ignored, pauses under 0.8 s bridged so the music doesn't pump), and writes the dip as volume keyframes:
+down 0.3 s before the first word, back up over 0.8 s after the last. Running it again replaces the earlier dip.
+
+**Why keyframes, not a live sidechain effect:** you see the envelope on the clip, can drag any point, Ctrl+Z works,
+and the export can't disagree with the preview, which matters more here than a fancy compressor.
+
+**Fixed on the way:** keyframed clip gain only *nearly* matched between preview and export (FFmpeg steps the gain once
+per audio frame of whatever size arrived; the live mix changed it every sample). Both now step every 256 samples at the
+same points: preview vs export went from 0.02 to 0.000015 (−81 dB), for ducking and any hand-made volume keyframes.
+
+**Checked:** on Nerah with Ambient_Theme on the Music track: 3 stretches of voice found (52 of 55 s, she talks a lot),
+the dips visible on the clip, live playback 244/246 frames, 0 underruns.

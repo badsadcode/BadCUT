@@ -148,7 +148,7 @@ public class AudioMixerTests(MediaFixture fx)
     }
 
     [Fact]
-    public async Task KeyframedVolume_IsCloseToExport()
+    public async Task KeyframedVolume_MatchesExport()
     {
         if (!Ready()) return;
         var (p, s) = await ProjectAsync(fx.Wav);
@@ -156,9 +156,30 @@ public class AudioMixerTests(MediaFixture fx)
         var v = c.GetOrCreateParam(ParamIds.Volume);
         v.SetKeyframe(Sec(1), 0);
         v.SetKeyframe(Sec(3), -18);
-        // The exporter evaluates the volume expression once per audio frame (eval=frame: steps every ~1024
-        // samples); the live mix evaluates it per sample, which is smoother. So a few hundredths, not exact.
-        await AssertMixMatchesExport(p, "keyframed_volume", limit: 0.02);
+        // Both step the gain every 256 clip samples, at the same points: what's left is float rounding.
+        await AssertMixMatchesExport(p, "keyframed_volume", limit: 0.0005);
+    }
+
+    [Fact]
+    public async Task AutoDuck_FindsTheVoice_AndTheDuckedMixMatchesExport()
+    {
+        if (!Ready()) return;
+        var (p, s) = await ProjectAsync(fx.Wav, fx.Red);                       // music: 8 s sine; "voice": the red clip's tone
+        var voiceTrack = s.A1();
+        var musicTrack = s.AudioTracks.Skip(1).First();
+        var music = EditOps.PlaceMedia(p, s, p.Media[0], 0, null, musicTrack).Single();
+        var voice = EditOps.PlaceMedia(p, s, p.Media[1], Sec(2), null, voiceTrack).Single();
+        voice.Duration = Sec(2);
+
+        var levels = AutoDuck.VoiceLevels(p, s.Id, [voiceTrack.Id]);
+        var regions = AutoDuck.SpeechRegions(levels, new DuckSettings());
+        var (a, b) = Assert.Single(regions);
+        Assert.InRange(a, Sec(1.98), Sec(2.02));
+        Assert.InRange(b, Sec(3.98), Sec(4.02));
+
+        Assert.True(AutoDuck.ApplyToClip(music, AutoDuck.Envelope(regions, new DuckSettings())));
+        Assert.Equal(-12, music.Params[ParamIds.Volume].Evaluate(Sec(3)), 6);
+        await AssertMixMatchesExport(p, "auto_duck", limit: 0.0005);
     }
 
     [Fact]

@@ -41,6 +41,9 @@ public static class FilterGraphBuilder
 
     /// <param name="masterGainDb">Extra gain on the final mix (loudness normalization).</param>
     /// <param name="limiterCeilingDb">When set, a true-peak-style limiter holds the mix under this level (dBTP).</param>
+    /// <summary>Samples per step of keyframed clip gain (export and live mix both step on these boundaries).</summary>
+    public const int VolumeBlock = 256;
+
     public static ExportPlan Build(Project p, Sequence seq, ExportProfile prof, EncoderInfo? encoder, long rangeStart, long rangeEnd, string workDir, double masterGainDb = 0, double? limiterCeilingDb = null)
     {
         if (rangeEnd <= rangeStart) throw new ArgumentException("Export range is empty.");
@@ -146,7 +149,9 @@ public static class FilterGraphBuilder
                     a.Append($",apad=whole_len={durSamples},atrim=end_sample={durSamples}");
                     double gainDb = track.VolumeDb + seq.MasterVolumeDb;
                     if (c.Params.TryGetValue(ParamIds.Volume, out var vol) && vol.IsAnimated)
-                        a.Append($",volume=volume='pow(10,(({ExprBuilder.Build(vol, "t")})+{N(gainDb)})/20)':eval=frame");
+                        // Keyframed gain is evaluated once per audio frame; fixed 256-sample frames (5.3 ms steps, no zipper
+                        // noise) make the step points known, so the live mixer (VolumeBlock) can match them exactly.
+                        a.Append($",asetnsamples=n={VolumeBlock}:p=0,volume=volume='pow(10,(({ExprBuilder.Build(vol, "t")})+{N(gainDb)})/20)':eval=frame");
                     else
                         a.Append($",volume={N(gainDb + (vol?.Value ?? 0))}dB");
                     if (env.FadeIn > 0) a.Append($",afade=t=in:st=0:d={Sec(env.FadeIn)}:curve={(env.CrossfadeIn ? "qsin" : CurveName(c.FadeCurve))}");

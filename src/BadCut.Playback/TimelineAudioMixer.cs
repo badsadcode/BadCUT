@@ -10,7 +10,8 @@ namespace BadCut.Playback;
 /// interleaved stereo float at 48 kHz. The maths mirrors the exporter's FFmpeg audio graph (FilterGraphBuilder) so
 /// what you hear is what you export:
 ///   • clip i occupies timeline samples [⌊Start·sr⌋, ⌊Start·sr⌋ + ⌊Duration·sr⌋); source from SourceIn (looping wraps);
-///   • gain = clip volume + track volume + master volume (dB), keyframes evaluated per sample;
+///   • gain = clip volume + track volume + master volume (dB); keyframed gain is evaluated at the start of every
+///     256-sample block of the clip, exactly where the exporter's asetnsamples + volume(eval=frame) steps;
 ///   • fades are FFmpeg afade: tri / qsin / hsin, crossfades qsin, lengths rounded like afade does;
 ///   • pan: left × (pan &gt; 0 ? 1 − pan : 1), right × (pan &lt; 0 ? 1 + pan : 1); clips are summed (amix normalize=0).
 /// Export-only steps (loudness normalization, limiter) are not applied here.
@@ -21,6 +22,8 @@ namespace BadCut.Playback;
 public sealed class TimelineAudioMixer : IDisposable
 {
     public const int SampleRate = 48000;
+    /// <summary>Keyframed gain steps every this many clip samples, like the exporter (FilterGraphBuilder.VolumeBlock).</summary>
+    public const int VolumeBlock = 256;
 
     private readonly Project _project;
     private readonly Sequence _sequence;
@@ -149,7 +152,7 @@ public sealed class TimelineAudioMixer : IDisposable
             {
                 long k = local + i;
                 double g = _volume is { IsAnimated: true }
-                    ? DbToGain(_gainDb + _volume.Evaluate(Flicks.FromSamples(k, SampleRate)))
+                    ? DbToGain(_gainDb + _volume.Evaluate(Flicks.FromSamples(k - k % VolumeBlock, SampleRate)))   // the exporter's steps
                     : staticGain;
                 if (_fadeIn is { } fi) g *= fi.Gain(k);
                 if (_fadeOut is { } fo) g *= fo.Gain(k);

@@ -32,6 +32,7 @@ Customise in `%APPDATA%\BadCUT\keybindings.json` (Tools › Customize keyboard s
 | Command palette | Ctrl+Shift+P |
 | Preview full screen on the other monitor (F11 again / Esc to leave) | F11 |
 | Pop out the preview into its own window (move, resize; double-click for full screen there) | Shift+F11 |
+| Auto-duck music under voice | Ctrl+Shift+D |
 | Help: shortcuts | F1 |
 
 ## Trimmer tab
