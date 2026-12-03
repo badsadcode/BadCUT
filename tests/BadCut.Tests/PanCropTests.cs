@@ -1,0 +1,105 @@
+using BadCut.Core.Model;
+using BadCut.Timeline;
+using static BadCut.Tests.TestUtil;
+
+namespace BadCut.Tests;
+
+/// <summary>Pan/Crop rules and the keyframe lane's operations (pure model, no GPU).</summary>
+public class PanCropTests
+{
+    private static readonly MediaAsset Hd = new() { Kind = MediaKind.Video, HasVideo = true, Width = 1920, Height = 1080 };
+    private static readonly string[] Ids = [ParamIds.CropLeft, ParamIds.CropTop, ParamIds.CropRight, ParamIds.CropBottom];
+
+    private static Clip NewClip() => new() { Kind = ClipKind.Media, Duration = Sec(4) };
+
+    private static void Set(Clip c, double l, double t, double r, double b)
+    {
+        c.GetOrCreateParam(ParamIds.CropLeft).Value = l; c.GetOrCreateParam(ParamIds.CropTop).Value = t;
+        c.GetOrCreateParam(ParamIds.CropRight).Value = r; c.GetOrCreateParam(ParamIds.CropBottom).Value = b;
+    }
+
+    [Fact]
+    public void NoCrop_IsTheWholePicture()
+    {
+        var c = NewClip();
+        Assert.False(Cropping.HasCrop(c));
+        Assert.True(Cropping.At(c, 0).IsNone);
+        Assert.Equal((1920, 1080), Cropping.PictureSize(c, Hd));
+    }
+
+    [Fact]
+    public void StillCrop_SnapsToEvenPixels()
+    {
+        var c = NewClip();
+        Set(c, 10.01, 3.3, 25, 0);
+        var (x, y, w, h) = Cropping.Pixels(Cropping.At(c, 0), 1920, 1080);
+        Assert.Equal((192, 36, 1248, 1044), (x, y, w, h));
+        Assert.Equal((1248, 1044), Cropping.PictureSize(c, Hd));
+        var eff = Cropping.Effective(c, Hd, 0);
+        Assert.Equal(192 / 1920.0, eff.Left, 9);
+    }
+
+    [Fact]
+    public void Crop_NeverLeavesNothing()
+    {
+        var r = Cropping.Clamp(new CropRect(0.7, 0.2, 0.7, 0.9));
+        Assert.True(r.Width >= Cropping.MinSize - 1e-12 && r.Height >= Cropping.MinSize - 1e-12);
+    }
+
+    [Fact]
+    public void AnimatedCrop_SizeIsTheStartingCrop_AndShapeChangesAreNoticed()
+    {
+        var c = NewClip();
+        KeyframeOps.AddKeyframe(c, Ids, 0);
+        KeyframeOps.SetValues(c, Sec(4), new Dictionary<string, double> { [ParamIds.CropLeft] = 20, [ParamIds.CropTop] = 20, [ParamIds.CropRight] = 20, [ParamIds.CropBottom] = 20 });
+        Assert.True(Cropping.IsAnimated(c));
+        Assert.Equal((1920, 1080), Cropping.PictureSize(c, Hd));
+        Assert.False(Cropping.ChangesShape(c, Hd));                            // shrinks evenly: same shape
+        Assert.Equal(0.1, Cropping.At(c, Sec(2)).Left, 9);                     // halfway
+
+        KeyframeOps.SetValues(c, Sec(4), new Dictionary<string, double> { [ParamIds.CropLeft] = 40 });
+        Assert.True(Cropping.ChangesShape(c, Hd));
+    }
+
+    [Fact]
+    public void Lane_EditingWithoutKeyframes_ChangesTheConstant()
+    {
+        var c = NewClip();
+        KeyframeOps.SetValues(c, Sec(2), new Dictionary<string, double> { [ParamIds.CropLeft] = 15 });
+        Assert.False(c.Params[ParamIds.CropLeft].IsAnimated);
+        Assert.Equal(15, c.Params[ParamIds.CropLeft].Value);
+    }
+
+    [Fact]
+    public void Lane_FirstKeyframeLater_PinsTheStart_ThenEditsSetKeyframes()
+    {
+        var c = NewClip();
+        Set(c, 10, 0, 0, 0);
+        KeyframeOps.AddKeyframe(c, Ids, Sec(3));
+        Assert.Equal([0, Sec(3)], KeyframeOps.Times(c, Ids));
+        KeyframeOps.SetValues(c, Sec(3), new Dictionary<string, double> { [ParamIds.CropLeft] = 30, [ParamIds.CropTop] = 0, [ParamIds.CropRight] = 0, [ParamIds.CropBottom] = 0 });
+        var v = c.Params[ParamIds.CropLeft];
+        Assert.Equal(10, v.Evaluate(0));
+        Assert.Equal(20, v.Evaluate(Sec(1.5)), 9);
+        Assert.Equal(30, v.Evaluate(Sec(3)));
+    }
+
+    [Fact]
+    public void Lane_MoveDeleteJumpAndInterpolation()
+    {
+        var c = NewClip();
+        KeyframeOps.AddKeyframe(c, Ids, Sec(1));
+        KeyframeOps.AddKeyframe(c, Ids, Sec(3));
+        Assert.Equal(Sec(2), KeyframeOps.MoveKeyframe(c, Ids, Sec(1), Sec(2)));
+        Assert.Equal(Sec(2), KeyframeOps.MoveKeyframe(c, Ids, Sec(2), Sec(3)));   // never onto another keyframe
+        Assert.Equal(Sec(4), KeyframeOps.MoveKeyframe(c, Ids, Sec(3), Sec(9)));   // clamped to the clip
+        Assert.Equal(Sec(2), KeyframeOps.Next(c, Ids, Sec(1)));
+        Assert.Equal(0, KeyframeOps.Previous(c, Ids, Sec(1)));
+        KeyframeOps.SetInterpolation(c, Ids, Sec(2), Interpolation.Smooth);
+        Assert.All(Ids, id => Assert.Equal(Interpolation.Smooth, c.Params[id].Keyframes.First(k => k.Time == Sec(2)).Interp));
+        Assert.True(KeyframeOps.DeleteKeyframe(c, Ids, Sec(2)));
+        Assert.Equal([0, Sec(4)], KeyframeOps.Times(c, Ids));
+        KeyframeOps.ClearKeyframes(c, Ids, Sec(1));
+        Assert.False(Cropping.IsAnimated(c));
+    }
+}

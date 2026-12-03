@@ -46,3 +46,22 @@ public partial class MainWindow
         SetStatus($"Added {m.Name} ({Core.Time.Timecode.Format(range.Length, _s.Fps)}) at {Core.Time.Timecode.Format(before, _s.Fps)}");
     }
 }
+
+/// <summary>Pan/Crop windows: one per clip, reused if already open.</summary>
+public partial class MainWindow
+{
+    private readonly Dictionary<Guid, PanCropWindow> _panCrop = [];
+
+    private void OpenPanCrop(Guid clipId)
+    {
+        if (_panCrop.TryGetValue(clipId, out var open)) { open.Activate(); return; }
+        if (_playing) StopPlayback();
+        var clip = _s.Sequence.AllClips.FirstOrDefault(c => c.Id == clipId);
+        if (clip == null) return;
+        if (_s.Playhead < clip.Start || _s.Playhead >= clip.End) _s.Playhead = clip.Start;   // the cursor lives in the clip
+        var w = new PanCropWindow(this, _s, _preview, clipId);
+        _panCrop[clipId] = w;
+        w.Closed += (_, _) => _panCrop.Remove(clipId);
+        w.Show();
+    }
+}

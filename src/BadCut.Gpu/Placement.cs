@@ -19,17 +19,19 @@ public readonly record struct Quad(Vector2 TopLeft, Vector2 TopRight, Vector2 Bo
 public static class Placement
 {
     /// <summary>The clip's size after Fit/Fill — same numbers as the exporter's FittedSize.</summary>
-    public static (double W, double H) Fitted(MediaAsset? media, ClipKind kind, FrameFit fit, int frameW, int frameH)
+    /// <param name="picture">The picture's size when it isn't the media's own (a Pan/Crop part).</param>
+    public static (double W, double H) Fitted(MediaAsset? media, ClipKind kind, FrameFit fit, int frameW, int frameH, (int W, int H)? picture = null)
     {
         if (kind != ClipKind.Media || media == null || media.Width <= 0 || media.Height <= 0) return (frameW, frameH);
-        double sx = frameW / (double)media.Width, sy = frameH / (double)media.Height;
+        double mw = picture?.W ?? media.Width, mh = picture?.H ?? media.Height;
+        double sx = frameW / mw, sy = frameH / mh;
         if (fit == FrameFit.Fill)
         {
             double cover = Math.Max(sx, sy);
-            return (Math.Ceiling(media.Width * cover / 2) * 2, Math.Ceiling(media.Height * cover / 2) * 2);
+            return (Math.Ceiling(mw * cover / 2) * 2, Math.Ceiling(mh * cover / 2) * 2);
         }
         double s = Math.Min(sx, sy);
-        return (Math.Floor(media.Width * s / 2) * 2, Math.Floor(media.Height * s / 2) * 2);
+        return (Math.Floor(mw * s / 2) * 2, Math.Floor(mh * s / 2) * 2);
     }
 
     public static Quad Corners(int frameW, int frameH, (double W, double H) fitted, double scale, bool scaleAnimated,

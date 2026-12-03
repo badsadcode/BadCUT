@@ -13,5 +13,7 @@
 10. **Just the good bit:** double-click a file in the Media list. It opens in the **Trimmer** tab: play it, press **I**
     where the good bit starts and **O** where it ends, then **A** to put just that part at the playhead (or drag the
     picture onto the timeline).
+11. **Pan and zoom:** right-click a clip › **Pan/Crop…**. Drag the frame's corner to zoom in. In the lane at the
+    bottom, press **+** to add a keyframe, move the cursor, drag the frame somewhere else: that's a Ken Burns move.
 
 If something goes wrong: logs live in `%LOCALAPPDATA%\BadCUT\Logs`, autosaves in `%LOCALAPPDATA%\BadCUT\Autosave`.

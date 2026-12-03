@@ -193,6 +193,52 @@ public class GpuCompositorTests(MediaFixture fx) : IDisposable
         AssertClose(await CompareAsync(p, s, 2.0, "transform"), "scale + position + rotation", boxedLimit: 2.0, rawLimit: 3.0, farOffLimit: 0.05);
     }
 
+    private static void Crop(Clip c, double l, double t, double r, double b)
+    {
+        c.GetOrCreateParam(ParamIds.CropLeft).Value = l; c.GetOrCreateParam(ParamIds.CropTop).Value = t;
+        c.GetOrCreateParam(ParamIds.CropRight).Value = r; c.GetOrCreateParam(ParamIds.CropBottom).Value = b;
+    }
+
+    [Fact]
+    public async Task StillCrop_Fit_MatchesExport()
+    {
+        if (!Ready()) return;
+        var (p, s, m) = await ProjectAsync(640, 360, fx.Cfr60);
+        var c = EditOps.PlaceMedia(p, s, m[0], 0, s.V1(), null).Single();
+        Crop(c, 30, 10, 5, 25);                                          // an odd shape: bars appear (Fit)
+        // Upscaling a cropped test pattern: FFmpeg bicubic vs GPU bilinear differ on sharp detail.
+        AssertClose(await CompareAsync(p, s, 1.0, "crop_fit"), "still crop, fitted", boxedLimit: 2.0, rawLimit: 3.0, farOffLimit: 0.05);
+    }
+
+    [Fact]
+    public async Task StillCrop_Blur_UsesTheCroppedPartForTheBackdropToo()
+    {
+        if (!Ready()) return;
+        var (p, s, m) = await ProjectAsync(640, 360, fx.Cfr60);
+        var c = EditOps.PlaceMedia(p, s, m[0], 0, s.V1(), null).Single();
+        c.Fit = FrameFit.Blur;
+        Crop(c, 35, 0, 35, 0);                                           // a tall strip: blurred sides
+        AssertClose(await CompareAsync(p, s, 1.0, "crop_blur"), "still crop, blur backdrop", boxedLimit: 2.0, rawLimit: 3.0, farOffLimit: 0.05);
+    }
+
+    [Fact]
+    public async Task AnimatedCrop_KenBurns_MatchesExportMidMove()
+    {
+        if (!Ready()) return;
+        var (p, s, m) = await ProjectAsync(640, 360, fx.Cfr60);
+        var c = EditOps.PlaceMedia(p, s, m[0], 0, s.V1(), null).Single();
+        // Frame-shaped crop zooming from the whole picture into the top-left part: a Ken Burns move.
+        foreach (var (id, end) in new[] { (ParamIds.CropLeft, 10.0), (ParamIds.CropTop, 5.0), (ParamIds.CropRight, 40.0), (ParamIds.CropBottom, 45.0) })
+        {
+            var v = c.GetOrCreateParam(id);
+            v.SetKeyframe(0, 0);
+            v.SetKeyframe(Sec(4), end);
+        }
+        Assert.False(Cropping.ChangesShape(c, m[0]));
+        // Export: perspective (cubic) then a scale; GPU: one bilinear sample. Same place, slightly different softness.
+        AssertClose(await CompareAsync(p, s, 2.0, "crop_animated"), "animated crop halfway", boxedLimit: 2.5, rawLimit: 4.0, farOffLimit: 0.06);
+    }
+
     public static TheoryData<string, double> GradingControls => new()
     {
         { ParamIds.Exposure, 0.4 }, { ParamIds.Contrast, 1.3 }, { ParamIds.Saturation, 0.6 },

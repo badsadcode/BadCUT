@@ -228,6 +228,32 @@ public static class FilterGraphBuilder
         return $",aresample={sampleRate * 4},alimiter=limit={N(limit)}:attack=1.5:release=60:level=false:latency=true,aresample={sampleRate}";
     }
 
+    /// <summary>
+    /// Pan/Crop (see <see cref="Cropping"/>): a still crop cuts whole even pixels; an animated one uses perspective
+    /// (sub-pixel, evaluated per frame, so slow pans glide instead of stepping a pixel at a time) to stretch the
+    /// moving rectangle over the frame, then scales it to the crop's starting size, which FFmpeg needs to stay fixed.
+    /// </summary>
+    private static string CropChain(Clip c, MediaAsset media, Rational fps, ExportPlan plan)
+    {
+        if (!Cropping.IsAnimated(c))
+        {
+            var (x, y, w, h) = Cropping.Pixels(Cropping.At(c, 0), media.Width, media.Height);
+            return $",crop=w={w}:h={h}:x={x}:y={y}:exact=1";
+        }
+        if (Cropping.ChangesShape(c, media))
+            plan.Warnings.Add($"'{c.Name}': the Pan/Crop frame changes shape while it moves; the export keeps the starting shape.");
+        string time = $"(in/{N(fps.ToDouble())})";                      // perspective knows frames, not time
+        string E(string id, string fallback) => c.Params.TryGetValue(id, out var v) ? $"({ExprBuilder.Build(v, time, x => Math.Clamp(x / 100.0, 0, 0.99))})" : fallback;
+        string l = E(ParamIds.CropLeft, "0"), t = E(ParamIds.CropTop, "0"), r = E(ParamIds.CropRight, "0"), b = E(ParamIds.CropBottom, "0");
+        // perspective maps pixel INDEXES (destination pixel i -> x0 + i·k), not pixel centres; shift by ½(1 − k) source
+        // pixels so destination centres land on the right source centres, as the GPU's texture sampling does.
+        string ox = $"0.5*(1-(1-{r}-{l}))", oy = $"0.5*(1-(1-{b}-{t}))";
+        string X0 = $"({l}*W+{ox})", X1 = $"((1-{r})*W+{ox})", Y0 = $"({t}*H+{oy})", Y1 = $"((1-{b})*H+{oy})";
+        var (pw, ph) = Cropping.PictureSize(c, media);
+        return $",perspective=x0='{X0}':y0='{Y0}':x1='{X1}':y1='{Y0}':x2='{X0}':y2='{Y1}':x3='{X1}':y3='{Y1}':sense=source:interpolation=cubic:eval=frame" +
+               $",scale={pw}:{ph}:flags=bicubic";
+    }
+
     /// <summary>True when a Blur-framed clip's shape differs from the frame, so there are bars to fill.</summary>
     private static bool NeedsBlurBackground(Project p, Clip c, MediaAsset? media, int W, int H)
     {
@@ -275,6 +301,7 @@ public static class FilterGraphBuilder
             if (media.IsHdr) plan.Warnings.Add($"'{c.Name}' is HDR ({media.ColorTransfer}); HDR→SDR tone mapping is not implemented yet, colours will look flat.");
         }
         sb.Append($",fps={fps},trim=duration={Sec(c.Duration)},setpts=PTS-STARTPTS");
+        if (c.Kind == ClipKind.Media && media != null && Cropping.HasCrop(c)) sb.Append(CropChain(c, media, fps, plan));
 
         if (blurBackground)
         {
@@ -388,14 +415,15 @@ public static class FilterGraphBuilder
     private static (int W, int H) FittedSize(Clip c, MediaAsset? media, int W, int H, FrameFit mode)
     {
         if (c.Kind != ClipKind.Media || media == null || media.Width <= 0 || media.Height <= 0) return (W, H);
-        double sx = W / (double)media.Width, sy = H / (double)media.Height;
+        var (mw, mh) = Cropping.PictureSize(c, media);                  // the Pan/Crop part is the picture
+        double sx = W / (double)mw, sy = H / (double)mh;
         if (mode == FrameFit.Fill)
         {
             double cover = Math.Max(sx, sy);
-            return ((int)Math.Ceiling(media.Width * cover / 2) * 2, (int)Math.Ceiling(media.Height * cover / 2) * 2);
+            return ((int)Math.Ceiling(mw * cover / 2) * 2, (int)Math.Ceiling(mh * cover / 2) * 2);
         }
         double fit = Math.Min(sx, sy);     // Fit, and the sharp picture in Blur mode
-        return ((int)Math.Floor(media.Width * fit / 2) * 2, (int)Math.Floor(media.Height * fit / 2) * 2);
+        return ((int)Math.Floor(mw * fit / 2) * 2, (int)Math.Floor(mh * fit / 2) * 2);
     }
 
     private static string AddVideoEncoderArgs(ExportPlan plan, ExportProfile prof, EncoderInfo? enc, Rational fps, long len)

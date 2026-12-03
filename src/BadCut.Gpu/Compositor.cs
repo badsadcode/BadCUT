@@ -89,13 +89,18 @@ public sealed class Compositor : IDisposable
             if (source == null) continue;                                     // missing media / no frame: the exporter skips it too
 
             var fit = c.Kind == ClipKind.Media ? c.EffectiveFit(p.Settings) : FrameFit.Fit;
-            var fitted = Placement.Fitted(layer.Media, c.Kind, fit, width, height);
+            // Pan/Crop: the cropped part is the picture (its size drives Fit/Fill; only it is sampled).
+            var crop = c.Kind == ClipKind.Media && layer.Media != null ? Cropping.Effective(c, layer.Media, time - c.Start) : CropRect.None;
+            (int W, int H)? picture = crop.IsNone ? null : Cropping.PictureSize(c, layer.Media!);
+            var fitted = Placement.Fitted(layer.Media, c.Kind, fit, width, height, picture);
             if (fit == FrameFit.Blur && (fitted.W < width - 2 || fitted.H < height - 2))
-                DrawBlurBackdrop(source, layer, width, height);
+                DrawBlurBackdrop(source, layer, width, height, crop, picture);
 
             bool scaleAnimated = c.Params.TryGetValue(ParamIds.Scale, out var sc) && sc.IsAnimated;
             var quad = Placement.Corners(width, height, fitted, layer.Scale, scaleAnimated, layer.Rotation, layer.X, layer.Y, posScale);
-            Draw(target, _ps, _alphaBlend, source, quad, FullUv(source.Rotation), Grade(layer, brightness: 0));
+            var uv = crop.IsNone ? FullUv(source.Rotation)
+                : UvCorners(new Vector2((float)crop.Left, (float)crop.Top), new Vector2((float)(1 - crop.Right), (float)(1 - crop.Bottom)), source.Rotation);
+            Draw(target, _ps, _alphaBlend, source, quad, uv, Grade(layer, brightness: 0));
         }
         return new CompositeFrame(width, height, ReadBack(target), notOnGpu);
     }
@@ -106,20 +111,22 @@ public sealed class Compositor : IDisposable
     /// The Blur backdrop (exporter: scale to cover, crop, quarter-size area downscale, gblur, upscale, eq=brightness=-0.08),
     /// drawn full-frame under the clip. Ignores position/scale/rotation; keeps grading, fades and opacity.
     /// </summary>
-    private void DrawBlurBackdrop(SourceTexture source, VideoLayer layer, int width, int height)
+    private void DrawBlurBackdrop(SourceTexture source, VideoLayer layer, int width, int height, CropRect crop, (int W, int H)? picture)
     {
         int qw = EvenRound(width / 4.0), qh = EvenRound(height / 4.0);
         var a = _quarterA = RenderTexture.Ensure(Device, _quarterA, qw, qh);
         var b = _quarterB = RenderTexture.Ensure(Device, _quarterB, qw, qh);
 
-        // Cover-crop in display space, then down to quarter size.
-        double mw = layer.Media!.Width, mh = layer.Media.Height;
+        // Cover-crop in display space (within the Pan/Crop part, if any), then down to quarter size.
+        double mw = picture?.W ?? layer.Media!.Width, mh = picture?.H ?? layer.Media!.Height;
         double s = Math.Max(width / mw, height / mh);
-        float cu = (float)(width / s / mw), cv = (float)(height / s / mh), u0 = (1 - cu) / 2, v0 = (1 - cv) / 2;
-        var crop = UvCorners(new Vector2(u0, v0), new Vector2(u0 + cu, v0 + cv), source.Rotation);
+        double cu = width / s / mw, cv = height / s / mh, u0 = (1 - cu) / 2, v0 = (1 - cv) / 2;
+        var cmin = new Vector2((float)(crop.Left + u0 * crop.Width), (float)(crop.Top + v0 * crop.Height));
+        var cmax = new Vector2((float)(crop.Left + (u0 + cu) * crop.Width), (float)(crop.Top + (v0 + cv) * crop.Height));
+        var coverUv = UvCorners(cmin, cmax, source.Rotation);
         var fullQ = new Quad(new(0, 0), new(qw, 0), new(0, qh), new(qw, qh));
         var texel = new Vector2(1f / source.Width, 1f / source.Height);
-        Draw(a, _psDown, _noBlend, source, fullQ, crop, Pass(texel));
+        Draw(a, _psDown, _noBlend, source, fullQ, coverUv, Pass(texel));
 
         // Separable Gaussian at quarter size: horizontal into B, vertical back into A.
         float sigma = (float)Math.Max(2, Math.Min(qw, qh) / 22.0);

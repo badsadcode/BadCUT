@@ -33,6 +33,9 @@ public sealed class InspectorPanel : ScrollViewer
         HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
     }
 
+    /// <summary>The "Pan/Crop…" button was pressed for this clip.</summary>
+    public event Action<Guid>? PanCropRequested;
+
     public void Attach(EditorSession s, AssetService assets)
     {
         _s = s;
@@ -119,6 +122,18 @@ public sealed class InspectorPanel : ScrollViewer
                 fitRow.Children.Add(Place(fitBox, 1, 3));
             }
             foreach (var d in ParamIds.Video.Where(d => d.Group == "Transform")) ParamRow(id, d);
+            if (clip.Kind == ClipKind.Media && media?.HasVideo == true)
+            {
+                var r = Cropping.At(clip, 0);
+                var crop = new Button
+                {
+                    Content = Cropping.HasCrop(clip) ? $"Pan/Crop…  ({(Cropping.IsAnimated(clip) ? "animated" : $"{r.Width * 100:0}% × {r.Height * 100:0}%")})" : "Pan/Crop…",
+                    Style = (Style)FindResource("SecondaryButton"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0),
+                    ToolTip = "Crop the picture and pan/zoom across it (Ken Burns), with keyframes",
+                };
+                crop.Click += (_, _) => PanCropRequested?.Invoke(id);
+                _root.Children.Add(crop);
+            }
         }
 
         if (clip.Kind == ClipKind.Media && media?.Kind != MediaKind.Image)

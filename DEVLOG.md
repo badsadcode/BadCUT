@@ -276,3 +276,23 @@ Each running BadCUT now holds a "<session>.lock" open in the autosave folder (Wi
 crash) and puts its session id in its autosave names. Recovery only offers autosaves whose session is gone. A
 recovered autosave is kept until this session's own autosave or a real save replaces it, so a second crash can't
 lose it. Autosaves from older builds (no session in the name) are still offered.
+
+## #19 — 2026-12-03 · "Ken Burns would approve"
+
+**Built:** Event Pan/Crop, from Tom's Vegas screenshots. Right-click a clip › Pan/Crop… (or the Inspector button):
+the whole picture with a frame over the part that's used. Drag inside to pan, corners/edges to crop; Keep shape holds
+its proportions; presets for the frame's own shape, 16:9, 9:16, 1:1, 4:5. Underneath, a **keyframe lane**: + adds a
+keyframe at the cursor (pinning the start), after which every change sets one; drag diamonds to retime, right-click
+for Linear / Smooth / Hold, jump between them. The lane is a generic control, ready for the Inspector and for effects.
+
+**Model:** four keyframeable edges (crop.left/top/right/bottom, % of the upright picture). The cropped part IS the
+picture: Fit/Fill/Blur, scale, rotation and position act on it as on any clip, so a frame-shaped animated crop is a
+Ken Burns pan-and-zoom. One set of rules (Core.Cropping) for GPU, export and window: a still crop snaps to whole even
+pixels; an animated one is continuous and keeps its starting size and shape.
+
+**Export:** still crops use FFmpeg's crop; animated ones use perspective (sub-pixel, per frame) then a fixed-size
+scale. zoompan would have been the obvious choice, but it moves in whole pixels and slow pans visibly step. Found on
+the way: perspective maps pixel corners, not centres; corrected by ½(1−k) source pixels.
+
+**Measured:** GPU vs export: still crop 0.96, blurred-backdrop crop 0.69, animated crop mid-move 2.0 levels (softness:
+two resamples vs one). In the app: a keyframed zoom on Nerah plays live, 301/305 frames, 0 underruns.

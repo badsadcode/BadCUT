@@ -58,6 +58,7 @@ public partial class MainWindow : Window
         _playheadLayer = new PlayheadLayer(Timeline, _s);
         PlayheadHost.Children.Add(_playheadLayer);
         Inspector.Attach(_s, _assets);
+        Inspector.PanCropRequested += OpenPanCrop;
 
         BuildCommands();
         BuildMenus();

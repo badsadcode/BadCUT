@@ -16,6 +16,10 @@ public static class ParamIds
     public const string Saturation = "color.saturation";
     public const string Temperature = "color.temperature";
     public const string Tint = "color.tint";
+    public const string CropLeft = "crop.left";
+    public const string CropTop = "crop.top";
+    public const string CropRight = "crop.right";
+    public const string CropBottom = "crop.bottom";
     public const string Volume = "audio.volume";
     public const string Pan = "audio.pan";
 
@@ -33,6 +37,15 @@ public static class ParamIds
         new(Tint, "Color Grading", "Tint", 0, -100, 100, "", 1),
     ];
 
+    /// <summary>Pan/Crop: how much is cut off each edge, in % of the picture (media clips only).</summary>
+    public static readonly IReadOnlyList<ParamDescriptor> Crop =
+    [
+        new(CropLeft, "Pan/Crop", "Crop left", 0, 0, 99, "%", 0.1),
+        new(CropTop, "Pan/Crop", "Crop top", 0, 0, 99, "%", 0.1),
+        new(CropRight, "Pan/Crop", "Crop right", 0, 0, 99, "%", 0.1),
+        new(CropBottom, "Pan/Crop", "Crop bottom", 0, 0, 99, "%", 0.1),
+    ];
+
     public static readonly IReadOnlyList<ParamDescriptor> Audio =
     [
         new(Volume, "Audio", "Clip gain", 0, -60, 12, "dB", 0.1),
@@ -40,7 +53,7 @@ public static class ParamIds
     ];
 
     public static ParamDescriptor? Find(string id) =>
-        Video.FirstOrDefault(p => p.Id == id) ?? Audio.FirstOrDefault(p => p.Id == id);
+        Video.FirstOrDefault(p => p.Id == id) ?? Crop.FirstOrDefault(p => p.Id == id) ?? Audio.FirstOrDefault(p => p.Id == id);
 
     public static double DefaultOf(string id) => Find(id)?.Default ?? 0;
 }

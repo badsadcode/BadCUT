@@ -72,6 +72,8 @@ public partial class MainWindow
             _s.GroupingEnabled = !_s.GroupingEnabled;
             SetStatus(_s.GroupingEnabled ? "Grouping on: grouped clips move together" : "Ignoring grouping: clips move on their own (Ctrl+Shift+G to turn back on)");
         });
+        c.Add("edit.pancrop", "Pan/Crop…", "Edit", null, () => { if (_s.PrimaryClip is { } pc) OpenPanCrop(pc.Id); },
+            () => _s.PrimaryClip is { Kind: ClipKind.Media } pc && _s.Project.FindMedia(pc.MediaId) is { HasVideo: true });
         c.Add("edit.reverse", "Reverse clip", "Edit", null, () =>
         {
             var ids = _s.SelectedClipIds.ToList();
@@ -192,7 +194,7 @@ public partial class MainWindow
         Sep(edit);
         foreach (var id in new[] { "edit.cut", "edit.copy", "edit.paste", "edit.duplicate", "edit.delete", "edit.rippledelete" }) Item(edit, id);
         Sep(edit);
-        foreach (var id in new[] { "edit.split", "edit.trimstart", "edit.trimend", "edit.reverse", "edit.group", "edit.unlink", "edit.ignoregrouping", "edit.selectall" }) Item(edit, id);
+        foreach (var id in new[] { "edit.split", "edit.trimstart", "edit.trimend", "edit.reverse", "edit.pancrop", "edit.group", "edit.unlink", "edit.ignoregrouping", "edit.selectall" }) Item(edit, id);
 
         var view = Top("_View");
         foreach (var id in new[] { "view.zoomin", "view.zoomout", "view.fit" }) Item(view, id);
@@ -342,6 +344,7 @@ public partial class MainWindow
             }
             menu.Items.Add(new Separator());
             Add("edit.reverse");
+            if (track?.Kind == TrackKind.Video && clip.Kind == ClipKind.Media) Add("edit.pancrop");
             var speed = new MenuItem { Header = "Playback rate" };
             foreach (var v in new[] { 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 4.0 })
             {
