@@ -117,17 +117,64 @@ public class PersistenceTests
     }
 
     [Fact]
-    public void Recovery_FindsAutosaveAndDiscardRemovesIt()
+    public void Recovery_FindsAutosaveOfAnEndedSession_AndDiscardRemovesIt()
     {
         using var dir = new TempDir();
-        var rec = new Recovery(System.IO.Path.Combine(dir.Path, "auto"));
+        string folder = System.IO.Path.Combine(dir.Path, "auto");
         var p = Project.CreateDefault("Crashy");
-        rec.Autosave(p, "C:/x/Crashy.badcut");
+        var crashed = new Recovery(folder);
+        crashed.Autosave(p, "C:/x/Crashy.badcut");
+        crashed.Dispose();                                       // the process is gone (a crash releases the lock too)
+
+        using var rec = new Recovery(folder);
         var c = Assert.Single(rec.FindCandidates());
         Assert.Equal("Crashy", c.ProjectName);
         Assert.Equal("C:/x/Crashy.badcut", c.OriginalPath);
-        rec.Discard(p);
+        Recovery.Delete(c.AutosavePath);
         Assert.Empty(rec.FindCandidates());
+    }
+
+    [Fact]
+    public void Recovery_IgnoresAutosavesOfARunningBadCut()
+    {
+        using var dir = new TempDir();
+        string folder = System.IO.Path.Combine(dir.Path, "auto");
+        var p = Project.CreateDefault("Busy");
+        var running = new Recovery(folder);
+        running.Autosave(p, null);
+
+        using var second = new Recovery(folder);                 // a second BadCUT starts while the first runs
+        Assert.Empty(second.FindCandidates());
+        Assert.Empty(running.FindCandidates());                  // nor does a session offer its own autosave
+
+        running.Dispose();                                       // now the first one is gone without a clean exit
+        Assert.Single(second.FindCandidates());
+    }
+
+    [Fact]
+    public void Recovery_TwoWindowsOnOneProject_KeepSeparateAutosaves()
+    {
+        using var dir = new TempDir();
+        string folder = System.IO.Path.Combine(dir.Path, "auto");
+        var p = Project.CreateDefault("Shared");
+        using var a = new Recovery(folder);
+        using var b = new Recovery(folder);
+        Assert.NotEqual(a.AutosavePathFor(p), b.AutosavePathFor(p));
+        a.Autosave(p, null);
+        b.Autosave(p, null);
+        b.Discard(p);
+        Assert.True(File.Exists(a.AutosavePathFor(p)));          // closing one window leaves the other's alone
+    }
+
+    [Fact]
+    public void Recovery_StillOffersAutosavesFromOlderVersions()
+    {
+        using var dir = new TempDir();
+        string folder = System.IO.Path.Combine(dir.Path, "auto");
+        using var rec = new Recovery(folder);
+        var p = Project.CreateDefault("Old");
+        ProjectStore.Save(p, System.IO.Path.Combine(folder, $"{p.Id:N}.badcut.autosave"));   // pre-session file name
+        Assert.Equal("Old", Assert.Single(rec.FindCandidates()).ProjectName);
     }
 
     [Fact]

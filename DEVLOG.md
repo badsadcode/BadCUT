@@ -267,3 +267,12 @@ encoder doesn't notice; it isn't read back from the encoder.
 
 **Checked:** Nerah ducking, 1080p60 x264 "slow": 3,332 frames in 22 s (2.5× real time); 7 s in, it predicted 17:48:15,
 it finished at 17:48:11. Found on the way: a second BadCUT instance recovers the first one's autosave (on the roadmap).
+
+## #18 — 2026-12-03 · "Not dead, just busy"
+
+**Fixed:** opening a second BadCUT while one was running offered the first one's autosave as crash leftovers. Worse,
+answering No deleted the running window's autosave, and two windows on one project wrote the same autosave file.
+Each running BadCUT now holds a "<session>.lock" open in the autosave folder (Windows releases it on exit AND on a
+crash) and puts its session id in its autosave names. Recovery only offers autosaves whose session is gone. A
+recovered autosave is kept until this session's own autosave or a real save replaces it, so a second crash can't
+lose it. Autosaves from older builds (no session in the name) are still offered.

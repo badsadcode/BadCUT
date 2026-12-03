@@ -25,7 +25,7 @@ public partial class MainWindow
     {
         if (!ConfirmDiscardChanges()) return;
         StopPlayback();
-        try { _s.Recovery.Discard(_s.Project); } catch { }
+        DiscardAutosaves();
         _s.ResetProject(Project.CreateDefault(), null);
         Timeline.ZoomToFit();
         SetStatus("New project");
@@ -44,7 +44,7 @@ public partial class MainWindow
         try
         {
             var result = ProjectStore.Load(path);
-            try { _s.Recovery.Discard(_s.Project); } catch { }
+            DiscardAutosaves();
             _s.ResetProject(result.Project, path);
             _settings.AddRecent(path);
             Timeline.ZoomToFit();
@@ -85,6 +85,7 @@ public partial class MainWindow
             ProjectStore.Save(_s.Project, path);
             _s.ProjectPath = path;
             _s.History.MarkSaved();
+            if (_recoveredAutosave != null) { Recovery.Delete(_recoveredAutosave); _recoveredAutosave = null; }   // saved for real
             _settings.AddRecent(path);
             SetStatus($"Saved {Path.GetFileName(path)}");
             return true;
@@ -99,6 +100,15 @@ public partial class MainWindow
         }
     }
 
+    private string? _recoveredAutosave;      // the crashed session's autosave we recovered from: kept until ours exists
+
+    /// <summary>The current project's autosave is no longer needed (saved, closed, or replaced).</summary>
+    private void DiscardAutosaves()
+    {
+        try { _s.Recovery.Discard(_s.Project); } catch { }
+        if (_recoveredAutosave != null) { Recovery.Delete(_recoveredAutosave); _recoveredAutosave = null; }
+    }
+
     private async Task AutosaveAsync()
     {
         if (!_s.History.IsDirty || _s.History.InTransaction) return;
@@ -108,6 +118,7 @@ public partial class MainWindow
         {
             await Task.Run(() => _s.Recovery.Autosave(snapshot, origin));
             AutosaveText.Text = $"✓ Autosave {DateTime.Now:HH:mm}";
+            if (_recoveredAutosave != null) { Recovery.Delete(_recoveredAutosave); _recoveredAutosave = null; }   // ours replaces it
         }
         catch (Exception ex)
         {
@@ -134,13 +145,13 @@ public partial class MainWindow
                 var load = ProjectStore.Load(c.AutosavePath);
                 _s.ResetProject(load.Project, c.OriginalPath);
                 _s.History.MarkUnsaved();      // recovered work is not saved anywhere permanent yet
+                _recoveredAutosave = c.AutosavePath;
                 SetStatus("Recovered from autosave — save to keep it");
                 foreach (var other in candidates.Skip(1)) App.Log("RECOVERY", "Additional autosave kept: " + other.AutosavePath);
                 if (load.MissingMedia.Count > 0) OfferRelink(load.MissingMedia);
                 return true;
             }
-            File.Delete(c.AutosavePath);
-            File.Delete(c.AutosavePath + ".origin");
+            Recovery.Delete(c.AutosavePath);
         }
         catch (Exception ex)
         {

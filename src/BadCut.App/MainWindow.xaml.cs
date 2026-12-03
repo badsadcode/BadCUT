@@ -77,7 +77,7 @@ public partial class MainWindow : Window
         _s.PlayheadChanged += OnPlayheadChanged;
         PreviewKeyDown += OnPreviewKeyDown;
         Closing += OnClosing;
-        Closed += (_, _) => { _live?.Dispose(); _trimmer.Dispose(); _preview.Dispose(); };   // stop audio, the GPU render thread, decode workers
+        Closed += (_, _) => { _live?.Dispose(); _trimmer.Dispose(); _preview.Dispose(); _s.Recovery.Dispose(); };   // stop audio, the GPU render thread, decode workers
 
         if (_s.Tools != null)
         {
@@ -192,7 +192,7 @@ public partial class MainWindow : Window
         _settings.TimelineHeight = TimelineRow.ActualHeight;
         _settings.PreviewQuality = _preview.QualityDivisor;
         _settings.Save();
-        try { _s.Recovery.Discard(_s.Project); } catch { }   // clean exit: no recovery prompt next time
+        DiscardAutosaves();   // clean exit: no recovery prompt next time
         try { _s.Cache.Trim(_settings.CacheLimitMB * 1024 * 1024); } catch { }
     }
 }

@@ -22,8 +22,7 @@ change) · ~~auto-ducking~~ ✅ (music dips under voice) · offline auto-caption
 - **Custom export settings:** a "Customize" page per template (frame size, rate, profile, bitrate mode and rates,
   two-pass, keyframe interval, audio format) and saving it as your own template.
 
-**Known bug (found 2026-12-03):** opening a second BadCUT while one is running "recovers" the first one's autosave
-as if it had crashed. Recovery should skip autosaves that belong to a running instance (lock file per session).
+**Fixed 2026-12-03:** a second BadCUT no longer "recovers" (or deletes) a running one's autosave.
 
 **Ideas list:** track volume/pan envelopes · audio track FX (EQ, compressor, gate) · Event Pan/Crop window · nested
 projects · silence removal / jump cuts · beat markers on music · Shorts safe-zone overlay · speed ramps, freeze frame,
