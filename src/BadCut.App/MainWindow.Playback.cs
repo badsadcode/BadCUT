@@ -48,6 +48,7 @@ public partial class MainWindow
     }
 
     private Controls.TransformOverlay? _transformOverlay;
+    private Controls.ScopesPanel _scopes = null!;
 
     private void WirePlayback()
     {
@@ -58,6 +59,7 @@ public partial class MainWindow
         {
             if (_playing && _live == null) return;     // prerender playback shows its own video
             PreviewImage.Source = bmp;
+            _scopes.Feed(bmp);
             PreviewMessage.Text = bmp == null && error.Length > 0 ? error : _s.Sequence.AllClips.Any() ? "" : "Import media and drag it to the timeline to start editing.";
             string res = _preview.QualityDivisor == 1 ? "full" : _preview.QualityDivisor == 2 ? "half" : "quarter";
             PreviewBadgeText.Text = _live != null

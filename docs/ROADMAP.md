@@ -60,7 +60,7 @@ generate a voice line via NoorVox · optional, opt-in AI assistant.
 ⬜ HLSL effect API with typed params/presets, sandboxed shader failures
 ⬜ Curves, wheels, LUT (.cube), blur/sharpen/glow/vignette/grain/CA/pixelate/lens/shake, VHS/CRT/old film/glitch/PS1
 ⬜ Masks (rect/ellipse/polygon, feather), chroma key, blend modes, perspective
-⬜ Scopes (histogram, parade, waveform, vectorscope, spectrum) measured on the composited GPU frame
+✅ Scopes: waveform, RGB parade, vectorscope, histogram, measured on the composited GPU frame (2026-12-03) · ⬜ audio spectrum
 ⬜ Wipes and other transitions with easing curves
 ⬜ Freeze frame, variable speed curves, frame blending / optical flow (labelled quality modes)
 

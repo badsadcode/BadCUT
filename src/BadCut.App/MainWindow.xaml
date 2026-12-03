@@ -229,10 +229,7 @@
                         <TabItem.Header>
                             <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE9D2;" Style="{StaticResource Icon}" FontSize="12" Margin="0,0,6,0"/><TextBlock Text="Scopes"/></StackPanel>
                         </TabItem.Header>
-                        <StackPanel Margin="16">
-                            <TextBlock Text="Scopes" Style="{StaticResource SectionHeader}"/>
-                            <TextBlock Style="{StaticResource Dim}" Text="Histogram, RGB parade, waveform monitor, vectorscope and audio spectrum are not implemented yet. They arrive with the GPU compositor (Milestone 3), so they can measure the real composited frame instead of a guess."/>
-                        </StackPanel>
+                        <!-- filled in code: Controls.ScopesPanel -->
                     </TabItem>
                 </TabControl>
             </Grid>

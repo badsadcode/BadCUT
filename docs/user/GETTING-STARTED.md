@@ -31,3 +31,6 @@ If something goes wrong: logs live in `%LOCALAPPDATA%\BadCUT\Logs`, autosaves in
 16. **Two monitors?** Drag a panel's tab (Inspector, Media, Audio Mixer, Trimmer…) out of the window, or right-click
     the tab, and it gets its own window: put it on your other screen. Close that window to put the panel back.
     BadCUT remembers where they were next time. View › Panels lists them all.
+17. **Check your grade with scopes:** open the **Scopes** tab (right) and pick Waveform, RGB Parade, Vectorscope or
+    Histogram. Waveform: is anything stuck at 0 % or 100 %? Parade: on something white, the three should match.
+    Vectorscope: faces should sit near the skin-tone line. Tip: give Scopes its own window on your second monitor.

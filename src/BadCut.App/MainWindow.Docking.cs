@@ -70,13 +70,14 @@ public partial class MainWindow
         pop.Click += (_, _) => Float(slot, null);
         menu.Items.Add(pop);
         // Something above the tabs marks their mouse presses handled, so listen to handled events too, and open the
-        // menu ourselves on right-button release.
+        // menu ourselves.
         tab.AddHandler(PreviewMouseLeftButtonDownEvent, new MouseButtonEventHandler((_, e) => { _dragSlot = slot; _dragStart = e.GetPosition(this); }), handledEventsToo: true);
-        tab.AddHandler(MouseRightButtonUpEvent, new MouseButtonEventHandler((_, e) =>
+        // Opened on the press (the release doesn't reliably reach the tab), a moment later so the release can't close it.
+        tab.AddHandler(PreviewMouseRightButtonDownEvent, new MouseButtonEventHandler((_, e) =>
         {
-            menu.PlacementTarget = tab;
-            menu.IsOpen = true;
             e.Handled = true;
+            Dispatcher.BeginInvoke(() => { menu.PlacementTarget = tab; menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom; menu.IsOpen = true; },
+                System.Windows.Threading.DispatcherPriority.Input);
         }), handledEventsToo: true);
     }
 

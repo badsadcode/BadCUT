@@ -492,3 +492,20 @@ its own settings folder.
 
 **Checked on Tom's two monitors:** a panel restored on the DELL at its saved spot; one saved at x = −9000 came back
 beside the editor; the torn-off Inspector follows the selection; the Trimmer window opens a double-clicked file.
+
+## #30 — 2026-12-03 · "Now you can see it"
+
+**Built:** video scopes, the old "not implemented yet" page in the Scopes tab is gone. Waveform (brightness across the
+picture), RGB parade, vectorscope (75 % colour-bar targets and the skin-tone line) and histogram (R, G, B, luma), any
+of them at once, chosen with toggles and remembered. They measure the frame the preview shows, the GPU frame that
+matches the export, and follow live playback. The maths (`ScopeAnalysis`, Core) samples big frames on an even grid
+(about 250 000 pixels) and runs off the UI thread; the panel only works while it's visible and always takes the
+newest frame, so a slow scope skips frames instead of falling behind.
+
+**Bugs found on screen:** switching scopes on and off tried to put a scope into a new frame while it was still in
+the old one (WPF: "already the logical child of another element"; BadCUT caught it and kept running). And the panel
+tabs' right-click menu: WPF's own context-menu opener and ours raced; it now opens on the button press only. (Part of
+"it doesn't open" was the test's fault: the zoomed screenshot didn't reach as low as the menu.)
+
+**Numbers:** 291 tests (3 new: a gradient is a diagonal on the waveform, pure red sits up-left on the vectorscope,
+1080p is sampled not counted).

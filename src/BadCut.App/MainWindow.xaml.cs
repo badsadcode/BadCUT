@@ -70,6 +70,8 @@ public partial class MainWindow : Window
         BuildEffectsPanel();
         BuildTransitionsPanel();
         BuildMixer();
+        _scopes = new Controls.ScopesPanel(_settings);
+        ((System.Windows.Controls.TabItem)RightTabs.Items[2]).Content = _scopes;          // the Scopes tab
         WirePlayback();
         WireTrimmer();
         WireDocking();
