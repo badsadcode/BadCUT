@@ -501,6 +501,52 @@ public sealed class InspectorPanel : ScrollViewer
         Preset("Neon", s => { s.Color = "#FFFFFF"; s.GlowColor = "#FF5AA0"; s.GlowSize = 18; s.Shadow = false; s.BackgroundColor = null; });
         Preset("Gold", s => { s.Color = "#FFE9A8"; s.Color2 = "#C8902A"; s.OutlineWidth = 2; s.OutlineColor = "#3A2408"; s.Shadow = true; s.ShadowBlur = 10; s.ShadowDistance = 6; });
         _body.Children.Add(presets);
+
+        // My styles: looks the user saved, kept in the app settings (every project sees them).
+        _body.Children.Add(new TextBlock { Text = "My styles", Foreground = Res("TextDim"), Margin = new Thickness(0, 6, 0, 4) });
+        var mine = new WrapPanel();
+        var styles = _s.Settings.TitleStyles;
+        foreach (var saved in styles.ToList())
+        {
+            var b = new Button { Content = saved.Name, Style = (Style)FindResource("SecondaryButton"), Margin = new Thickness(0, 0, 4, 4), Padding = new Thickness(8, 2, 8, 2),
+                ToolTip = "Apply this look (keeps the words). Right-click to rename or delete." };
+            b.Click += (_, _) => Set("Title style: " + saved.Name, x => x.CopyLookFrom(saved.Look));
+            var menu = new ContextMenu();
+            var rename = new MenuItem { Header = "Rename…" };
+            rename.Click += (_, _) =>
+            {
+                var name = Dialogs.InputDialog.Ask(Window.GetWindow(this), "Rename style", "Style name:", saved.Name)?.Trim();
+                if (string.IsNullOrEmpty(name)) return;
+                int i = styles.IndexOf(saved);
+                if (i >= 0) styles[i] = saved with { Name = name };
+                _s.Settings.Save(); Rebuild();
+            };
+            var update = new MenuItem { Header = "Update from this title" };
+            update.Click += (_, _) =>
+            {
+                int i = styles.IndexOf(saved);
+                if (i >= 0 && Now() is { } cur) styles[i] = saved with { Look = cur.WithText("") };
+                _s.Settings.Save();
+            };
+            var delete = new MenuItem { Header = "Delete" };
+            delete.Click += (_, _) => { styles.Remove(saved); _s.Settings.Save(); Rebuild(); };
+            menu.Items.Add(rename); menu.Items.Add(update); menu.Items.Add(delete);
+            b.ContextMenu = menu;
+            mine.Children.Add(b);
+        }
+        var add = new Button { Content = "+ Save this style…", Style = (Style)FindResource("SecondaryButton"), Margin = new Thickness(0, 0, 4, 4), Padding = new Thickness(8, 2, 8, 2),
+            ToolTip = "Remember this title's look (font, colours, outline, shadow, glow, box, placement) to reuse on other titles." };
+        add.Click += (_, _) =>
+        {
+            if (Now() is not { } cur) return;
+            var name = Dialogs.InputDialog.Ask(Window.GetWindow(this), "Save title style", "Style name:", $"Style {styles.Count + 1}")?.Trim();
+            if (string.IsNullOrEmpty(name)) return;
+            styles.RemoveAll(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
+            styles.Add(new(name, cur.WithText("")));
+            _s.Settings.Save(); Rebuild();
+        };
+        mine.Children.Add(add);
+        _body.Children.Add(mine);
     }
 
     private void BuildTrack(Track track)

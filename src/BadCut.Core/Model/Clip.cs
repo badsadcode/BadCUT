@@ -50,6 +50,16 @@ public sealed class TitleSettings
     public double BoxRadius { get; set; }
 
     public TitleSettings Clone() => (TitleSettings)MemberwiseClone();
+
+    /// <summary>This look (font, colours, effects, placement) with <paramref name="text"/> as the words.</summary>
+    public TitleSettings WithText(string text) { var c = Clone(); c.Text = text; return c; }
+
+    /// <summary>Copies every look setting from <paramref name="look"/>, keeping this title's words.</summary>
+    public void CopyLookFrom(TitleSettings look)
+    {
+        foreach (var prop in typeof(TitleSettings).GetProperties())
+            if (prop.CanWrite && prop.Name != nameof(Text)) prop.SetValue(this, prop.GetValue(look));
+    }
 }
 
 /// <summary>

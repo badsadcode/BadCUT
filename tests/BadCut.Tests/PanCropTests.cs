@@ -134,4 +134,16 @@ public class PanCropTests
         Assert.Equal(4, TitleAnimations.VisibleAt(c, Sec(1)));                       // half of 8 letters (the space counts)
         Assert.Equal(8, TitleAnimations.VisibleAt(c, Sec(3)));
     }
+
+    [Fact]
+    public void TitleStyle_CopiesTheLookButKeepsTheWords()
+    {
+        var look = new TitleSettings { Text = "", FontFamily = "Georgia", Color = "#FFE9A8", Color2 = "#C8902A", GlowColor = "#FF5AA0", Italic = true, Align = TextAlign.Left, BoxRadius = 12 };
+        var json = System.Text.Json.JsonSerializer.Serialize(look);
+        var back = System.Text.Json.JsonSerializer.Deserialize<TitleSettings>(json)!;
+        var t = new TitleSettings { Text = "Keep me" };
+        t.CopyLookFrom(back);
+        Assert.Equal("Keep me", t.Text);
+        Assert.Equal(System.Text.Json.JsonSerializer.Serialize(look.WithText("Keep me")), System.Text.Json.JsonSerializer.Serialize(t));
+    }
 }

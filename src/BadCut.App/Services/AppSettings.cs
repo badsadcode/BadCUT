@@ -26,8 +26,12 @@ public sealed class AppSettings
     public string CaptionPrompt { get; set; } = "";
     /// <summary>Inspector sections folded away (by title).</summary>
     public List<string> CollapsedInspectorSections { get; set; } = [];
+    /// <summary>Title looks saved by the user (everything but the words), offered in every project.</summary>
+    public List<SavedTitleStyle> TitleStyles { get; set; } = [];
     /// <summary>Where the pop-out preview window was last (WPF units); null = never opened.</summary>
     public WindowBounds? PreviewWindow { get; set; }
+
+    public sealed record SavedTitleStyle(string Name, Core.Model.TitleSettings Look);
 
     public sealed record WindowBounds(double Left, double Top, double Width, double Height);
 
