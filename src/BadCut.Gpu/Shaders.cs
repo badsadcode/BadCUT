@@ -27,6 +27,9 @@ internal static class Shaders
             float4 Grade;   // opacity, contrast, saturation, brightness
             float4 Mix;     // R, G, B multipliers; flags: 1 contrast, 2 channel mixer, 4 saturation, 8 brightness
             float4 Blur;    // direction in UV per tap (x, y), sigma (taps), radius (taps)
+            float4 Lift;    // colour wheels (flag 16): per-channel lift, gain and gamma exponent (ColorWheels)
+            float4 Gain;
+            float4 Expo;
         };
 
         struct VsOut { float4 pos : SV_Position; float2 uv : TEXCOORD0; };
@@ -77,6 +80,12 @@ internal static class Shaders
                 c.rgb = saturate(YuvToRgb(y));
             }
             if (flags & 2) c.rgb = saturate(c.rgb * Mix.rgb);               // exposure / temperature / tint
+            if (flags & 16)                                                 // colour wheels = the exporter's lutrgb, 8-bit in and out
+            {
+                float3 v = floor(saturate(c.rgb) * 255 + 0.5) / 255;
+                float3 y = saturate(Gain.rgb * (v + Lift.rgb * (1 - v)));
+                c.rgb = floor(255 * pow(y, Expo.rgb) + 0.5) / 255;
+            }
             c.a *= Grade.x;                                                 // fades × opacity × track opacity
             return c;
         }

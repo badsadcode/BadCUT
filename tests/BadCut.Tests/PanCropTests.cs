@@ -179,4 +179,17 @@ public class PanCropTests
         Assert.Equal(1.1, looked.Param(ParamIds.Saturation, 0), 6);
         Assert.False(looked.Params.ContainsKey(ParamIds.Contrast));
     }
+
+    [Fact]
+    public void ColourWheels_NeutralIsIdentity_AndPucksShiftColourNotBrightness()
+    {
+        var neutral = ColorWheels.Compute(_ => 0);
+        Assert.True(neutral.IsNeutral);
+        for (int v = 0; v < 256; v++) Assert.Equal(v, ColorWheels.Apply(neutral, 1, v));
+        var (r, g, b) = ColorWheels.Push(1, 0);                                  // pointing at red
+        Assert.True(r > 0 && g < 0 && b < 0);
+        Assert.Equal(0, r + g + b, 9);                                            // a push, not a brightness change
+        var lifted = ColorWheels.Compute(id => id == ColorWheels.Master(ColorWheels.Wheel.Lift) ? 0.5 : 0);
+        Assert.True(ColorWheels.Apply(lifted, 0, 0) > 20 && ColorWheels.Apply(lifted, 0, 255) == 255);   // shadows up, white stays
+    }
 }

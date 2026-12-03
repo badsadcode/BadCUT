@@ -193,6 +193,8 @@ public sealed class InspectorPanel : ScrollViewer
             foreach (var d in ParamIds.Video.Where(d => d.Group == "Color Grading")) ParamRow(id, d);
         }
 
+        if (track.Kind == TrackKind.Video && clip.Kind == ClipKind.Media) BuildWheels(id);
+
         if (track.Kind == TrackKind.Video && clip.Kind == ClipKind.Media && media?.HasVideo == true) BuildEffects(id, clip);
 
         if (clip.Kind == ClipKind.Title) BuildTitle(id, clip);
@@ -612,6 +614,40 @@ public sealed class InspectorPanel : ScrollViewer
     private static Clip C(Project p, Guid id) => p.ActiveSequence.FindClip(id) ?? throw new InvalidOperationException("Clip no longer exists.");
     private Track? T(Guid id) => _s.Sequence.FindTrack(id);
     private Brush Res(string key) => (Brush)FindResource(key);
+
+    /// <summary>Lift / gamma / gain wheels: one undo step per drag; one value per clip (no keyframes).</summary>
+    private void BuildWheels(Guid id)
+    {
+        Section("Colour wheels", () => _s.Execute("Reset colour wheels", p => { foreach (var pid in ColorWheels.AllParamIds) C(p, id).Params.Remove(pid); }));
+        var row = new WrapPanel { Margin = new Thickness(0, 2, 0, 0) };
+        foreach (var wheel in ColorWheels.All)
+        {
+            var w = wheel;
+            string label = w switch { ColorWheels.Wheel.Lift => "Shadows", ColorWheels.Wheel.Gamma => "Midtones", _ => "Highlights" };
+            var control = new ColorWheelControl(label) { ToolTip = $"{label} ({w.ToString().ToLowerInvariant()})" };
+            double V(string pid) => Get(id) is { } c && c.Params.TryGetValue(pid, out var v) ? v.Value : 0;
+            bool began = false;
+            control.EditStarted += () => { if (!_s.History.InTransaction) { _s.History.Begin($"Colour wheel: {label}"); _editing = true; began = true; } };
+            control.EditEnded += () => { if (began) { began = false; _editing = false; _s.History.Commit(); Refresh(); } };
+            control.ValueChanged += (x, y, m) =>
+            {
+                if (Get(id) is not { } c) return;
+                void Put(string pid, double v) { if (Math.Abs(v) < 1e-9) c.Params.Remove(pid); else c.GetOrCreateParam(pid).Value = v; }
+                if (began)
+                {
+                    Put(ColorWheels.X(w), x); Put(ColorWheels.Y(w), y); Put(ColorWheels.Master(w), m);
+                    _s.History.NotifyLiveChange();
+                }
+                else _s.Execute($"Colour wheel: {label}", p => { var cc = C(p, id); void P(string pid, double v) { if (Math.Abs(v) < 1e-9) cc.Params.Remove(pid); else cc.GetOrCreateParam(pid).Value = v; } P(ColorWheels.X(w), x); P(ColorWheels.Y(w), y); P(ColorWheels.Master(w), m); });
+            };
+            void Update() => control.Show(V(ColorWheels.X(w)), V(ColorWheels.Y(w)), V(ColorWheels.Master(w)));
+            Update();
+            _refreshers.Add(Update);
+            row.Children.Add(control);
+        }
+        _body.Children.Add(row);
+        _body.Children.Add(Note("Pull a wheel towards a colour to tint the shadows, midtones or highlights; the sliders set their brightness. One setting for the whole clip.", "TextFaint"));
+    }
 
     private void Section(string title, Action? reset)
     {

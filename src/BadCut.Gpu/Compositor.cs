@@ -293,11 +293,14 @@ public sealed class Compositor : IDisposable
         bool contrast = Math.Abs(l.Contrast - 1) > 1e-6, saturation = Math.Abs(l.Saturation - 1) > 1e-6;
         bool mix = Math.Abs(l.Exposure) > 1e-6 || Math.Abs(l.Temperature) > 1e-6 || Math.Abs(l.Tint) > 1e-6;
         double k = Math.Pow(2, l.Exposure);
+        var wheels = ColorWheels.Of(l.Clip);
+        static Vector4 V(double[] v) => new((float)v[0], (float)v[1], (float)v[2], 0);
         return new LayerConstants
         {
             Grade = new Vector4((float)l.Opacity, (float)l.Contrast, (float)l.Saturation, brightness),
             Mix = new Vector4((float)(k * (1 + l.Temperature / 400)), (float)(k * (1 - l.Tint / 400)), (float)(k * (1 - l.Temperature / 400)),
-                (contrast ? 1 : 0) | (mix ? 2 : 0) | (saturation ? 4 : 0) | (brightness != 0 ? 8 : 0)),
+                (contrast ? 1 : 0) | (mix ? 2 : 0) | (saturation ? 4 : 0) | (brightness != 0 ? 8 : 0) | (wheels.IsNeutral ? 0 : 16)),
+            Lift = V(wheels.Lift), Gain = V(wheels.Gain), Expo = V(wheels.Exponent),
         };
     }
 
@@ -424,7 +427,7 @@ public sealed class Compositor : IDisposable
     [StructLayout(LayoutKind.Sequential)]
     private struct LayerConstants
     {
-        public Vector4 Pos01, Pos23, Uv01, Uv23, Target, Grade, Mix, Blur;
+        public Vector4 Pos01, Pos23, Uv01, Uv23, Target, Grade, Mix, Blur, Lift, Gain, Expo;
     }
 
     private interface ITextureSource { ID3D11ShaderResourceView Srv { get; } }

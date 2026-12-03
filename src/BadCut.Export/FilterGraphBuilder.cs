@@ -576,6 +576,14 @@ public static class FilterGraphBuilder
             double k = Math.Pow(2, e);
             return (k * (1 + tp / 400.0), k * (1 - tn / 400.0), k * (1 - tp / 400.0));
         }
+        // Colour wheels: lutrgb with the ColorWheels formula per channel, inside the same RGB stretch as the mixer.
+        var wheels = ColorWheels.Of(c);
+        string wheelsLut = "";
+        if (!wheels.IsNeutral)
+        {
+            string Ch(int i) => $"clip(round(255*pow(clip({N(wheels.Gain[i])}*(val/255+{N(wheels.Lift[i])}*(1-val/255))\\,0\\,1)\\,{N(wheels.Exponent[i])}))\\,0\\,255)";
+            wheelsLut = $",lutrgb=r='{Ch(0)}':g='{Ch(1)}':b='{Ch(2)}'";
+        }
         if (mixAnimated || Math.Abs(exposure) > 1e-6 || Math.Abs(temp) > 1e-6 || Math.Abs(tint) > 1e-6)
         {
             // colorchannelmixer is RGB-only: convert there and back explicitly, with precise rounding.
@@ -601,8 +609,10 @@ public static class FilterGraphBuilder
                 File.WriteAllText(file, lines.ToString());
                 cmds = $",sendcmd=f='{TitleRenderer.EscapePath(file)}'";
             }
-            sb.Append($",scale=flags=bicubic{SwsPrecision},format=gbrap{cmds},{name}=rr={N(r)}:gg={N(gC)}:bb={N(b)},scale=flags=bicubic{SwsPrecision},format=yuva420p");
+            sb.Append($",scale=flags=bicubic{SwsPrecision},format=gbrap{cmds},{name}=rr={N(r)}:gg={N(gC)}:bb={N(b)}{wheelsLut},scale=flags=bicubic{SwsPrecision},format=yuva420p");
         }
+        else if (wheelsLut.Length > 0)
+            sb.Append($",scale=flags=bicubic{SwsPrecision},format=gbrap{wheelsLut},scale=flags=bicubic{SwsPrecision},format=yuva420p");
 
         // Fades / crossfades (alpha) and opacity — the same envelope rules as the evaluator.
         var env = ClipTiming.GetEnvelope(track, c);

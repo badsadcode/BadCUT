@@ -448,6 +448,27 @@ public class GpuCompositorTests(MediaFixture fx) : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ColourWheels_MatchExport(bool withMixer)
+    {
+        if (!Ready()) return;
+        var (p, s, m) = await ProjectAsync(640, 360, fx.Cfr60);
+        var c = EditOps.PlaceMedia(p, s, m[0], 0, s.V1(), null).Single();
+        void Set(string id, double v) => c.GetOrCreateParam(id).Value = v;
+        // "Teal and orange": teal shadows, warm highlights, midtones up a touch.
+        Set(ColorWheels.X(ColorWheels.Wheel.Lift), -0.5); Set(ColorWheels.Y(ColorWheels.Wheel.Lift), -0.2);
+        Set(ColorWheels.X(ColorWheels.Wheel.Gain), 0.45); Set(ColorWheels.Y(ColorWheels.Wheel.Gain), 0.25);
+        Set(ColorWheels.Master(ColorWheels.Wheel.Gamma), 0.3);
+        Set(ColorWheels.Master(ColorWheels.Wheel.Lift), -0.2);
+        if (withMixer) { Set(ParamIds.Exposure, 0.3); Set(ParamIds.Temperature, -20); }
+        Assert.False(ColorWheels.Of(c).IsNeutral);
+        // An 8-bit RGB round trip on a busy test pattern, like the LUT and sharpen tests: same limits. The boxed mean
+        // (1.3–1.4) equals the plain grading controls', so there is no drift in colour or brightness, only rounding.
+        AssertClose(await CompareAsync(p, s, 1.5, $"wheels_{withMixer}"), withMixer ? "colour wheels + exposure/temperature" : "colour wheels", rawLimit: 3.3, farOffLimit: 0.03);
+    }
+
     public static TheoryData<string, double> GradingControls => new()
     {
         { ParamIds.Exposure, 0.4 }, { ParamIds.Contrast, 1.3 }, { ParamIds.Saturation, 0.6 },

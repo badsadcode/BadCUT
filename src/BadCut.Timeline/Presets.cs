@@ -70,7 +70,8 @@ public static class Presets
             },
         };
 
-    private static Preset Look(string name, string desc, double exposure = 0, double contrast = 1, double saturation = 1, double temperature = 0, double tint = 0) =>
+    private static Preset Look(string name, string desc, double exposure = 0, double contrast = 1, double saturation = 1, double temperature = 0, double tint = 0,
+        params (string Id, double Value)[] wheels) =>
         new($"look/{Slug(name)}", Looks, "Colour looks", name, PresetKind.ClipChange, desc)
         {
             Apply = c =>
@@ -81,6 +82,8 @@ public static class Presets
                     if (Math.Abs(v - ParamIds.DefaultOf(id)) < 1e-9) c.Params.Remove(id);
                     else c.Params[id] = new AnimatedValue(v);
                 }
+                foreach (var id in ColorWheels.AllParamIds) c.Params.Remove(id);
+                foreach (var (id, v) in wheels) c.Params[id] = new AnimatedValue(v);
             },
         };
 
@@ -133,6 +136,13 @@ public static class Presets
         list.Add(Look("Moody", "Darker and heavier.", exposure: -0.35, contrast: 1.15, saturation: 0.85, temperature: -10));
         list.Add(Look("Bright", "Lifted, airy.", exposure: 0.35, contrast: 0.95));
         list.Add(Look("Magenta pop", "A pink-tinted stylised look.", tint: 25, saturation: 1.15));
+        // Wheel looks: different colours in the shadows and the highlights.
+        list.Add(Look("Teal & orange", "Blockbuster: teal shadows, warm skin and highlights.", contrast: 1.08, wheels:
+            [(ColorWheels.X(ColorWheels.Wheel.Lift), -0.55), (ColorWheels.Y(ColorWheels.Wheel.Lift), -0.25),
+             (ColorWheels.X(ColorWheels.Wheel.Gain), 0.35), (ColorWheels.Y(ColorWheels.Wheel.Gain), 0.2)]));
+        list.Add(Look("Moonlight", "Night-time blue, deep shadows.", exposure: -0.2, saturation: 0.8, wheels:
+            [(ColorWheels.X(ColorWheels.Wheel.Lift), -0.35), (ColorWheels.Y(ColorWheels.Wheel.Lift), -0.55),
+             (ColorWheels.Master(ColorWheels.Wheel.Lift), -0.25), (ColorWheels.X(ColorWheels.Wheel.Gain), -0.2), (ColorWheels.Y(ColorWheels.Wheel.Gain), -0.3)]));
         return list;
     }
 

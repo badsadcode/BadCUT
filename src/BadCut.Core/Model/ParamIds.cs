@@ -46,6 +46,7 @@ public static class ParamIds
         new(Saturation, "Color Grading", "Saturation", 1, 0, 3, "", 0.01),
         new(Temperature, "Color Grading", "Temperature", 0, -100, 100, "", 1),
         new(Tint, "Color Grading", "Tint", 0, -100, 100, "", 1),
+        .. ColorWheels.Descriptors,
     ];
 
     /// <summary>Pan/Crop: how much is cut off each edge, in % of the picture (media clips only).</summary>
