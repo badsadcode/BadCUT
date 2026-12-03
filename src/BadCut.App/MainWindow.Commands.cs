@@ -148,7 +148,7 @@ public partial class MainWindow
         c.Add("tools.logs", "Open log folder", "Tools", null, () => Process.Start(new ProcessStartInfo(App.LogDir) { UseShellExecute = true }));
         c.Add("help.shortcuts", "Keyboard shortcuts", "Help", "F1", ShowShortcuts);
         c.Add("help.about", "About BadCUT", "Help", null, () => MessageBox.Show(this,
-            "BadCUT v0.1 — Milestone 1\nA Bad Ideas Works production.\n\nNon-destructive NLE for game trailers, devlogs and everyday editing.\nRendering powered by FFmpeg (see THIRD-PARTY-NOTICES).\n\nNo login, no cloud, no telemetry.",
+            $"BadCUT v{App.Version}\nA Bad Ideas Works production.\n\nNon-destructive NLE for game trailers, devlogs and everyday editing.\nRendering powered by FFmpeg (see THIRD-PARTY-NOTICES).\n\nNo login, no cloud, no telemetry.",
             "About BadCUT", MessageBoxButton.OK, MessageBoxImage.Information));
     }
 

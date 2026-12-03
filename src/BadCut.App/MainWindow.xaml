@@ -279,7 +279,7 @@
                     <TextBlock x:Name="CacheText" Foreground="{StaticResource TextDim}" VerticalAlignment="Center"/>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="BadCUT v0.1 (Milestone 1)" Foreground="{StaticResource TextDim}"/>
+                    <TextBlock x:Name="VersionText" Foreground="{StaticResource TextDim}"/>
                     <TextBlock x:Name="StatusProject" Foreground="{StaticResource TextDim}" Margin="18,0,0,0"/>
                     <TextBlock x:Name="StatusFormat" Foreground="{StaticResource TextDim}" Margin="18,0,0,0"/>
                     <TextBlock x:Name="StatusGpu" Foreground="{StaticResource TextDim}" Margin="18,0,0,0"/>

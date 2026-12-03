@@ -33,6 +33,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        VersionText.Text = $"BadCUT v{App.Version}";
         _settings = AppSettings.Load();
         _s = new EditorSession(_settings);
         _assets = new AssetService(_s, Dispatcher);

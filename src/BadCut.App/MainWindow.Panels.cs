@@ -344,7 +344,7 @@ public partial class MainWindow
     private async void ShowDiagnostics()
     {
         var sb = new System.Text.StringBuilder();
-        sb.AppendLine($"BadCUT 0.1 (Milestone 1) · .NET {Environment.Version} · {Environment.OSVersion} · {Environment.ProcessorCount} logical CPUs");
+        sb.AppendLine($"BadCUT {App.Version} · .NET {Environment.Version} · {Environment.OSVersion} · {Environment.ProcessorCount} logical CPUs");
         sb.AppendLine($"FFmpeg: {(_s.Tools == null ? "NOT FOUND" : _s.Tools.FfmpegPath)}");
         sb.AppendLine($"Cache: {_s.Cache.Root} ({_s.Cache.SizeBytes() / 1048576.0:0} MB, limit {_settings.CacheLimitMB} MB)");
         sb.AppendLine($"Autosave: {_s.Recovery.Folder}");

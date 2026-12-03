@@ -6,6 +6,11 @@ namespace BadCut.App;
 
 public partial class App : Application
 {
+    /// <summary>"0.5.0", from Directory.Build.props (the build's informational version, minus the commit hash).</summary>
+    public static string Version { get; } =
+        (System.Reflection.Assembly.GetExecutingAssembly().GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+            .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion ?? "0.0.0").Split('+')[0];
+
     public static string LogDir { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BadCUT", "Logs");
 
     protected override void OnStartup(StartupEventArgs e)
