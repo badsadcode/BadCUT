@@ -70,7 +70,7 @@ public static class ParamIds
     ];
 
     public static ParamDescriptor? Find(string id) =>
-        Video.FirstOrDefault(p => p.Id == id) ?? Crop.FirstOrDefault(p => p.Id == id) ?? Audio.FirstOrDefault(p => p.Id == id) ?? Title.FirstOrDefault(p => p.Id == id) ?? Effects.Describe(id);
+        Video.FirstOrDefault(p => p.Id == id) ?? Crop.FirstOrDefault(p => p.Id == id) ?? Audio.FirstOrDefault(p => p.Id == id) ?? Title.FirstOrDefault(p => p.Id == id) ?? Effects.Describe(id) ?? Masks.Describe(id);
 
     public static double DefaultOf(string id) => Find(id)?.Default ?? 0;
 }

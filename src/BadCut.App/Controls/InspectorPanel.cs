@@ -59,6 +59,7 @@ public sealed class InspectorPanel : ScrollViewer
         _s = s;
         _assets = assets;
         s.SelectionChanged += Rebuild;
+        s.ActiveMaskChanged += () => { if (!_editing) Rebuild(); };
         s.ProjectChanged += () => { if (!_editing) Refresh(); };
         s.PlayheadChanged += () => { if (!_editing) Refresh(); };
         Rebuild();
@@ -67,7 +68,7 @@ public sealed class InspectorPanel : ScrollViewer
     private string CurrentKey()
     {
         var c = _s.PrimaryClip;
-        if (c != null) return $"clip:{c.Id}:{c.Kind}:{_s.Sequence.FindTrackOf(c)?.Kind}:{string.Join(",", c.Effects.Select(e => $"{e.Id:N}{e.Enabled}{e.File}"))}:{c.FadeInCurve}{c.FadeOutCurve}{c.FadeCurve}:{(c.Title is { } tt ? $"{tt.Color2 != null}{tt.OutlineWidth > 0}{tt.Shadow}{tt.GlowColor != null}{tt.BackgroundColor != null}{tt.Bold}{tt.Italic}{tt.Align}{tt.Color}{tt.Color2}{tt.OutlineColor}{tt.ShadowColor}{tt.GlowColor}{tt.BackgroundColor}" : "")}";
+        if (c != null) return $"clip:{c.Id}:{c.MaskTarget}:{string.Join(",", c.Masks.Select(m => $"{m.Id:N}{m.Kind}{m.Enabled}{m.Invert}{m.Combine}{m.Name}"))}:{_s.ActiveMask}:{c.Kind}:{_s.Sequence.FindTrackOf(c)?.Kind}:{string.Join(",", c.Effects.Select(e => $"{e.Id:N}{e.Enabled}{e.File}"))}:{c.FadeInCurve}{c.FadeOutCurve}{c.FadeCurve}:{(c.Title is { } tt ? $"{tt.Color2 != null}{tt.OutlineWidth > 0}{tt.Shadow}{tt.GlowColor != null}{tt.BackgroundColor != null}{tt.Bold}{tt.Italic}{tt.Align}{tt.Color}{tt.Color2}{tt.OutlineColor}{tt.ShadowColor}{tt.GlowColor}{tt.BackgroundColor}" : "")}";
         if (_s.SelectedTrackId is Guid t && _s.Sequence.FindTrack(t) is { } tr)
             return $"track:{t}:{tr.Kind}:{tr.Color}:{string.Join(",", tr.FxHost?.Effects.Select(e => $"{e.Id:N}{e.Enabled}{e.File}") ?? [])}";
         return "project";
@@ -197,6 +198,7 @@ public sealed class InspectorPanel : ScrollViewer
         if (track.Kind == TrackKind.Video && clip.Kind == ClipKind.Media) BuildWheels(id);
 
         if (track.Kind == TrackKind.Video && clip.Kind == ClipKind.Media && media?.HasVideo == true) BuildEffects(id, clip);
+        if (track.Kind == TrackKind.Video && clip.Kind == ClipKind.Media && media?.HasVideo == true) BuildMasks(id, clip);
         if (track.Kind == TrackKind.Audio && clip.Kind == ClipKind.Media)
             BuildEffects(id, clip, "Audio effects", "Audio effects run on this clip's sound before its volume, fades and pan, in this order: what you hear is what you export.", audio: true);
 
@@ -374,6 +376,8 @@ public sealed class InspectorPanel : ScrollViewer
             if (clip.Kind == ClipKind.Title) rows.Add(new("Typed", [ParamIds.TitleReveal]));
             foreach (var fx in clip.Effects)
                 if (Effects.Find(fx.Type) is { } type) rows.Add(new(type.Name, type.Params.Where(p => p.Animatable).Select(p => fx.ParamId(p.Id)).ToList()));
+            foreach (var mk in clip.Masks)
+                rows.Add(new(mk.Name, Masks.Params.Select(p => mk.ParamId(p.Id)).ToList()));
         }
         else
         {
@@ -626,6 +630,89 @@ public sealed class InspectorPanel : ScrollViewer
         ?? (p.ActiveSequence.FindTrack(id) is { } t ? TrackEffects.Host(t) : throw new InvalidOperationException("Clip no longer exists."));
     private Track? T(Guid id) => _s.Sequence.FindTrack(id);
     private Brush Res(string key) => (Brush)FindResource(key);
+
+    /// <summary>Masks: shapes that cut the picture or limit the clip's effects; edit them here or on the preview.</summary>
+    private void BuildMasks(Guid id, Clip clip)
+    {
+        Section("Masks", clip.Masks.Count == 0 ? null : () => { _s.ActiveMask = null; _s.Execute("Remove masks", p => { var c = C(p, id); foreach (var m in c.Masks.ToList()) Masks.Remove(c, m.Id); }); });
+        var targetRow = Row("Masks do");
+        var target = new ComboBox { ItemsSource = new[] { "Cut the picture (show what's inside)", "Limit the effects to the masks" }, SelectedIndex = (int)clip.MaskTarget,
+            ToolTip = "Cut the picture: outside the masks becomes see-through (round picture-in-picture, reveals).\nLimit the effects: the clip's effects only apply inside the masks (blur a face, a number plate)." };
+        target.SelectionChanged += (_, _) => _s.Execute("Mask mode", p => C(p, id).MaskTarget = (MaskTarget)Math.Max(0, target.SelectedIndex));
+        targetRow.Children.Add(Place(target, 1, 3));
+
+        var add = new Button { Content = "+ Add mask", Style = (Style)FindResource("SecondaryButton"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 6) };
+        add.Click += (_, _) =>
+        {
+            var menu = new ContextMenu { PlacementTarget = add };
+            foreach (var (label, kind) in new[] { ("Ellipse", MaskShapeKind.Ellipse), ("Rectangle", MaskShapeKind.Rectangle), ("Freehand (draw it on the preview)", MaskShapeKind.Polygon) })
+            {
+                var mi = new MenuItem { Header = label };
+                mi.Click += (_, _) =>
+                {
+                    Guid made = Guid.Empty;
+                    _s.Execute($"Add {kind} mask", p => made = Masks.Add(C(p, id), kind, kind == MaskShapeKind.Polygon ? "Freehand" : null).Id);
+                    _s.ActiveMask = made;
+                    _s.DrawingMask = kind == MaskShapeKind.Polygon;
+                    Rebuild();
+                };
+                menu.Items.Add(mi);
+            }
+            menu.IsOpen = true;
+        };
+        _body.Children.Add(add);
+
+        for (int i = 0; i < clip.Masks.Count; i++)
+        {
+            var mask = clip.Masks[i];
+            Guid mid = mask.Id;
+            MaskShape? M(Project p) => C(p, id).Masks.FirstOrDefault(m => m.Id == mid);
+            var head = new DockPanel { Margin = new Thickness(0, 8, 0, 2) };
+            Button Icon(string glyph, string tip, Action a)
+            {
+                var b = new Button { Content = new TextBlock { Text = glyph, Style = (Style)FindResource("Icon"), FontSize = 11 }, ToolTip = tip, MinHeight = 20, Padding = new Thickness(4, 1, 4, 1), Margin = new Thickness(2, 0, 0, 0) };
+                b.Click += (_, _) => a();
+                DockPanel.SetDock(b, Dock.Right);
+                head.Children.Add(b);
+                return b;
+            }
+            Icon("\uE711", "Remove this mask", () => { if (_s.ActiveMask == mid) _s.ActiveMask = null; _s.Execute("Remove mask", p => Masks.Remove(C(p, id), mid)); });
+            bool editing = _s.ActiveMask == mid;
+            var edit = new System.Windows.Controls.Primitives.ToggleButton { Content = editing ? "Editing on preview" : "Edit on preview", IsChecked = editing, Margin = new Thickness(4, 0, 0, 0), Padding = new Thickness(6, 1, 6, 1),
+                ToolTip = "Show this mask's handles on the preview: drag inside to move, corners to size, the knob to rotate" + (mask.Kind == MaskShapeKind.Polygon ? ", the dots to reshape. 'Redraw' draws a new freehand shape." : ".") };
+            edit.Click += (_, _) => { _s.DrawingMask = false; _s.ActiveMask = edit.IsChecked == true ? mid : null; Rebuild(); };
+            DockPanel.SetDock(edit, Dock.Right);
+            head.Children.Add(edit);
+            if (mask.Kind == MaskShapeKind.Polygon)
+            {
+                var redraw = new Button { Content = "Redraw", Style = (Style)FindResource("SecondaryButton"), Padding = new Thickness(6, 1, 6, 1), Margin = new Thickness(4, 0, 0, 0), ToolTip = "Draw this shape again on the preview (press, draw, release)" };
+                redraw.Click += (_, _) => { _s.ActiveMask = mid; _s.DrawingMask = true; Rebuild(); };
+                DockPanel.SetDock(redraw, Dock.Right);
+                head.Children.Add(redraw);
+            }
+            var on = new CheckBox { Content = mask.Name, IsChecked = mask.Enabled, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+            on.Click += (_, _) => _s.Execute(on.IsChecked == true ? "Mask on" : "Mask off", p => { if (M(p) is { } m) m.Enabled = on.IsChecked == true; });
+            head.Children.Add(on);
+            _body.Children.Add(head);
+            if (editing && _s.DrawingMask)
+                _body.Children.Add(Note("Draw the shape on the preview: press, draw around what you want, release.", "Accent"));
+
+            var opts = new WrapPanel { Margin = new Thickness(0, 0, 0, 2) };
+            var invert = new CheckBox { Content = "Invert", IsChecked = mask.Invert, Margin = new Thickness(0, 0, 12, 0), ToolTip = "Use everything outside the shape instead" };
+            invert.Click += (_, _) => _s.Execute("Invert mask", p => { if (M(p) is { } m) m.Invert = invert.IsChecked == true; });
+            opts.Children.Add(invert);
+            if (i > 0)
+            {
+                var combine = new ComboBox { ItemsSource = new[] { "Add to the masks above", "Cut out of the masks above", "Keep only the overlap" }, SelectedIndex = (int)mask.Combine, MinWidth = 170 };
+                combine.SelectionChanged += (_, _) => _s.Execute("Mask combine", p => { if (M(p) is { } m) m.Combine = (MaskCombine)Math.Max(0, combine.SelectedIndex); });
+                opts.Children.Add(combine);
+            }
+            _body.Children.Add(opts);
+            foreach (var d in Masks.Params) ParamRow(id, d with { Id = mask.ParamId(d.Id) });
+        }
+        if (clip.Masks.Count == 0)
+            _body.Children.Add(Note("Add a shape to show only part of the picture, or to keep the clip's effects inside it (blur a face). Positions and sizes are fractions of the picture: 0.5 is the middle.", "TextFaint"));
+    }
 
     /// <summary>Lift / gamma / gain wheels: one undo step per drag; one value per clip (no keyframes).</summary>
     private void BuildWheels(Guid id)

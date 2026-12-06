@@ -104,6 +104,17 @@ public static class Presets
             },
         };
 
+    /// <summary>A mask preset: adds masks (and maybe an effect) to a video clip.</summary>
+    private static Preset MaskPreset(string name, string desc, Action<Clip> apply) =>
+        new($"mask/{Slug(name)}", EffectsSection, "Masks", name, PresetKind.ClipChange, desc) { Apply = apply };
+
+    private static MaskShape AddMask(Clip c, MaskShapeKind kind, double x, double y, double w, double h, double feather)
+    {
+        var m = Masks.Add(c, kind);
+        foreach (var (k, v) in new[] { ("x", x), ("y", y), ("w", w), ("h", h), ("feather", feather) }) c.GetOrCreateParam(m.ParamId(k)).Value = v;
+        return m;
+    }
+
     public static string Slug(string s) => new string(s.ToLowerInvariant().Select(ch => char.IsLetterOrDigit(ch) ? ch : '-').ToArray()).Trim('-');
 
     public static readonly IReadOnlyList<Preset> All = Build();
@@ -164,6 +175,18 @@ public static class Presets
             (Effects.Gate, [("threshold", -45), ("reduction", -30), ("attack", 10), ("release", 200)])));
         list.Add(Sound("Clean-up", "Cut the rumble", "Removes wind, handling noise and low hum below 100 Hz.",
             (Effects.Eq, [("lowcut", 100)])));
+
+        list.Add(MaskPreset("Blur a face", "Blurs only inside an oval: move it onto the face (Inspector › Masks › Edit on preview).", c =>
+        {
+            var fx = Effects.Add(c, Effects.Blur);
+            c.GetOrCreateParam(fx.ParamId("amount")).Value = 18;
+            AddMask(c, MaskShapeKind.Ellipse, 0.5, 0.42, 0.22, 0.42, 30);
+            c.MaskTarget = MaskTarget.Effects;
+        }));
+        list.Add(MaskPreset("Spotlight", "Only a soft circle of the picture shows.", c => { AddMask(c, MaskShapeKind.Ellipse, 0.5, 0.5, 0.62, 0.95, 160); c.MaskTarget = MaskTarget.Picture; }));
+        list.Add(MaskPreset("Round picture", "A circle with a soft edge: for picture-in-picture.", c => { AddMask(c, MaskShapeKind.Ellipse, 0.5, 0.5, 0.5625, 1, 4); c.MaskTarget = MaskTarget.Picture; }));
+        list.Add(MaskPreset("Cinema bars", "Wide-screen bars top and bottom.", c => { AddMask(c, MaskShapeKind.Rectangle, 0.5, 0.5, 1.02, 0.76, 0); c.MaskTarget = MaskTarget.Picture; }));
+        list.Add(MaskPreset("Left half", "Only the left half shows: for a split screen with another clip.", c => { AddMask(c, MaskShapeKind.Rectangle, 0.25, 0.5, 0.5, 1.02, 0); c.MaskTarget = MaskTarget.Picture; }));
 
         list.Add(Look("Warm", "Golden, cosy light.", temperature: 30, saturation: 1.1));
         list.Add(Look("Cool", "Blue, crisp, wintry.", temperature: -30));

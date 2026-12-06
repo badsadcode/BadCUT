@@ -13,8 +13,8 @@ change) · ~~auto-ducking~~ ✅ (music dips under voice) · ~~offline auto-capti
 (per clip: blur, sharpen, LUT, vignette, glow, shake; per-track effects still to come). Remaining M2 steps fit in between as needed.
 
 **Queue agreed with Tom (2026-12-06), in this order:** ✅ live audio meters · ✅ audio effects (EQ, compressor,
-noise gate, per clip and per track, presets) · ⬜ **video masks** (Tom's request: shapes and freehand masks with feather,
-invert and keyframes, to hide, reveal or effect just part of the picture; plus the other video tools Tom has in mind) ·
+noise gate, per clip and per track, presets) · ✅ **video masks** (ellipse, rectangle, freehand; feather, invert,
+combine, keyframes; cut the picture or limit the effects; on-preview editing) · ⬜ the other video tools Tom has in mind ·
 ⬜ one-click captions engine download · ⬜ voice-over recording · ⬜ hardware video decoding · ⬜ surviving a GPU driver
 reset · ⬜ plugin groundwork (licence exception + effect plugin interface) · ⬜ polish (stretch keyframes, opposite-edge
 stretch, track "fx" badge, build warnings, audio spectrum in Scopes).

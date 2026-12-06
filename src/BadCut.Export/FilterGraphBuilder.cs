@@ -419,6 +419,78 @@ public static class FilterGraphBuilder
 
     /// <param name="blurBackground">Build the Blur-mode backdrop instead of the clip itself: cover the frame,
     /// blur, darken; no scale/rotation (fades, opacity and grading still apply).</param>
+    /// <summary>A short, stable name for some content (file names of generated pictures).</summary>
+    private static string ContentHash(string content) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(content)))[..16].ToLowerInvariant();
+
+    /// <summary>
+    /// Writes a generated file once: to a temporary name, then moved into place, so a render running at the same time
+    /// never reads it half-written. An existing file (same name = same content) is reused.
+    /// </summary>
+    private static void WriteOnce(string path, Action<string> write)
+    {
+        if (File.Exists(path)) return;
+        string tmp = path + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
+        try
+        {
+            write(tmp);
+            try { File.Move(tmp, path, overwrite: false); }
+            catch (IOException) when (File.Exists(path)) { }               // someone else finished it first: same content
+        }
+        finally { try { if (File.Exists(tmp)) File.Delete(tmp); } catch { } }
+    }
+
+    /// <summary>
+    /// The clip's mask image as an input (gray, at the picture's fitted size): one looping PNG when nothing moves, or a
+    /// timed list of PNGs (one per distinct mask state, frame by frame) when the masks are keyframed.
+    /// </summary>
+    private static int MaskInput(Clip c, Rational fps, int frameH, (int W, int H) size, long duration, string workDir,
+        Action<string[]> addInput, Func<int> inputIndex)
+    {
+        Directory.CreateDirectory(workDir);
+        var files = new Dictionary<string, string>();
+        string Png(long t)
+        {
+            string key = Masks.StateKey(c, t);
+            if (files.TryGetValue(key, out var have)) return have;
+            // Named after the mask's exact state: renders running side by side (the gallery) never share a wrong file.
+            string png = Path.Combine(workDir, $"mask_{ContentHash(key + frameH)}_{size.W}x{size.H}.png");
+            WriteOnce(png, tmp =>
+            {
+                var gray = Masks.Raster(c, t, size.W, size.H, frameH);
+                PngWriter.WriteGray(tmp, size.W, size.H, (x, y) => gray[y * size.W + x]);
+            });
+            return files[key] = png;
+        }
+        int idx = inputIndex();
+        if (!Masks.IsAnimated(c))
+        {
+            addInput(["-loop", "1", "-framerate", fps.ToString(), "-t", Sec(duration), "-i", Png(c.Start)]);
+            return idx;
+        }
+        long frames = (long)Math.Ceiling(Flicks.ToSeconds(duration) * fps.ToDouble());
+        var list = new StringBuilder("ffconcat version 1.0\n");
+        string? current = null; long runStart = 0;
+        void Flush(long end)
+        {
+            if (current == null) return;
+            list.Append($"file '{current.Replace("\\", "/")}'\nduration {N((end - runStart) / fps.ToDouble())}\n");
+        }
+        for (long i = 0; i < frames; i++)
+        {
+            string png = Png(c.Start + FrameRates.FrameToFlicks(i, fps));
+            if (png == current) continue;
+            Flush(i);
+            current = png; runStart = i;
+        }
+        Flush(frames);
+        list.Append($"file '{current!.Replace("\\", "/")}'\n");                    // concat needs the last picture once more
+        string listFile = Path.Combine(workDir, $"mask_{c.Id:N}_{size.W}x{size.H}.ffconcat");
+        File.WriteAllText(listFile, list.ToString());
+        addInput(["-f", "concat", "-safe", "0", "-i", listFile]);
+        return idx;
+    }
+
     private static string BuildVideoClipChain(Project p, Track track, Clip c, MediaAsset? media, Rational fps, int W, int H, double posScale,
         string workDir, ExportPlan plan, Action<string[]> addInput, Func<int> inputIndex, bool blurBackground = false)
     {
@@ -431,12 +503,13 @@ public static class FilterGraphBuilder
             Directory.CreateDirectory(workDir);
             string Png(int visible)
             {
-                string png = Path.Combine(workDir, $"title_{c.Id:N}_{W}x{H}_{visible}.png");
-                if (!File.Exists(png))
+                // Named after the content: an edited title (same clip, same size) can never pick up an old picture.
+                string png = Path.Combine(workDir, $"title_{ContentHash(System.Text.Json.JsonSerializer.Serialize(title))}_{W}x{H}_{visible}.png");
+                WriteOnce(png, tmp =>
                 {
                     var img = rasterizer.Render(title, W, H, visible);
-                    PngWriter.WriteBgra(png, img.Width, img.Height, img.Bgra);
-                }
+                    PngWriter.WriteBgra(tmp, img.Width, img.Height, img.Bgra);
+                });
                 return png;
             }
             int idx = inputIndex();
@@ -526,7 +599,34 @@ public static class FilterGraphBuilder
         }
         sb.Append(",format=yuva420p");
         if (!blurBackground && c.Kind == ClipKind.Media)
-            sb.Append(EffectsChain(c, fps, H, workDir, FittedSize(c, media, W, H, c.EffectiveFit(p.Settings)), addInput, inputIndex));
+        {
+            var fitted = FittedSize(c, media, W, H, c.EffectiveFit(p.Settings));
+            string effects = EffectsChain(c, fps, H, workDir, fitted, addInput, inputIndex);
+            bool masked = Masks.Any(c) && (c.MaskTarget == MaskTarget.Picture || effects.Length > 0);
+            if (!masked) sb.Append(effects);
+            else
+            {
+                // Masks: the very image the GPU uses (Masks.Raster), as an input stream at the picture's fitted size.
+                string tag = c.Id.ToString("N")[..10];
+                int mi = MaskInput(c, fps, H, fitted, durWithPad, workDir, addInput, inputIndex);
+                if (c.MaskTarget == MaskTarget.Effects)
+                {
+                    // Effects only inside: original and effected copies, merged through the mask (every plane, so the
+                    // mask is copied into all four planes of a yuva420p picture, chroma at half size).
+                    sb.Append($"[mo{tag}];[{mi}:v]format=gray,split=4[my{tag}][mu{tag}][mv{tag}][ma{tag}];" +
+                              $"[mu{tag}]scale=w=iw/2:h=ih/2:flags=bilinear[mu2{tag}];[mv{tag}]scale=w=iw/2:h=ih/2:flags=bilinear[mv2{tag}];" +
+                              $"[my{tag}][mu2{tag}][mv2{tag}][ma{tag}]mergeplanes=format=yuva420p:map0s=0:map0p=0:map1s=1:map1p=0:map2s=2:map2p=0:map3s=3:map3p=0[mk{tag}];" +
+                              $"[mo{tag}]split[mb{tag}][me{tag}];[me{tag}]null{effects}[mf{tag}];[mb{tag}][mf{tag}][mk{tag}]maskedmerge");
+                }
+                else
+                {
+                    // Cut the picture: its alpha × the mask (8-bit, truncated), as the GPU's PSMaskAlpha.
+                    sb.Append(effects);
+                    sb.Append($"[mo{tag}];[{mi}:v]format=gray[mg{tag}];[mo{tag}]split[mp{tag}][mx{tag}];[mx{tag}]alphaextract[mal{tag}];" +
+                              $"[mal{tag}][mg{tag}]blend=all_mode=multiply[mam{tag}];[mp{tag}][mam{tag}]alphamerge,format=yuva420p");
+                }
+            }
+        }
 
         // Stretch (Width/Height %), then scale relative to that size (never on the blur backdrop, which always fills the frame).
         double stretchX = c.Params.TryGetValue(ParamIds.StretchX, out var stx) ? stx.Value : 100;

@@ -27,7 +27,7 @@ public sealed class Compositor : IDisposable
 {
     private readonly GpuDevice _gpu;
     private readonly ID3D11VertexShader _vs;
-    private readonly ID3D11PixelShader _ps, _psDown, _psBlur, _psSharpen, _psVignette, _psLut, _psHighlight, _psGlowAdd;
+    private readonly ID3D11PixelShader _ps, _psDown, _psBlur, _psSharpen, _psVignette, _psLut, _psHighlight, _psGlowAdd, _psMaskAlpha, _psMaskMerge;
     private readonly ID3D11Buffer _constants;
     private readonly ID3D11SamplerState _linear;
     private readonly ID3D11BlendState _alphaBlend, _noBlend;
@@ -49,6 +49,8 @@ public sealed class Compositor : IDisposable
         _psLut = Device.CreatePixelShader(Compile("PSLut", "ps_5_0"));
         _psHighlight = Device.CreatePixelShader(Compile("PSHighlight", "ps_5_0"));
         _psGlowAdd = Device.CreatePixelShader(Compile("PSGlowAdd", "ps_5_0"));
+        _psMaskAlpha = Device.CreatePixelShader(Compile("PSMaskAlpha", "ps_5_0"));
+        _psMaskMerge = Device.CreatePixelShader(Compile("PSMaskMerge", "ps_5_0"));
         _constants = Device.CreateBuffer(new BufferDescription((uint)Marshal.SizeOf<LayerConstants>(), BindFlags.ConstantBuffer));
         _linear = Device.CreateSamplerState(SamplerDescription.LinearClamp);
         // Straight alpha like FFmpeg's overlay: rgb = src·a + dst·(1 − a). The target stays opaque.
@@ -115,11 +117,36 @@ public sealed class Compositor : IDisposable
             var uv = crop.IsNone ? FullUv(source.Rotation)
                 : UvCorners(new Vector2((float)crop.Left, (float)crop.Top), new Vector2((float)(1 - crop.Right), (float)(1 - crop.Bottom)), source.Rotation);
             ITextureSource drawFrom = source;
-            if (c.Kind == ClipKind.Media && Effects.PixelEffects(c).ToList() is { Count: > 0 } fx)
+            var fx = c.Kind == ClipKind.Media ? Effects.PixelEffects(c).ToList() : [];
+            bool masked = Masks.Any(c) && (c.MaskTarget == MaskTarget.Picture || fx.Count > 0);
+            if (fx.Count > 0 || masked)
             {
-                // Effects run on the picture at its fitted size (as the exporter runs them right after its fit scale).
-                drawFrom = RunEffects(c, fx, source, uv, (int)Math.Max(2, fitted.W), (int)Math.Max(2, fitted.H), time, height);
-                uv = UvCorners(Vector2.Zero, Vector2.One, 0);
+                // Effects and masks work on the picture at its fitted size (as the exporter, right after its fit scale).
+                int fw = (int)Math.Max(2, fitted.W), fh = (int)Math.Max(2, fitted.H);
+                var full = new Quad(new(0, 0), new(fw, 0), new(0, fh), new(fw, fh));
+                var identity = UvCorners(Vector2.Zero, Vector2.One, 0);
+                if (masked && c.MaskTarget == MaskTarget.Effects)
+                {
+                    // Effects only inside the masks: original and effected pictures, blended by the mask.
+                    var orig = _fxO = RenderTexture.Ensure(Device, _fxO, fw, fh);
+                    Draw(orig, _ps, _noBlend, source, full, uv, Pass(Vector2.Zero));
+                    var effected = RunEffects(c, fx, source, uv, fw, fh, time, height);
+                    var merged = _fxM = RenderTexture.Ensure(Device, _fxM, fw, fh);
+                    Draw(merged, _psMaskMerge, _noBlend, orig, full, identity, Pass(Vector2.Zero), effected, mask: MaskTexture(c, time, fw, fh, height));
+                    drawFrom = merged;
+                }
+                else
+                {
+                    var pic = RunEffects(c, fx, source, uv, fw, fh, time, height);       // with no effects: just the fitted picture
+                    drawFrom = pic;
+                    if (masked)
+                    {
+                        var cut = _fxM = RenderTexture.Ensure(Device, _fxM, fw, fh);
+                        Draw(cut, _psMaskAlpha, _noBlend, pic, full, identity, Pass(Vector2.Zero), mask: MaskTexture(c, time, fw, fh, height));
+                        drawFrom = cut;
+                    }
+                }
+                uv = identity;
             }
             Draw(target, _ps, _alphaBlend, drawFrom, quad, uv, Grade(layer, brightness: 0));
         }
@@ -132,7 +159,25 @@ public sealed class Compositor : IDisposable
     /// The Blur backdrop (exporter: scale to cover, crop, quarter-size area downscale, gblur, upscale, eq=brightness=-0.08),
     /// drawn full-frame under the clip. Ignores position/scale/rotation; keeps grading, fades and opacity.
     /// </summary>
-    private RenderTexture? _fxA, _fxB, _fxC;
+    private RenderTexture? _fxA, _fxB, _fxC, _fxO, _fxM;
+    private readonly Dictionary<string, SourceTexture> _masks = [];
+    private readonly Queue<string> _maskOrder = new();
+
+    /// <summary>The clip's mask image at this time and size (Masks.Raster, the exporter's PNG), cached by its state.</summary>
+    private SourceTexture MaskTexture(Clip c, long time, int w, int h, int frameH)
+    {
+        string key = $"{c.Id:N}|{w}x{h}|{frameH}|{Masks.StateKey(c, time)}";
+        if (_masks.TryGetValue(key, out var have)) return have;
+        var gray = Masks.Raster(c, time, w, h, frameH);
+        var bgra = new byte[w * h * 4];
+        for (int i = 0; i < gray.Length; i++) { byte v = gray[i]; bgra[i * 4] = v; bgra[i * 4 + 1] = v; bgra[i * 4 + 2] = v; bgra[i * 4 + 3] = 255; }
+        var tex = SourceTexture.Upload(Device, bgra, w, h, 0);
+        _masks[key] = tex;
+        _maskOrder.Enqueue(key);
+        while (_maskOrder.Count > 24 && _maskOrder.TryDequeue(out var old))
+            if (_masks.Remove(old, out var gone)) gone.Dispose();
+        return tex;
+    }
     private readonly Dictionary<string, (CubeLut Lut, ID3D11Texture3D Texture, ID3D11ShaderResourceView Srv)> _luts = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The .cube LUT as a 3D texture (half floats: filterable everywhere), made once per file version.</summary>
@@ -314,7 +359,7 @@ public sealed class Compositor : IDisposable
     // ------------------------------------------------------------------ drawing
 
     private void Draw(RenderTexture into, ID3D11PixelShader shader, ID3D11BlendState blend, ITextureSource from, Quad quad, Quad uv, LayerConstants k,
-        ITextureSource? second = null, ID3D11ShaderResourceView? lut = null)
+        ITextureSource? second = null, ID3D11ShaderResourceView? lut = null, ITextureSource? mask = null)
     {
         k.Pos01 = new Vector4(quad.TopLeft, quad.TopRight.X, quad.TopRight.Y);
         k.Pos23 = new Vector4(quad.BottomLeft, quad.BottomRight.X, quad.BottomRight.Y);
@@ -335,7 +380,9 @@ public sealed class Compositor : IDisposable
         Ctx.PSSetShaderResource(0, from.Srv);
         if (second != null) Ctx.PSSetShaderResource(1, second.Srv);
         if (lut != null) Ctx.PSSetShaderResource(2, lut);
+        if (mask != null) Ctx.PSSetShaderResource(3, mask.Srv);
         Ctx.Draw(4, 0);
+        if (mask != null) Ctx.PSSetShaderResource(3, null!);
         if (lut != null) Ctx.PSSetShaderResource(2, null!);
         Ctx.PSSetShaderResource(0, null!);                                     // unbind: it may be a render target next
         if (second != null) Ctx.PSSetShaderResource(1, null!);
@@ -415,10 +462,12 @@ public sealed class Compositor : IDisposable
         _fxA?.Dispose(); _fxB?.Dispose();
         _target?.Dispose(); _quarterA?.Dispose(); _quarterB?.Dispose(); _staging?.Dispose();
         _vs.Dispose(); _ps.Dispose(); _psDown.Dispose(); _psBlur.Dispose(); _psSharpen.Dispose(); _psVignette.Dispose();
-        _psLut.Dispose(); _psHighlight.Dispose(); _psGlowAdd.Dispose();
+        _psLut.Dispose(); _psHighlight.Dispose(); _psGlowAdd.Dispose(); _psMaskAlpha.Dispose(); _psMaskMerge.Dispose();
+        foreach (var m in _masks.Values) m.Dispose();
+        _masks.Clear();
         foreach (var l in _luts.Values) { l.Srv.Dispose(); l.Texture.Dispose(); }
         _luts.Clear();
-        _fxC?.Dispose();
+        _fxC?.Dispose(); _fxO?.Dispose(); _fxM?.Dispose();
         _constants.Dispose(); _linear.Dispose(); _alphaBlend.Dispose(); _noBlend.Dispose();
     }
 

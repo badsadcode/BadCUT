@@ -489,6 +489,62 @@ public class GpuCompositorTests(MediaFixture fx) : IDisposable
         AssertClose(await CompareAsync(p, s, 1.0, "track_fx_first"), "track effects, first clip", rawLimit: 3.3);
     }
 
+    [Fact]
+    public async Task MaskThePicture_MatchesExport()
+    {
+        if (!Ready()) return;
+        var (p, s, m) = await ProjectAsync(640, 360, fx.Cfr60);
+        var c = EditOps.PlaceMedia(p, s, m[0], 0, s.V1(), null).Single();
+        var e = Masks.Add(c, MaskShapeKind.Ellipse);
+        c.GetOrCreateParam(e.ParamId("w")).Value = 0.6;
+        c.GetOrCreateParam(e.ParamId("h")).Value = 0.7;
+        c.GetOrCreateParam(e.ParamId("feather")).Value = 60;
+        var cut = Masks.Add(c, MaskShapeKind.Rectangle);                        // a bar cut out of it
+        cut.Combine = MaskCombine.Subtract;
+        c.GetOrCreateParam(cut.ParamId("h")).Value = 0.08;
+        c.GetOrCreateParam(cut.ParamId("w")).Value = 1.2;
+        c.GetOrCreateParam(cut.ParamId("rotation")).Value = 20;
+        c.GetOrCreateParam(cut.ParamId("feather")).Value = 0;
+        AssertClose(await CompareAsync(p, s, 1.0, "mask_picture"), "ellipse minus a bar, cutting the picture");
+    }
+
+    [Fact]
+    public async Task MaskTheEffects_BlurOnlyInside_MatchesExport()
+    {
+        if (!Ready()) return;
+        var (p, s, m) = await ProjectAsync(640, 360, fx.Cfr60);
+        var c = EditOps.PlaceMedia(p, s, m[0], 0, s.V1(), null).Single();
+        var blur = Effects.Add(c, Effects.Blur);
+        c.Params[blur.ParamId("amount")].Value = 16;
+        c.MaskTarget = MaskTarget.Effects;
+        var e = Masks.Add(c, MaskShapeKind.Ellipse);                            // "blur a face"
+        c.GetOrCreateParam(e.ParamId("x")).Value = 0.35;
+        c.GetOrCreateParam(e.ParamId("w")).Value = 0.3;
+        c.GetOrCreateParam(e.ParamId("h")).Value = 0.45;
+        c.GetOrCreateParam(e.ParamId("feather")).Value = 30;
+        AssertClose(await CompareAsync(p, s, 1.0, "mask_effects"), "blur only inside an ellipse", rawLimit: 3.3, farOffLimit: 0.03);
+    }
+
+    [Fact]
+    public async Task MovingFreehandMask_MatchesExport()
+    {
+        if (!Ready()) return;
+        var (p, s, m) = await ProjectAsync(640, 360, fx.Cfr60);
+        var c = EditOps.PlaceMedia(p, s, m[0], 0, s.V1(), null).Single();
+        var star = Masks.Add(c, MaskShapeKind.Polygon);
+        star.Points = Enumerable.Range(0, 10).Select(i =>
+        {
+            double a = i * Math.PI / 5 - Math.PI / 2, r = i % 2 == 0 ? 0.5 : 0.22;
+            return new MaskPoint(Math.Cos(a) * r, Math.Sin(a) * r);
+        }).ToList();
+        c.GetOrCreateParam(star.ParamId("feather")).Value = 8;
+        var x = c.GetOrCreateParam(star.ParamId("x"));
+        x.SetKeyframe(0, 0.25, Interpolation.Linear);
+        x.SetKeyframe(Sec(3), 0.75, Interpolation.Linear);
+        foreach (var t in new[] { 0.7, 2.2 })
+            AssertClose(await CompareAsync(p, s, t, $"mask_star_{t}"), $"moving star mask at {t} s");
+    }
+
     public static TheoryData<string, double> GradingControls => new()
     {
         { ParamIds.Exposure, 0.4 }, { ParamIds.Contrast, 1.3 }, { ParamIds.Saturation, 0.6 },

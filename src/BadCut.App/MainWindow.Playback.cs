@@ -55,6 +55,9 @@ public partial class MainWindow
         // Move / scale / stretch / rotate handles on the preview (hidden while playing).
         _transformOverlay = new Controls.TransformOverlay(_s, () => _playing || PreviewMedia.Visibility == Visibility.Visible);
         PreviewHost.Children.Insert(PreviewHost.Children.IndexOf(PreviewMedia) + 1, _transformOverlay);
+        // Mask handles (Inspector › Masks › Edit on preview), above the clip handles.
+        PreviewHost.Children.Insert(PreviewHost.Children.IndexOf(_transformOverlay) + 1,
+            new Controls.MaskOverlay(_s, () => _playing || PreviewMedia.Visibility == Visibility.Visible));
         _preview.FrameReady += (bmp, error) =>
         {
             if (_playing && _live == null) return;     // prerender playback shows its own video

@@ -15,6 +15,7 @@ internal static class Shaders
         Texture2D Src : register(t0);
         Texture2D Src2 : register(t1);          // a second input (Sharpen: the blurred copy; Glow: blurred highlights)
         Texture3D Lut3 : register(t2);          // LUT effect: the .cube table
+        Texture2D Mask : register(t3);          // masks: the clip's mask image (Masks.Raster), in .r
         SamplerState Linear : register(s0);
 
         cbuffer Layer : register(b0)
@@ -149,6 +150,23 @@ internal static class Shaders
             float4 a = round(Src.Sample(Linear, i.uv) * 255), b = round(Src2.Sample(Linear, i.uv) * 255);
             float3 add = min(a.rgb + b.rgb, 255);
             return float4(floor(a.rgb + (add - a.rgb) * Grade.y), a.a) / 255;
+        }
+
+        // Mask the picture = the exporter's alphaextract → blend=multiply → alphamerge, in 8-bit: a' = a·m / 255 (truncated).
+        float4 PSMaskAlpha(VsOut i) : SV_Target
+        {
+            float4 a = round(Src.Sample(Linear, i.uv) * 255);
+            float m = round(Mask.Sample(Linear, i.uv).r * 255);
+            return float4(a.rgb, floor(a.a * m / 255)) / 255;
+        }
+
+        // Mask the effects = the exporter's maskedmerge: the original (Src) where the mask is 0, the effected
+        // picture (Src2) where it is 255, blended in between.
+        float4 PSMaskMerge(VsOut i) : SV_Target
+        {
+            float4 o = round(Src.Sample(Linear, i.uv) * 255), e = round(Src2.Sample(Linear, i.uv) * 255);
+            float m = round(Mask.Sample(Linear, i.uv).r * 255);
+            return round(o + (e - o) * m / 255) / 255;
         }
 
         // One direction of a separable Gaussian (FFmpeg: gblur). Run twice: horizontal, then vertical.

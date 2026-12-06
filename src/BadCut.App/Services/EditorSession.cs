@@ -48,6 +48,13 @@ public sealed class EditorSession
     public event Action? PlayheadChanged;
     public event Action? TogglesChanged;
 
+    /// <summary>The mask being edited on the preview (its handles show there), or null.</summary>
+    public Guid? ActiveMask { get => _activeMask; set { if (_activeMask == value) return; _activeMask = value; ActiveMaskChanged?.Invoke(); } }
+    private Guid? _activeMask;
+    public event Action? ActiveMaskChanged;
+    /// <summary>Set when "Freehand" was chosen: the next drag on the preview draws the mask's shape.</summary>
+    public bool DrawingMask { get; set; }
+
     // ---------------------------------------------------------------- playhead
     private long _playhead;
     public long Playhead

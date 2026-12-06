@@ -40,3 +40,6 @@ If something goes wrong: logs live in `%LOCALAPPDATA%\BadCUT\Logs`, autosaves in
 19. **Make a voice sound better:** in **Effects & Titles**, open **Audio › Voice** and drag **Podcast voice** onto your
     dialogue clip (or onto the empty part of the dialogue track, for the whole track). Fine-tune it in the Inspector
     under **Audio effects**. Play: what you hear is exactly what the export will sound like.
+20. **Blur a face:** select a clip, open **Effects & Titles › Masks** and click **Blur a face**. In the Inspector under
+    **Masks**, press **Edit on preview** and drag the oval onto the face (corners resize it). Keyframe its Centre X/Y to
+    follow someone who moves. For any shape: **+ Add mask › Freehand** and draw round it on the preview.

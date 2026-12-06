@@ -553,3 +553,28 @@ escapes, and a sweep found no others.
 decoding (see ROADMAP).
 
 **Numbers:** 296 tests.
+
+## #33 — 2026-12-06 · "Only that bit"
+
+**Built:** masks (Tom's request). Ellipse, rectangle and freehand shapes on a clip's picture, with feather, opacity,
+invert and add / subtract / keep-the-overlap, all keyframeable. A clip's masks either cut the picture (outside goes
+see-through) or limit the clip's effects to them. Inspector: Masks section; preview: Edit on preview (move, corner
+size, rotate knob, freehand points) and Freehand / Redraw (press, draw, release). Gallery: Blur a face, Spotlight,
+Round picture, Cinema bars, Left half. Masks live in the picture's own space (after Pan/Crop and Fit, before
+transform), so they move with the clip.
+
+**How preview = export holds:** one rasterizer (Masks.Raster: signed distance to the shape, smooth ramp across the
+feather) makes an 8-bit mask image; the GPU uploads it and the exporter feeds the very same image to FFmpeg (a
+looping PNG, or a timed list of PNGs when keyframed). Cutting = alphaextract → blend multiply → alphamerge (the GPU's
+PSMaskAlpha does the same 8-bit sum); effects = split → effects → maskedmerge, with the mask copied into all four
+planes of a yuva420p picture via mergeplanes. GPU vs export: raw 0.2–0.8 on cut masks (a moving freehand star
+included), 2.6 with a blur limited to an oval.
+
+**Bugs found on screen:** the gallery renders three tiles at once from the same sample clip, and mask files were named
+after the clip, so two different masks fought over one file ("used by another process"). Generated pictures are now
+named after their exact content (a hash) and written to a temporary name, then moved into place. The same fix went to
+title pictures, whose names had ignored the title's text: after editing a title, a frame render could have picked up
+the old picture from the shared temp folder. Also: gallery categories are now grouped by section (Masks had shown up
+under a second "Effects" heading).
+
+**Numbers:** 302 tests.

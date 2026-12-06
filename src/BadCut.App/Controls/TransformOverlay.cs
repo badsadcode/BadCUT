@@ -38,6 +38,7 @@ public sealed class TransformOverlay : FrameworkElement
         s.ProjectChanged += InvalidateVisual;
         s.SelectionChanged += InvalidateVisual;
         s.PlayheadChanged += InvalidateVisual;
+        s.ActiveMaskChanged += InvalidateVisual;
         SizeChanged += (_, _) => InvalidateVisual();
     }
 
@@ -50,20 +51,11 @@ public sealed class TransformOverlay : FrameworkElement
         if (_s.Sequence.FindTrackOf(c)?.Kind != TrackKind.Video) return null;
         long t = _s.Playhead;
         if (_drag == Part.None && (t < c.Start || t >= c.End)) return null;
+        if (_drag == Part.None && _s.ActiveMask is Guid am && c.Masks.Any(m => m.Id == am)) return null;   // the mask editor has the preview
         t = Math.Clamp(t, c.Start, Math.Max(c.Start, c.End - 1));
-        var settings = _s.Project.Settings;
-        int W = settings.Width, H = settings.Height;
-        var media = _s.Project.FindMedia(c.MediaId);
-        if (c.Kind == ClipKind.Media && (media == null || media.Width <= 0)) return null;
-
-        var fit = c.Kind == ClipKind.Media ? c.EffectiveFit(settings) : FrameFit.Fit;
-        var crop = c.Kind == ClipKind.Media && media != null ? Cropping.Effective(c, media, t - c.Start) : CropRect.None;
-        (int W, int H)? picture = crop.IsNone ? null : Cropping.PictureSize(c, media!);
-        var fitted = Placement.Fitted(media, c.Kind, fit, W, H, picture);
-        var (sx, sy) = Placement.Stretch(c);
-        bool scaleAnimated = c.Params.TryGetValue(ParamIds.Scale, out var sc) && sc.IsAnimated;
-        var quad = Placement.Corners(W, H, Placement.Stretched(fitted, sx, sy), c.Param(ParamIds.Scale, t) / 100.0, scaleAnimated,
-            c.Param(ParamIds.Rotation, t), c.Param(ParamIds.PositionX, t), c.Param(ParamIds.PositionY, t), 1);
+        int W = _s.Project.Settings.Width, H = _s.Project.Settings.Height;
+        if (PictureQuad(_s, c, t) is not { } pq) return null;
+        var quad = pq.Quad;
 
         // Titles are frame-sized pictures: the handles go round the text itself.
         var ink = new Rect(0, 0, 1, 1);
@@ -77,6 +69,27 @@ public sealed class TransformOverlay : FrameworkElement
         }
         var centre = At(0.5, 0.5);
         return new Shape(c, At(ink.Left, ink.Top), At(ink.Right, ink.Top), At(ink.Right, ink.Bottom), At(ink.Left, ink.Bottom), centre);
+    }
+
+    /// <summary>
+    /// Where a clip's picture lands in the frame at time <paramref name="t"/> (project pixels), with the GPU preview's own
+    /// placement maths, and the picture's size before stretch/scale (the space masks and effects live in).
+    /// </summary>
+    internal static (Quad Quad, double PicW, double PicH)? PictureQuad(EditorSession s, Clip c, long t)
+    {
+        var settings = s.Project.Settings;
+        int W = settings.Width, H = settings.Height;
+        var media = s.Project.FindMedia(c.MediaId);
+        if (c.Kind == ClipKind.Media && (media == null || media.Width <= 0)) return null;
+        var fit = c.Kind == ClipKind.Media ? c.EffectiveFit(settings) : FrameFit.Fit;
+        var crop = c.Kind == ClipKind.Media && media != null ? Cropping.Effective(c, media, t - c.Start) : CropRect.None;
+        (int W, int H)? picture = crop.IsNone ? null : Cropping.PictureSize(c, media!);
+        var fitted = Placement.Fitted(media, c.Kind, fit, W, H, picture);
+        var (sx, sy) = Placement.Stretch(c);
+        bool scaleAnimated = c.Params.TryGetValue(ParamIds.Scale, out var sc) && sc.IsAnimated;
+        var quad = Placement.Corners(W, H, Placement.Stretched(fitted, sx, sy), c.Param(ParamIds.Scale, t) / 100.0, scaleAnimated,
+            c.Param(ParamIds.Rotation, t), c.Param(ParamIds.PositionX, t), c.Param(ParamIds.PositionY, t), 1);
+        return (quad, fitted.W, fitted.H);
     }
 
     private static (double X, double Y) Vector2Lerp(System.Numerics.Vector2 a, System.Numerics.Vector2 b, double t) =>

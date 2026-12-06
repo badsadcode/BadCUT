@@ -93,6 +93,10 @@ public sealed class Clip
     /// <summary>Clips sharing a link group move/trim/split together (e.g. video + its audio).</summary>
     /// <summary>Effects (BadFX) in the order they run; their settings are in <see cref="Params"/>.</summary>
     public List<EffectInstance> Effects { get; set; } = [];
+    /// <summary>Masks on the picture (see <see cref="Model.Masks"/>); their place, size, feather… are in <see cref="Params"/>.</summary>
+    public List<MaskShape> Masks { get; set; } = [];
+    /// <summary>What the masks do: cut the picture, or limit the clip's effects to the masked area.</summary>
+    public MaskTarget MaskTarget { get; set; } = MaskTarget.Picture;
     public Guid? LinkGroup { get; set; }
     /// <summary>Fit/Fill override for this clip; null follows <see cref="ProjectSettings.DefaultFit"/>.</summary>
     public FrameFit? Fit { get; set; }
@@ -158,6 +162,8 @@ public sealed class Clip
         c.Title = Title?.Clone();
         c.Params = Params.ToDictionary(kv => kv.Key, kv => kv.Value.Clone());
         c.Effects = Effects.Select(e => e.Clone()).ToList();                 // same instance ids: their params were copied too
+        c.Masks = Masks.Select(m => new MaskShape { Id = m.Id, Name = m.Name, Kind = m.Kind, Invert = m.Invert, Combine = m.Combine, Enabled = m.Enabled,
+            Points = m.Points.Select(pt => new MaskPoint(pt.X, pt.Y)).ToList() }).ToList();   // same ids: their params were copied too
         return c;
     }
 }

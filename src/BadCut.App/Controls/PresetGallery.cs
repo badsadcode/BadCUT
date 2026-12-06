@@ -33,6 +33,7 @@ public sealed class PresetGallery : Grid
     private readonly WrapPanel _tiles = new() { Margin = new Thickness(6, 0, 0, 0) };
     private readonly TextBlock _info = new() { TextWrapping = TextWrapping.Wrap, FontSize = 11.5, Margin = new Thickness(8, 6, 4, 2), MinHeight = 32 };
     private string _filter = "All";
+    private static readonly string[] SectionOrder = [Presets.Generators, Presets.EffectsSection, Presets.Looks, Presets.AudioSection];
     private string? _group = "Titles & Text";
 
     // Rendered tiles: title looks by JSON, effect/look frames by sample + preset.
@@ -107,7 +108,8 @@ public sealed class PresetGallery : Grid
             b.Opacity = (string)b.Tag == _filter ? 1 : 0.6;
         var groups = AllPresets()
             .Where(p => _filter == "All" || p.Section == _filter || (_filter == FavouritesFilter && IsFavourite(p.Group)))
-            .Select(p => (p.Section, p.Group)).Distinct().ToList();
+            .Select(p => (p.Section, p.Group)).Distinct()
+            .OrderBy(g => Array.IndexOf(SectionOrder, g.Section)).ToList();             // stable: keeps each section's own order
         _groups.Items.Clear();
         string? lastSection = null;
         ListBoxItem? select = null;
