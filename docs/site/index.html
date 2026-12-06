@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BadCUT: the story so far</title>
-<meta name="description" content="How a Vegas user and an AI built a video editor in two days. The story behind BadCUT, by Bad Ideas Works.">
+<meta name="description" content="How a Vegas user and an AI built a video editor in three days of work. The story behind BadCUT, by Bad Ideas Works.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -147,14 +147,14 @@
 
 <header class="hero" id="top">
   <div class="wrap">
-    <span class="kicker">● REC · v0.5.0 · the story so far</span>
-    <h1>A video editor,<br>built in <em>two days</em>.<br>Mostly.</h1>
+    <span class="kicker">● REC · v0.6.0 · the story so far</span>
+    <h1>A video editor,<br>built in <em>three days</em>.<br>Mostly.</h1>
     <p class="lead">BadCUT is a free video editor for Windows, made by <b>Bad Ideas Works</b>: one human with opinions about
       Vegas, and two AI colleagues (one sketched the first interface, the other writes the code). This is the story of how it went from an empty folder to titles, effects,
-      captions and a GPU preview in about thirty-two hours. It's mostly true, and the embarrassing bits are included.</p>
+      captions, colour grading, masks and a GPU preview in three days of work. It's mostly true, and the embarrassing bits are included.</p>
     <div class="badges">
-      <span class="pill"><b>56</b> commits</span>
-      <span class="pill"><b>283</b> automatic tests</span>
+      <span class="pill"><b>75</b> commits</span>
+      <span class="pill"><b>309</b> automatic tests</span>
       <span class="pill"><b>0</b> logins, clouds or trackers</span>
       <span class="pill">Built on <b>FFmpeg</b> + <b>.NET 10</b></span>
       <a class="pill" href="showcase.html" style="text-decoration:none;border-color:rgba(255,176,76,.45)">📸 See the <b>showcase</b> →</a>
@@ -214,12 +214,12 @@
 <section id="story">
   <div class="wrap">
     <div class="eyebrow">The story · drag the playhead</div>
-    <h2>Thirty-two hours, one commit at a time.</h2>
-    <p class="muted">Every mark below is a real commit. Drag along the strip (or use your arrow keys) to replay the two days.</p>
+    <h2>Three days of work, one commit at a time.</h2>
+    <p class="muted">Every mark below is a real commit. Drag along the strip (or use your arrow keys) to replay the three days.</p>
 
     <div class="scrubber">
       <div class="ruler" id="ruler" tabindex="0" role="slider" aria-label="Replay the commit history" aria-valuemin="0" aria-valuemax="100"></div>
-      <div class="labels"><span>Wed 2 Dec · 12:42</span><span>Thu 3 Dec · 21:02</span></div>
+      <div class="labels"><span>Wed 2 Dec · 12:42</span><span>Sun 6 Dec · 17:12</span></div>
       <div class="readout"><span class="when" id="when">—</span><span class="what" id="what">Drag me.</span></div>
     </div>
 
@@ -283,6 +283,41 @@
             shadows and rounded boxes. They also got fade, slide, pop and typewriter animations, saved styles, and handles for
             dragging, resizing and rotating things right on the preview. Then came one more message: <q>can we have this nice gallery…
             for the effects</q>. That became the Vegas-style gallery, with real thumbnails.</p></div>
+        <div class="clip o"><span class="time">21:15</span><h4>"I know nothing about licensing"</h4>
+          <p>Tom said exactly that, then picked one: BadCUT became free software under the GPL-3.0. Anyone can use it, share it and
+            change it, and it stays free. The name and the logo stay Tom's.</p></div>
+        <div class="clip v"><span class="time">22:35 → 22:40</span><h4>Batch 3: colour, everywhere at once</h4>
+          <p>Colour wheels for lift, gamma and gain, the way colourists grade, and effects you put on a whole track instead of
+            clip by clip. Both pass the same check: the preview and the export have to agree.</p></div>
+        <div class="clip p"><span class="time">23:32</span><h4>Batch 4: room on the other monitor</h4>
+          <p>Drag any panel out by its tab and it becomes its own window, ready for a second screen. Close it and it goes back where
+            it came from. BadCUT remembers where you put everything.</p></div>
+        <div class="clip a"><span class="time">23:44</span><h4>Now you can see it</h4>
+          <p>Video scopes, like the pros use: a waveform, an RGB parade, a vectorscope and a histogram. They show what the colours
+            really are, not just how they look on your monitor.</p></div>
+      </div>
+    </div>
+
+    <div class="day">
+      <div class="day-head"><h3>Day three</h3><span>Sunday, 6 December 2026</span></div>
+      <div class="track">
+        <div class="clip a"><span class="time">14:20</span><h4>Hear it, see it</h4>
+          <p>Live audio meters on every track and on the master, plus a live loudness reading, so you can see the music getting too
+            loud before your viewers hear it. Each track's level also shows as a little bar next to its name on the timeline.</p></div>
+        <div class="clip v"><span class="time">14:45</span><h4>Same maths, both sides</h4>
+          <p>An EQ, a compressor and a noise gate, for a voice that sits up front and a fan you no longer hear. BadCUT does the
+            same sums as FFmpeg's own filters while it plays, so what you hear while editing is what the export sounds like.</p></div>
+        <div class="clip p"><span class="time">15:07</span><h4>"I was thinking about masking"</h4>
+          <p>Tom asked, and masks arrived: ellipses, rectangles and freehand shapes, drawn and dragged right on the preview, with soft
+            edges and keyframes. A mask can cut a shape out of the picture, or keep an effect inside it: blur just the
+            licence plate, brighten just the face.</p></div>
+        <div class="clip o"><span class="time">15:26</span><h4>No more "put a folder next to it"</h4>
+          <p>Auto-captions used to need a speech engine copied in by hand. Now BadCUT asks first, then downloads it itself, checks
+            every file against a known fingerprint, and picks up where it left off if the download stops halfway.</p></div>
+        <div class="clip r"><span class="time">17:02 → 17:12</span><h4>"Not on my C: drive"</h4>
+          <p>Tom asked why the captions engine kept being downloaded. It wasn't (his copy had been sitting on D: all along), but the
+            real wish came out: <q>I don't want to clutter my C drive.</q> So now you choose where the speech engine goes, and
+            Tools › Storage puts everything else BadCUT keeps for itself on any drive you like.</p></div>
       </div>
     </div>
 
@@ -290,7 +325,7 @@
       <figure><img src="img/gallery-titles.jpg" alt="BadCUT's Effects & Titles gallery showing title tiles: Plain, Centered, Lower third, Credits, Neon, Gold" loading="lazy">
         <figcaption>The gallery, brand new. Every title tile is drawn by the same text engine as the final export.</figcaption></figure>
       <div class="quote">“Besides, it's version 0.1. And it's already impressive. :P”
-        <cite>Tom, on day one. The version number has finally caught up: this is <b>0.5.0</b>.</cite></div>
+        <cite>Tom, on day one. Three days later, it's <b>0.6.0</b>.</cite></div>
     </div>
   </div>
 </section>
@@ -308,7 +343,7 @@
       <div class="equals">=</div>
       <div class="screen"><small>exported file</small><b>NEON</b></div>
     </div>
-    <p class="muted" style="margin-top:16px">That's 283 tests, and they run before every change counts as done.</p>
+    <p class="muted" style="margin-top:16px">That's 309 tests, and they run before every change counts as done.</p>
   </div>
 </section>
 
@@ -333,6 +368,12 @@
       <div class="blooper" style="--tilt:-.3deg"><span class="take">TAKE 7</span><h4>Linear-only fades</h4>
         <p>The preview's fades curved gently while the export's went in straight lines. They only agreed at the exact middle, which
           happened to be the only place the old test looked.</p></div>
+      <div class="blooper" style="--tilt:.5deg"><span class="take">TAKE 8</span><h4>Three tiles, one file</h4>
+        <p>The gallery draws its thumbnails three at a time. All three mask tiles wanted the same picture file at the same
+          moment, and they tripped over each other. Generated pictures are now named after what's in them, so they can't collide.</p></div>
+      <div class="blooper" style="--tilt:-.4deg"><span class="take">TAKE 9</span><h4>The tile that took the whole panel</h4>
+        <p>Right after panels learned to be dragged out into their own windows, dragging an effect tile out of the gallery dragged
+          the entire gallery out with it. Now only a press on the panel's tab counts.</p></div>
     </div>
   </div>
 </section>
@@ -342,11 +383,11 @@
     <div class="eyebrow">By the numbers</div>
     <h2>Scoreboard.</h2>
     <div class="stats">
-      <div class="stat"><div class="n" data-count="32">32</div><div class="l">hours from first to latest commit</div></div>
-      <div class="stat"><div class="n" data-count="56">56</div><div class="l">commits</div></div>
-      <div class="stat"><div class="n" data-count="283">283</div><div class="l">automatic tests</div></div>
-      <div class="stat"><div class="n" data-count="27">27</div><div class="l">entries in the techy devlog</div></div>
-      <div class="stat"><div class="n" data-count="45">45</div><div class="l">tiles in the gallery</div></div>
+      <div class="stat"><div class="n" data-count="3">3</div><div class="l">days of work (Wed, Thu, Sun)</div></div>
+      <div class="stat"><div class="n" data-count="75">75</div><div class="l">commits</div></div>
+      <div class="stat"><div class="n" data-count="309">309</div><div class="l">automatic tests</div></div>
+      <div class="stat"><div class="n" data-count="36">36</div><div class="l">entries in the techy devlog</div></div>
+      <div class="stat"><div class="n" data-count="61">61</div><div class="l">tiles in the gallery</div></div>
       <div class="stat"><div class="n" data-count="0">0</div><div class="l">accounts you need to make</div></div>
     </div>
   </div>
@@ -357,10 +398,12 @@
     <div class="eyebrow">Coming up</div>
     <h2>What's next.</h2>
     <ul class="next">
-      <li><b>Batch 3:</b> colour wheels for proper grading, and effects for a whole track at once.</li>
-      <li><s>Batch 4</s> ✅ Done: drag any panel out onto your second monitor; close it to put it back.</li>
-      <li><b>Captions in one click:</b> download the speech engine from inside the app.</li>
-      <li><s>A licence</s> ✅ Done: BadCUT is <b>free software under the GPL-3.0</b>. Use it, share it, change it, and it stays free.</li>
+      <li><b>More video tools:</b> Tom has a few more in mind, after masks.</li>
+      <li><b>Voice-over:</b> record your voice straight onto a track while the video plays.</li>
+      <li><b>Smoother heavy files:</b> let the graphics card decode 4K and HEVC video.</li>
+      <li><b>Plugins, one day:</b> the groundwork for extra effects made by anyone.</li>
+      <li><s>Colour wheels, track effects, second-monitor panels, scopes, meters, audio effects, masks, one-click captions, Storage</s>
+        ✅ Done, all of them since the last time this page was updated.</li>
       <li><b>More of Tom's ideas</b>, which keep coming.</li>
     </ul>
     <p>Want to see it rather than read about it? The <a href="showcase.html"><b>showcase</b></a> has real screenshots of the coolest bits:
@@ -373,22 +416,24 @@
 <footer>
   <div class="wrap">
     <div class="motto">Where bad ideas receive suspiciously serious engineering.</div>
-    <div>Bad Ideas Works · BadCUT v0.5.0 · free software (GPL-3.0-or-later) · <a href="showcase.html">Showcase</a> · <a href="https://github.com/badsadcode/BadCUT">github.com/badsadcode/BadCUT</a></div>
+    <div>Bad Ideas Works · BadCUT v0.6.0 · free software (GPL-3.0-or-later) · <a href="showcase.html">Showcase</a> · <a href="https://github.com/badsadcode/BadCUT">github.com/badsadcode/BadCUT</a></div>
     <div style="margin-top:6px">Studio motto #001: “Code shall remain understandable to whichever AI inherits this mess.”</div>
   </div>
 </footer>
 
 <script>
 // Real commit history (git log), embedded at build time of this page.
-const COMMITS = [["02 12:42", "NoorCut Milestone 1: editor core, export engine, WPF app, CI and devlog"], ["02 12:47", "Export: keep frame size constant for animated scale (FFmpeg 7+ compatibility)"], ["02 12:50", "CI: copy app logs into the smoke folder before upload (artifact paths must share a root)"], ["02 12:54", "UI: transport bar and title text no longer overlap at narrow widths"], ["02 12:55", "Docs: add first Windows screenshot (from CI smoke test) to README"], ["02 13:24", "Timeline: Vegas-style speed indicator; stills can't be speed-stretched"], ["02 13:28", "Preview: skip rendering empty timelines; smoke test waits for a frame of the current project"], ["02 13:34", "Timeline: middle-mouse drag pans time and tracks"], ["02 13:37", "Fix build: rename pan delta variable (scope clash)"], ["02 13:56", "Timeline: Vegas-style looping past media end, and reliable multi-select"], ["02 14:16", "Fix: dragging one of several selected clips now moves them all"], ["02 14:27", "Selection rules move to NoorCut.Timeline.ClipSelection with tests"], ["02 14:33", "NoorCut.Audio: EBU R128 loudness meter, timeline analysis, normalized export"], ["02 14:33", "Docs: Milestone 2 plan for the real-time engine session"], ["02 17:01", "Rebrand NoorCut -> BadCUT"], ["02 17:09", "Branding: BadCUT logo, app icon and title-bar wordmark"], ["02 17:18", "Multi-track audio: every audio stream becomes its own linked clip"], ["02 17:29", "Grouping: Ctrl+G ungroup, ignore-grouping toggle, group badges"], ["02 17:33", "Name audio tracks after a recording's tracks"], ["02 17:54", "Framing: Fit or Fill, with project default and per-clip override"], ["02 18:08", "Framing: Blur mode (whole picture over a blurred copy of itself)"], ["02 18:40", "Loudness: optional peak limiter so streaming targets are reached"], ["02 18:54", "Milestone 2 step 1: native in-process decoding with exact seeking"], ["02 19:26", "Milestone 2 step 2: frame cache and decode workers"], ["02 19:39", "Maximized window: pad by the measured overhang, not a guessed 7 px"], ["02 21:14", "Milestone 2 step 3: D3D11 compositor, matched to the exporter"], ["02 21:58", "Milestone 2 step 4: GPU preview while paused and scrubbing"], ["02 22:14", "Milestone 2 step 5a: native audio decoding and a live mixer matched to export"], ["02 22:23", "Milestone 2 step 5b: real-time playback driven by the sound card clock"], ["02 22:33", "Move to .NET 10 (LTS); .NET 8 support ended November 2026"], ["02 22:39", "Preview pop-out window and smarter full screen"], ["02 22:58", "Titles on the GPU: every timeline now plays live"], ["02 23:13", "Trimmer: watch a file, mark In/Out, add just that part (Vegas-style)"], ["02 23:29", "Fix play button icon vanishing after live playback; escape all icon glyphs"], ["03 17:33", "Auto-ducking: the music dips under the voice"], ["03 17:33", "Roadmap: Tom's requests (render stats window, Pan/Crop, effect keyframe lane, custom export settings)"], ["03 17:49", "Render window: time left, finish time, fps, size, bitrate and a live picture"], ["03 17:55", "Recovery: never offer (or delete) the autosave of a BadCUT that is still running"], ["03 18:09", "Pan/Crop window with a keyframe lane (Ken Burns pan-and-zoom)"], ["03 18:27", "Keyframe lane in the Inspector; animated exposure/temperature/tint export"], ["03 18:42", "Audio stems export and Extract audio"], ["03 18:50", "Vegas-style time selection: loop bar, double-click a clip, loop play, render it"], ["03 19:02", "Custom export settings: your own templates, two-pass, peak bitrate, speed, 10-bit"], ["03 19:21", "Offline auto-captions with whisper.cpp, and SRT import/export"], ["03 19:27", "Effects pack stage 1: effects framework and Gaussian blur"], ["03 19:34", "Effects pack stage 2: Sharpen, Vignette, Camera shake"], ["03 19:39", "Effects pack stage 3: LUT (.cube) and Glow"], ["03 19:41", "Effects pack docs; keyframe lane skips colliding ruler labels"], ["03 20:08", "Batch 1: thumbnails keep shape, foldable Inspector, track colours, fade curves, any font"], ["03 20:15", "Titles drawn by Windows' text engine, shared by preview and export"], ["03 20:18", "Title Inspector: text, position, fill & outline, shadow, glow and box sections"], ["03 20:23", "Title animations: fade, slide, pop and typewriter as editable keyframes"], ["03 20:24", "Saved title styles: keep a look and reuse it in any project"], ["03 20:32", "On-preview handles: move, scale, stretch and rotate clips and titles"], ["03 20:41", "Effects & Titles gallery: Vegas-style thumbnails for generators, effects and looks"], ["03 21:02", "Version 0.5.0, shown everywhere from one place"]];
+const COMMITS = [["02 12:42", "NoorCut Milestone 1: editor core, export engine, WPF app, CI and devlog"], ["02 12:47", "Export: keep frame size constant for animated scale (FFmpeg 7+ compatibility)"], ["02 12:50", "CI: copy app logs into the smoke folder before upload (artifact paths must share a root)"], ["02 12:54", "UI: transport bar and title text no longer overlap at narrow widths"], ["02 12:55", "Docs: add first Windows screenshot (from CI smoke test) to README"], ["02 13:24", "Timeline: Vegas-style speed indicator; stills can't be speed-stretched"], ["02 13:28", "Preview: skip rendering empty timelines; smoke test waits for a frame of the current project"], ["02 13:34", "Timeline: middle-mouse drag pans time and tracks"], ["02 13:37", "Fix build: rename pan delta variable (scope clash)"], ["02 13:56", "Timeline: Vegas-style looping past media end, and reliable multi-select"], ["02 14:16", "Fix: dragging one of several selected clips now moves them all"], ["02 14:27", "Selection rules move to NoorCut.Timeline.ClipSelection with tests"], ["02 14:33", "NoorCut.Audio: EBU R128 loudness meter, timeline analysis, normalized export"], ["02 14:33", "Docs: Milestone 2 plan for the real-time engine session"], ["02 17:01", "Rebrand NoorCut -> BadCUT"], ["02 17:09", "Branding: BadCUT logo, app icon and title-bar wordmark"], ["02 17:18", "Multi-track audio: every audio stream becomes its own linked clip"], ["02 17:29", "Grouping: Ctrl+G ungroup, ignore-grouping toggle, group badges"], ["02 17:33", "Name audio tracks after a recording's tracks"], ["02 17:54", "Framing: Fit or Fill, with project default and per-clip override"], ["02 18:08", "Framing: Blur mode (whole picture over a blurred copy of itself)"], ["02 18:40", "Loudness: optional peak limiter so streaming targets are reached"], ["02 18:54", "Milestone 2 step 1: native in-process decoding with exact seeking"], ["02 19:26", "Milestone 2 step 2: frame cache and decode workers"], ["02 19:39", "Maximized window: pad by the measured overhang, not a guessed 7 px"], ["02 21:14", "Milestone 2 step 3: D3D11 compositor, matched to the exporter"], ["02 21:58", "Milestone 2 step 4: GPU preview while paused and scrubbing"], ["02 22:14", "Milestone 2 step 5a: native audio decoding and a live mixer matched to export"], ["02 22:23", "Milestone 2 step 5b: real-time playback driven by the sound card clock"], ["02 22:33", "Move to .NET 10 (LTS); .NET 8 support ended November 2026"], ["02 22:39", "Preview pop-out window and smarter full screen"], ["02 22:58", "Titles on the GPU: every timeline now plays live"], ["02 23:13", "Trimmer: watch a file, mark In/Out, add just that part (Vegas-style)"], ["02 23:29", "Fix play button icon vanishing after live playback; escape all icon glyphs"], ["03 17:33", "Auto-ducking: the music dips under the voice"], ["03 17:33", "Roadmap: Tom's requests (render stats window, Pan/Crop, effect keyframe lane, custom export settings)"], ["03 17:49", "Render window: time left, finish time, fps, size, bitrate and a live picture"], ["03 17:55", "Recovery: never offer (or delete) the autosave of a BadCUT that is still running"], ["03 18:09", "Pan/Crop window with a keyframe lane (Ken Burns pan-and-zoom)"], ["03 18:27", "Keyframe lane in the Inspector; animated exposure/temperature/tint export"], ["03 18:42", "Audio stems export and Extract audio"], ["03 18:50", "Vegas-style time selection: loop bar, double-click a clip, loop play, render it"], ["03 19:02", "Custom export settings: your own templates, two-pass, peak bitrate, speed, 10-bit"], ["03 19:21", "Offline auto-captions with whisper.cpp, and SRT import/export"], ["03 19:27", "Effects pack stage 1: effects framework and Gaussian blur"], ["03 19:34", "Effects pack stage 2: Sharpen, Vignette, Camera shake"], ["03 19:39", "Effects pack stage 3: LUT (.cube) and Glow"], ["03 19:41", "Effects pack docs; keyframe lane skips colliding ruler labels"], ["03 20:08", "Batch 1: thumbnails keep shape, foldable Inspector, track colours, fade curves, any font"], ["03 20:15", "Titles drawn by Windows' text engine, shared by preview and export"], ["03 20:18", "Title Inspector: text, position, fill & outline, shadow, glow and box sections"], ["03 20:23", "Title animations: fade, slide, pop and typewriter as editable keyframes"], ["03 20:24", "Saved title styles: keep a look and reuse it in any project"], ["03 20:32", "On-preview handles: move, scale, stretch and rotate clips and titles"], ["03 20:41", "Effects & Titles gallery: Vegas-style thumbnails for generators, effects and looks"], ["03 21:02", "Version 0.5.0, shown everywhere from one place"], ["03 21:03", "Story devlog: a new front page for the site"], ["03 21:07", "Story devlog: Noor joins the cast (she drew the first interface concept)"], ["03 21:08", "Story devlog: Noor was there from the start, organising the ideas"], ["03 21:15", "Licence: BadCUT is free software under GPL-3.0-or-later"], ["03 21:22", "Fix: never trust untested hardware encoders after a hardware-off export"], ["03 21:29", "Pages: wrap only fragment pages in a document shell (the story page is a full document)"], ["03 22:26", "Devlog site: showcase page with real screenshots of BadCUT's best bits"], ["03 22:35", "Colour wheels: lift, gamma and gain, matched preview to export"], ["03 22:40", "Track effects: effects on a whole video track"], ["03 23:32", "Panels in their own windows (for a second monitor)"], ["03 23:44", "Video scopes: waveform, RGB parade, vectorscope and histogram"], ["06 14:20", "Live audio meters: per track and master, live loudness, header bars"], ["06 14:45", "Audio effects: EQ, compressor and noise gate, live = export"], ["06 15:07", "Masks: ellipse, rectangle and freehand, cutting the picture or limiting effects"], ["06 15:26", "One-click auto-captions setup: download, verify and resume"], ["06 15:26", "Docs: devlog and getting-started for the one-click captions setup"], ["06 17:02", "Captions engine: install it where the user says, or use one already there"], ["06 17:12", "Storage: one folder on any drive for BadCUT's own files"]];
 
 // ---- the scroll playhead: page position as a timecode
+const atMinute = ([t]) => { const [d, hm] = t.split(' '); const [h, m] = hm.split(':').map(Number); return (Number(d) - 2) * 1440 + h * 60 + m; };
+const SPAN_HOURS = (atMinute(COMMITS[COMMITS.length - 1]) - atMinute(COMMITS[0])) / 60;
 const fill = document.getElementById('fill'), tc = document.getElementById('tc');
 function onScroll() {
   const max = document.documentElement.scrollHeight - innerHeight;
   const f = max > 0 ? Math.min(1, scrollY / max) : 0;
   fill.style.width = (f * 100) + '%';
-  const frames = Math.round(f * 32 * 3600 * 24);          // the whole page = the 32 hours, at 24 fps
+  const frames = Math.round(f * SPAN_HOURS * 3600 * 24);  // the whole page = first to latest commit, at 24 fps
   const p = n => String(n).padStart(2, '0');
   tc.textContent = `${p(Math.floor(frames / 86400))}:${p(Math.floor(frames / 1440) % 60)}:${p(Math.floor(frames / 24) % 60)}:${p(frames % 24)}`;
 }
@@ -399,24 +444,37 @@ onScroll();
 const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .15 });
 document.querySelectorAll('.clip').forEach(c => io.observe(c));
 
-// ---- the two-day scrubber
+// ---- the scrubber: every commit, with each night (or weekend) folded into a narrow band
 const ruler = document.getElementById('ruler'), when = document.getElementById('when'), what = document.getElementById('what');
-const minutes = COMMITS.map(([t]) => { const [d, hm] = t.split(' '); const [h, m] = hm.split(':').map(Number); return (Number(d) - 2) * 1440 + h * 60 + m; });
+const minutes = COMMITS.map(atMinute);
+const GAP = 6 * 60, NIGHT = 7;
 const t0 = minutes[0] - 10, t1 = minutes[minutes.length - 1] + 10;
-// The night (day one's last commit → day two's first) is folded into a narrow band, so both days get the room.
-const lastDay1 = Math.max(...minutes.filter(m => m < 1440)), firstDay2 = Math.min(...minutes.filter(m => m >= 1440));
-const a = lastDay1 + 15, b = firstDay2 - 15, NIGHT = 10;
-const P1 = (100 - NIGHT) * (a - t0) / ((a - t0) + (t1 - b));
-const X = m => m <= a ? (m - t0) / (a - t0) * P1
-             : m >= b ? P1 + NIGHT + (m - b) / (t1 - b) * (100 - P1 - NIGHT)
-             : P1 + (m - a) / (b - a) * NIGHT;
-const night = document.createElement('div');
-night.className = 'night';
-night.style.left = P1 + '%';
-night.style.width = NIGHT + '%';
-night.innerHTML = '<span>zzz · real life happens</span>';
-ruler.appendChild(night);
-const big = /Milestone|Rebrand|Titles|Trimmer|captions|gallery|Effects pack stage 1|playback/i;
+const spans = [];                                      // the stretches of work between the nights
+let from = t0;
+for (let i = 1; i < minutes.length; i++)
+  if (minutes[i] - minutes[i - 1] > GAP) { spans.push([from, minutes[i - 1] + 15]); from = minutes[i] - 15; }
+spans.push([from, t1]);
+const work = spans.reduce((n, [a, b]) => n + b - a, 0), room = 100 - NIGHT * (spans.length - 1);
+const starts = [];
+spans.reduce((x, [a, b]) => { starts.push(x); return x + (b - a) / work * room + NIGHT; }, 0);
+const X = m => {
+  for (let k = spans.length - 1; k >= 0; k--) {
+    const [a, b] = spans[k];
+    if (m < a) continue;
+    if (m <= b || k === spans.length - 1) return starts[k] + Math.min(m - a, b - a) / work * room;
+    return starts[k] + (b - a) / work * room + (m - b) / (spans[k + 1][0] - b) * NIGHT;
+  }
+  return 0;
+};
+spans.slice(0, -1).forEach(([a, b], k) => {
+  const night = document.createElement('div');
+  night.className = 'night';
+  night.style.left = (starts[k] + (b - a) / work * room) + '%';
+  night.style.width = NIGHT + '%';
+  night.innerHTML = spans[k + 1][0] - b > 1440 ? '<span>zzz · days off</span>' : '<span>zzz · real life</span>';
+  ruler.appendChild(night);
+});
+const big = /Milestone|Rebrand|Titles|Trimmer|captions|gallery|Effects pack stage 1|playback|Colour wheels|scopes|meters|Masks|Storage/i;
 minutes.forEach((m, i) => {
   const d = document.createElement('div');
   d.className = 'dot' + (big.test(COMMITS[i][1]) ? ' big' : '');
@@ -432,7 +490,7 @@ function show(i) {
   head.style.left = X(minutes[index]) + '%';
   const [t, msg] = COMMITS[index];
   const [d, hm] = t.split(' ');
-  when.textContent = `${d === '02' ? 'Wed' : 'Thu'} ${hm} · #${index + 1}`;
+  when.textContent = `${({ '02': 'Wed', '03': 'Thu', '04': 'Fri', '05': 'Sat', '06': 'Sun' })[d] ?? d + ' Dec'} ${hm} · #${index + 1}`;
   what.textContent = msg;
   ruler.setAttribute('aria-valuenow', Math.round(index / (COMMITS.length - 1) * 100));
   ruler.setAttribute('aria-valuetext', `${hm}: ${msg}`);

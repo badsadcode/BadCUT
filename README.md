@@ -7,7 +7,7 @@ A Bad Ideas Works production — *where bad ideas receive suspiciously serious e
 
 ![BadCUT running on Windows (CI smoke-test screenshot)](docs/screenshot-windows.png)
 
-> **Status: v0.5.0 (alpha).** Edit, play in real time on the GPU, export. Titles, effects, captions and a gallery are in;
+> **Status: v0.6.0 (alpha).** Edit, play in real time on the GPU, export. Titles, effects, captions and a gallery are in;
 > see [What works today](#what-works-today), the [roadmap](docs/ROADMAP.md) and [the story so far](docs/site/index.html).
 >
 > **Licence:** free software under the [GNU GPL v3 or later](LICENSE). The BadCUT name and logo stay with Bad Ideas Works
