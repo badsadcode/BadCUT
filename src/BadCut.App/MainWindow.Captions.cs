@@ -13,17 +13,62 @@ public partial class MainWindow
 {
     private CancellationTokenSource? _captionsCts;
 
+    /// <summary>
+    /// The speech engine isn't here yet: say exactly what would be downloaded (from where, how big, which licence),
+    /// and only on Yes fetch it, with progress and Cancel in the preview area. Returns the engine, or null.
+    /// </summary>
+    private async Task<WhisperEngine?> InstallSpeechEngineAsync()
+    {
+        static string Mb(long bytes) => $"{bytes / 1_000_000.0:0} MB";
+        var list = string.Join("\n", WhisperInstaller.Packages.Select(p => $"  \u2022  {p.Name}: {Mb(p.Size)}, {p.Licence} licence, from {p.Home}"));
+        var answer = MessageBox.Show(this,
+            "Auto-captions need a speech engine. It runs on this PC: your audio is never uploaded.\n\n" +
+            $"BadCUT can download it now ({Mb(WhisperInstaller.TotalBytes(WhisperInstaller.Packages))} in all):\n{list}\n\n" +
+            $"It goes into {WhisperInstaller.Folder}. Every file is checked against a known fingerprint before it is used, " +
+            "and an interrupted download continues where it stopped next time.\n\nDownload now?",
+            "Auto-captions: download the speech engine?", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (answer != MessageBoxResult.Yes) return null;
+
+        var cts = _captionsCts = new CancellationTokenSource();
+        PreviewProgress.Visibility = Visibility.Visible;
+        PreviewProgressBar.Value = 0;
+        var started = DateTime.Now;
+        var progress = new Progress<WhisperInstaller.Progress>(pr =>
+        {
+            double f = pr.Total > 0 ? pr.Done / (double)pr.Total : 0;
+            double secs = (DateTime.Now - started).TotalSeconds;
+            string speed = secs > 2 && pr.Done > 0 ? $" \u00b7 {pr.Done / secs / 1_000_000:0.0} MB/s" : "";
+            PreviewProgressText.Text = $"{pr.Step} {Mb(pr.Done)} of {Mb(pr.Total)}{speed}";
+            PreviewProgressBar.Value = f;
+        });
+        try
+        {
+            await Task.Run(() => WhisperInstaller.InstallAsync(progress, cts.Token), cts.Token);
+            var engine = WhisperEngine.Locate(out var why);
+            if (engine == null) throw new IOException("Installed, but the engine still can't be found: " + why);
+            App.Log("CAPTIONS", $"Speech engine installed in {WhisperInstaller.Folder} ({(DateTime.Now - started).TotalSeconds:0} s)");
+            SetStatus("Speech engine installed: auto-captions are ready");
+            return engine;
+        }
+        catch (OperationCanceledException) { SetStatus("Download cancelled: next time it continues where it stopped"); return null; }
+        catch (Exception ex)
+        {
+            App.Log("CAPTIONS", "Install failed: " + ex);
+            MessageBox.Show(this, "The speech engine couldn't be installed:\n\n" + ex.Message, "Auto-captions", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return null;
+        }
+        finally
+        {
+            PreviewProgress.Visibility = Visibility.Collapsed;
+            _captionsCts = null;
+        }
+    }
+
     private async void AutoCaptions()
     {
         if (_captionsCts != null) return;
-        var engine = WhisperEngine.Locate(out var why);
-        if (engine == null)
-        {
-            MessageBox.Show(this, why + "\n\nAuto-captions use whisper.cpp, a free offline speech recogniser. Put its Windows build and a model " +
-                "(e.g. ggml-large-v3-turbo-q5_0.bin) in a \"whisper\" folder next to BadCUT. (A one-click download is planned.)",
-                "Auto-captions", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
+        var engine = WhisperEngine.Locate(out _) ?? await InstallSpeechEngineAsync();
+        if (engine == null) return;
         if (!_s.Sequence.AudioTracks.Any(t => t.Clips.Count > 0)) { SetStatus("No audio on the timeline to caption"); return; }
         var dlg = CaptionsDialog.Ask(this, _s.Project, _s.Sequence, engine, _settings.CaptionLanguage, _settings.CaptionPrompt);
         if (dlg == null) return;

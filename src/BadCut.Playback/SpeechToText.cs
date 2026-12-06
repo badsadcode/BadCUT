@@ -15,13 +15,14 @@ public sealed record WhisperEngine(string CliPath, string ModelPath)
     public string ModelName => Path.GetFileNameWithoutExtension(ModelPath).Replace("ggml-", "");
 
     /// <summary>
-    /// Looks in BADCUT_WHISPER_DIR, "whisper" next to the app, then a ".whisper" development folder above it (like
+    /// Looks in BADCUT_WHISPER_DIR, the one-click install folder (WhisperInstaller), "whisper" next to the app, then a ".whisper" development folder above it (like
     /// FFmpeg's ".ffmpeg"). The best model found wins: large-v3-turbo, then large, medium, small, base.
     /// </summary>
     public static WhisperEngine? Locate(out string why)
     {
         var roots = new List<string>();
         if (Environment.GetEnvironmentVariable("BADCUT_WHISPER_DIR") is { Length: > 0 } env) roots.Add(env);
+        roots.Add(WhisperInstaller.Folder);                                // the one-click install
         roots.Add(Path.Combine(AppContext.BaseDirectory, "whisper"));
         for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent) roots.Add(Path.Combine(d.FullName, ".whisper"));
         foreach (var root in roots.Where(Directory.Exists))
