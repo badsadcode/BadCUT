@@ -11,5 +11,6 @@
     <ProjectReference Include="..\BadCut.Core\BadCut.Core.csproj" />
     <ProjectReference Include="..\BadCut.Timeline\BadCut.Timeline.csproj" />
     <ProjectReference Include="..\BadCut.Decode\BadCut.Decode.csproj" />
+    <ProjectReference Include="..\BadCut.Audio\BadCut.Audio.csproj" />
   </ItemGroup>
 </Project>

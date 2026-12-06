@@ -58,6 +58,7 @@ public partial class MainWindow : Window
         Timeline.Attach(_s, _assets);
         _playheadLayer = new PlayheadLayer(Timeline, _s);
         PlayheadHost.Children.Add(_playheadLayer);
+        PlayheadHost.Children.Add(new TrackLevelsLayer(Timeline));
         Inspector.Attach(_s, _assets);
         Inspector.PanCropRequested += OpenPanCrop;
 
@@ -70,6 +71,7 @@ public partial class MainWindow : Window
         BuildEffectsPanel();
         BuildTransitionsPanel();
         BuildMixer();
+        WireMeters();
         _scopes = new Controls.ScopesPanel(_settings);
         ((System.Windows.Controls.TabItem)RightTabs.Items[2]).Content = _scopes;          // the Scopes tab
         WirePlayback();

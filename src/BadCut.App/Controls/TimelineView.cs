@@ -114,6 +114,19 @@ public sealed class TimelineView : FrameworkElement
 
     public double ContentHeight => _s.Sequence.Tracks.Sum(t => t.Height);
 
+    /// <summary>Track rows as drawn (for overlay layers).</summary>
+    public IEnumerable<(Track Track, double Top, double Height)> TrackRows => Rows();
+
+    /// <summary>Live level per audio track (peak, linear) while playing; null when silent/stopped. Drawn by <see cref="TrackLevelsLayer"/>.</summary>
+    public Func<Guid, float>? TrackLevels { get; private set; }
+    public event Action? TrackLevelsChanged;
+    public void SetTrackLevels(Func<Guid, float>? levels)
+    {
+        if (levels == null && TrackLevels == null) return;
+        TrackLevels = levels;
+        TrackLevelsChanged?.Invoke();
+    }
+
     private IEnumerable<(Track Track, double Top, double Height)> Rows()
     {
         double y = RulerHeight - _scrollY;
@@ -1151,5 +1164,52 @@ public sealed class PlayheadLayer : FrameworkElement
         }
         dc.DrawGeometry(_head, null, g);
         dc.Pop();
+    }
+}
+
+/// <summary>
+/// Thin level bars on the audio track headers while playing (the same levels as the mixer's meters), drawn on their
+/// own layer so they can move every frame without redrawing the timeline.
+/// </summary>
+public sealed class TrackLevelsLayer : FrameworkElement
+{
+    private readonly TimelineView _tl;
+    private readonly Dictionary<Guid, double> _shown = [];          // dB, with the meters' fall-back
+    private DateTime _last = DateTime.UtcNow;
+    private static readonly Brush Back = Palette.B(Color.FromArgb(90, 0, 0, 0));
+    private static readonly Brush Green = Palette.B(Color.FromRgb(0x4C, 0xD9, 0x7B)), Yellow = Palette.B(Color.FromRgb(0xF2, 0xE0, 0x5A)), Red = Palette.B(Color.FromRgb(0xFF, 0x4A, 0x55));
+
+    public TrackLevelsLayer(TimelineView tl)
+    {
+        _tl = tl;
+        IsHitTestVisible = false;
+        tl.TrackLevelsChanged += InvalidateVisual;
+        tl.ViewChanged += InvalidateVisual;
+    }
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        var now = DateTime.UtcNow;
+        double fall = 20 * Math.Clamp((now - _last).TotalSeconds, 0, 0.1);
+        _last = now;
+        var levels = _tl.TrackLevels;
+        dc.PushClip(new RectangleGeometry(new Rect(0, TimelineView.RulerHeight, TimelineView.HeaderWidth, Math.Max(0, ActualHeight - TimelineView.RulerHeight))));
+        foreach (var (track, top, height) in _tl.TrackRows)
+        {
+            if (track.Kind != TrackKind.Audio) continue;
+            float lin = levels?.Invoke(track.Id) ?? 0;
+            double db = lin <= 1e-6 ? -60 : Math.Max(-60, 20 * Math.Log10(lin));
+            double shown = Math.Max(db, (_shown.TryGetValue(track.Id, out var s) ? s : -60) - fall);
+            _shown[track.Id] = shown;
+            if (shown <= -59.5 && levels == null) continue;
+            // A thin bar along the bottom of the header, left to right (the colour stripe on the left is the track's own).
+            var bar = new Rect(12, top + height - 6, TimelineView.HeaderWidth - 20, 3);
+            dc.DrawRectangle(Back, null, bar);
+            double f = (shown + 60) / 60;
+            dc.DrawRectangle(shown > -1 ? Red : shown > -9 ? Yellow : Green, null, new Rect(bar.Left, bar.Top, bar.Width * f, bar.Height));
+        }
+        dc.Pop();
+        // Keep falling back after playback stops, then rest.
+        if (levels == null && _shown.Values.Any(v => v > -59.5)) Dispatcher.BeginInvoke(InvalidateVisual, System.Windows.Threading.DispatcherPriority.Render);
     }
 }

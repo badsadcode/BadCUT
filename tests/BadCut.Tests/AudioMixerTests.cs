@@ -127,6 +127,34 @@ public class AudioMixerTests(MediaFixture fx)
     }
 
     [Fact]
+    public async Task Meters_ReadEachTrackAndTheMaster()
+    {
+        if (!Ready()) return;
+        var (p, s) = await ProjectAsync(fx.MultiTrack);                       // sines at 0.125, 0.25 and 0.5 (the "Mic")
+        var tracks = EditOps.AudioTracksFor(s, null, 3);
+        EditOps.PlaceMediaAllStreams(p, s, p.Media[0], 0, null, tracks);
+        tracks[1].Muted = true;
+        var meters = new MixMeters();
+        using var mixer = new TimelineAudioMixer(p, p.ActiveSequenceId) { Meters = meters };
+        var block = new float[1024 * 2];
+        for (long at = 0; at < 48000 * 7 / 2; at += 1024) mixer.Render(at, block); // 3.5 s (short-term loudness needs 3), like the feeder
+
+        var b = meters.At(48000)!;                                              // the block holding second 1
+        Assert.True(b.Sample <= 48000 && 48000 < b.Sample + b.Frames);
+        float Peak(int t) => b.Peak[b.IndexOf(tracks[t].Id) * 2];
+        float Rms(int t) => b.Rms[b.IndexOf(tracks[t].Id) * 2];
+        // The streams are mono: each reaches the stereo mix at −3 dB a side (×1/√2), live and in the export alike.
+        double side = 1 / Math.Sqrt(2);
+        Assert.InRange(Peak(0), 0.125 * side * 0.98, 0.125 * side * 1.02);
+        Assert.Equal(0, Peak(1));                                               // muted: silent on its meter too
+        Assert.InRange(Peak(2), 0.5 * side * 0.98, 0.5 * side * 1.02);
+        Assert.InRange(Rms(2), 0.5 * side / Math.Sqrt(2) * 0.97, 0.5 * side / Math.Sqrt(2) * 1.03);   // a sine's RMS = peak / √2
+        Assert.InRange(b.MasterPeakL, 0.5 * side, 0.626 * side);                // 0.125 + 0.5 at most
+        Assert.True(double.IsFinite(b.MomentaryLufs) && double.IsFinite(meters.Latest!.ShortTermLufs));
+        Assert.Same(meters.Latest, meters.At(long.MaxValue));
+    }
+
+    [Fact]
     public async Task MultiTrackRecording_WithAMutedTrack_MatchesExport()
     {
         if (!Ready()) return;

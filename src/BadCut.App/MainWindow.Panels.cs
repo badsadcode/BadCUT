@@ -136,12 +136,13 @@ public partial class MainWindow
         if (key == _mixerKey && MixerHost.Content != null) { RefreshMixerValues(); return; }
         _mixerKey = key;
         _mixerRefreshers.Clear();
+        _levelMeters.Clear();
         var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10) };
         foreach (var t in _s.Sequence.AudioTracks) row.Children.Add(Strip(t.Id, t.Name, false));
         row.Children.Add(new Border { Width = 1, Background = (System.Windows.Media.Brush)FindResource("Bg4"), Margin = new Thickness(6, 0, 6, 0) });
         row.Children.Add(Strip(Guid.Empty, "Master", true));
         var outer = new DockPanel();
-        var note = new TextBlock { Text = "Live peak/LUFS meters while playing, per-track effect chains, ducking and voice-over recording arrive with the real-time audio engine (Milestone 2).", Style = (Style)FindResource("Dim"), FontSize = 11, Margin = new Thickness(12, 0, 12, 10) };
+        var note = new TextBlock { Text = "Meters show what you hear while playing: peak and average per track and for the master, plus live loudness. Click a red clip light to reset it. Per-track audio effects and voice-over recording are still to come.", Style = (Style)FindResource("Dim"), FontSize = 11, Margin = new Thickness(12, 0, 12, 10), TextWrapping = TextWrapping.Wrap };
         DockPanel.SetDock(note, Dock.Bottom);
         outer.Children.Add(note);
         var loud = BuildLoudnessPanel();
@@ -152,6 +153,44 @@ public partial class MainWindow
     }
 
     private readonly List<Action> _mixerRefreshers = [];
+
+    // ------------------------------------------------------------------ live meters
+    private readonly Dictionary<Guid, Controls.LevelMeter> _levelMeters = [];       // Guid.Empty = master
+    private TextBlock? _lufsText;
+    private DateTime _lastMeterTick = DateTime.UtcNow;
+    private bool _metersMoving;
+
+    /// <summary>The levels being heard right now (the sound card's clock), or null when not playing live.</summary>
+    private Playback.MeterBlock? HeardLevels => _live is { } live ? live.Meters.At(live.HeardSample) : null;
+
+    /// <summary>Every screen refresh while playing (and until the meters have fallen back): meters and loudness.</summary>
+    private void WireMeters() => System.Windows.Media.CompositionTarget.Rendering += (_, _) =>
+    {
+        var now = DateTime.UtcNow;
+        double dt = Math.Clamp((now - _lastMeterTick).TotalSeconds, 0, 0.1);
+        _lastMeterTick = now;
+        var b = HeardLevels;
+        if (b == null && !_metersMoving) return;
+        bool moving = false;
+        foreach (var (id, meter) in _levelMeters)
+        {
+            float pl = 0, pr = 0, rl = 0, rr = 0;
+            if (b != null)
+            {
+                if (id == Guid.Empty) { pl = b.MasterPeakL; pr = b.MasterPeakR; rl = b.MasterRmsL; rr = b.MasterRmsR; }
+                else if (b.IndexOf(id) is int i and >= 0) { pl = b.Peak[i * 2]; pr = b.Peak[i * 2 + 1]; rl = b.Rms[i * 2]; rr = b.Rms[i * 2 + 1]; }
+            }
+            moving |= meter.Push(pl, pr, rl, rr, dt);
+        }
+        Timeline.SetTrackLevels(b == null ? null : id => b.IndexOf(id) is int i and >= 0 ? Math.Max(b.Peak[i * 2], b.Peak[i * 2 + 1]) : 0f);
+        moving |= b != null;
+        _metersMoving = moving;
+        if (b != null && _lufsText != null)
+        {
+            static string L(double v) => double.IsFinite(v) ? v.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : "—";
+            _lufsText.Text = $"M {L(b.MomentaryLufs)}  S {L(b.ShortTermLufs)}\nI {L(b.IntegratedLufs)} LUFS";
+        }
+    };
     private string _lastLoudness = "";
     private CancellationTokenSource? _loudnessCts;
 
@@ -234,8 +273,23 @@ public partial class MainWindow
             else _s.Execute("Volume", p => Set(p, v));
             db.Text = $"{v:+0.0;-0.0;0.0} dB";
         };
-        sp.Children.Add(fader);
+        // Fader and meter side by side (the master's meter has a dB scale).
+        var meter = new Controls.LevelMeter(scale: master) { Height = 150, Margin = new Thickness(6, 0, 0, 0) };
+        _levelMeters[master ? Guid.Empty : trackId] = meter;
+        var faderRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+        faderRow.Children.Add(fader);
+        faderRow.Children.Add(meter);
+        sp.Children.Add(faderRow);
         sp.Children.Add(db);
+        if (master)
+        {
+            sp.Width = 110;
+            _lufsText = new TextBlock { Text = "M —  S —\nI — LUFS", HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center,
+                FontFamily = (System.Windows.Media.FontFamily)FindResource("MonoFont"), FontSize = 11, Margin = new Thickness(0, 6, 0, 0),
+                ToolTip = "Loudness of what's playing (EBU R128): M = momentary (last 0.4 s), S = short-term (last 3 s), I = integrated since you pressed play. Shorts/YouTube aim near −14 LUFS." };
+            _lufsText.SetResourceReference(TextBlock.ForegroundProperty, "TextDim");
+            sp.Children.Add(_lufsText);
+        }
         if (!master)
         {
             var pan = new Slider { Minimum = -1, Maximum = 1, Margin = new Thickness(0, 6, 0, 0), ToolTip = "Pan" };

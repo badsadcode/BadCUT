@@ -34,3 +34,6 @@ If something goes wrong: logs live in `%LOCALAPPDATA%\BadCUT\Logs`, autosaves in
 17. **Check your grade with scopes:** open the **Scopes** tab (right) and pick Waveform, RGB Parade, Vectorscope or
     Histogram. Waveform: is anything stuck at 0 % or 100 %? Parade: on something white, the three should match.
     Vectorscope: faces should sit near the skin-tone line. Tip: give Scopes its own window on your second monitor.
+18. **Watch your levels:** open the **Audio Mixer** and play. Each track and the master have meters; a red light at
+    the top means something hit 0 dB (click it to reset). Under the master: live loudness in LUFS. For YouTube and
+    Shorts aim near −14 LUFS; export's loudness normalization can do the last step for you.

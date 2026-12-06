@@ -509,3 +509,22 @@ tabs' right-click menu: WPF's own context-menu opener and ours raced; it now ope
 
 **Numbers:** 291 tests (3 new: a gradient is a diagonal on the waveform, pure red sits up-left on the vectorscope,
 1080p is sampled not counted).
+
+## #31 — 2026-12-06 · "Hear it, see it"
+
+**Built:** live audio meters. Every audio track and the master get a stereo meter in the Audio Mixer: peak (light)
+over RMS (solid), a 1.5 s hold tick, a clip light that stays red after 0 dBFS (click to reset), desk ballistics
+(instant rise, 20 dB/s fall). Under the master: momentary, short-term and integrated loudness (LUFS, since play was
+pressed). The audio track headers on the timeline get a thin level bar on their own layer, so meters moving at
+screen rate never redraw the timeline.
+
+**How:** the live mixer now sums each track on its own before adding it to the mix (the same sum; the 16
+mix-vs-export tests still pass) and measures it there. Each block's levels are stored with their timeline sample
+(MixMeters): the mixer runs ~300 ms ahead of the sound card, so the UI asks for the block being HEARD (the sound
+card's clock) and the meters move with the sound, not before it. Loudness uses the same BS.1770 meter as Analyze
+loudness and the export's normalization.
+
+**Learned from the test:** the OBS fixture's mono streams reach the stereo mix at −3 dB a side, live and in the
+export alike; my first test assumed full level, the meter was right.
+
+**Numbers:** 292 tests.

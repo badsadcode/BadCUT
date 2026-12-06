@@ -29,6 +29,10 @@ public sealed class TimelineAudioMixer : IDisposable
     private readonly Sequence _sequence;
     private readonly Dictionary<Guid, Voice> _voices = [];
     private float[] _scratch = new float[4096];
+    private float[] _trackMix = new float[4096];
+
+    /// <summary>When set, every rendered block's levels (per track and master) and loudness go here (live meters).</summary>
+    public MixMeters? Meters { get; set; }
 
     /// <summary>Clips the live mix can't reproduce exactly (named, with the reason).</summary>
     public IReadOnlyList<string> NotExact { get; }
@@ -56,9 +60,19 @@ public sealed class TimelineAudioMixer : IDisposable
         stereo.Clear();
         int frames = stereo.Length / 2;
         long end = startSample + frames;
+        // Each track is summed on its own first (so it can be metered), then added to the mix: the same sum as before.
+        var meters = Meters;
+        var tracks = meters == null ? null : _sequence.AudioTracks.Select(t => t.Id).ToArray();
+        float[]? peak = meters == null ? null : new float[tracks!.Length * 2], rms = meters == null ? null : new float[tracks!.Length * 2];
+        if (_trackMix.Length < stereo.Length) _trackMix = new float[stereo.Length];
+        int ti = -1;
         foreach (var track in _sequence.AudioTracks)
         {
+            ti++;
             if (!TimelineEvaluator.IsTrackAudible(_sequence, track)) continue;
+            var trackMix = _trackMix.AsSpan(0, stereo.Length);
+            trackMix.Clear();
+            bool any = false;
             foreach (var c in track.Clips)
             {
                 long clipStart = SampleAt(c.Start), clipLen = Flicks.ToSamplesFloor(c.Duration, SampleRate);
@@ -71,9 +85,26 @@ public sealed class TimelineAudioMixer : IDisposable
                 if (_scratch.Length < count * 2) _scratch = new float[count * 2];
                 var block = _scratch.AsSpan(0, count * 2);
                 if (!voice.Read(from - clipStart, block)) continue;            // undecodable: silent, like a missing file
-                voice.MixInto(stereo[(offset * 2)..], block, from - clipStart);
+                voice.MixInto(trackMix[(offset * 2)..], block, from - clipStart);
+                any = true;
+            }
+            if (!any) continue;
+            float pl = 0, pr = 0; double sl = 0, sr = 0;
+            for (int i = 0; i < frames; i++)
+            {
+                float l = trackMix[i * 2], r = trackMix[i * 2 + 1];
+                stereo[i * 2] += l; stereo[i * 2 + 1] += r;
+                if (meters == null) continue;
+                pl = Math.Max(pl, Math.Abs(l)); pr = Math.Max(pr, Math.Abs(r));
+                sl += l * l; sr += r * r;
+            }
+            if (meters != null)
+            {
+                peak![ti * 2] = pl; peak[ti * 2 + 1] = pr;
+                rms![ti * 2] = (float)Math.Sqrt(sl / Math.Max(1, frames)); rms[ti * 2 + 1] = (float)Math.Sqrt(sr / Math.Max(1, frames));
             }
         }
+        meters?.Add(startSample, stereo, tracks!, peak!, rms!);
     }
 
     public void Dispose()

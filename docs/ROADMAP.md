@@ -45,7 +45,7 @@ generate a voice line via NoorVox · optional, opt-in AI assistant.
 ✅ Titles (drawtext), solid colours, markers, regions, loop range
 ✅ WPF shell: timeline, inspector, mixer, bins, palette, shortcuts, full-screen preview
 🟡 Preview: exact frames while paused + prerendered playback (not real-time compositing)
-🟡 Audio mixer: volume/pan/mute/solo; offline loudness analysis + normalized export ✅; live meters need M2
+🟡 Audio mixer: volume/pan/mute/solo; offline loudness analysis + normalized export ✅; live meters (peak/RMS/hold per track + master, live LUFS, header bars) ✅ 2026-12-06
 ✅ Vegas-style looping past media end, speed zigzag indicator, Ctrl/Shift multi-select, middle-mouse pan
 
 ## Milestone 2 — real-time engine

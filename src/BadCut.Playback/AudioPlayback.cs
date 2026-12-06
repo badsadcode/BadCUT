@@ -27,6 +27,10 @@ public sealed class AudioPlayback : IDisposable
     private volatile bool _stop;
 
     public IReadOnlyList<string> NotExact => _mixer.NotExact;
+    /// <summary>Live levels and loudness of what's playing (ask with the sample being heard: <see cref="HeardSample"/>).</summary>
+    public MixMeters Meters { get; } = new();
+    /// <summary>The timeline sample being heard now.</summary>
+    public long HeardSample => TimelineAudioMixer.SampleAt(Position);
     /// <summary>Times the feeder fell behind and the device played silence (0 on a healthy run).</summary>
     public int Underruns { get; private set; }
     public string DeviceDescription { get; }
@@ -37,7 +41,7 @@ public sealed class AudioPlayback : IDisposable
         var seq = snapshot.Sequences.First(s => s.Id == sequenceId);
         _endSample = TimelineAudioMixer.SampleAt(seq.Duration);
         _nextSample = TimelineAudioMixer.SampleAt(startTime);
-        _mixer = new TimelineAudioMixer(snapshot, sequenceId);
+        _mixer = new TimelineAudioMixer(snapshot, sequenceId) { Meters = Meters };
         _buffer = new BufferedWaveProvider(WaveFormat.CreateIeeeFloatWaveFormat(TimelineAudioMixer.SampleRate, 2), TimeSpan.FromSeconds(2))
         {
             ReadFully = true,                       // an empty buffer plays silence instead of stopping the device
