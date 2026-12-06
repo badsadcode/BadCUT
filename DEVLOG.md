@@ -578,3 +578,19 @@ the old picture from the shared temp folder. Also: gallery categories are now gr
 under a second "Effects" heading).
 
 **Numbers:** 302 tests.
+
+## #34 — 2026-12-06 · "No more 'put a folder next to it'"
+
+**Built:** one-click setup for auto-captions. The first time captions are asked for, BadCUT says what it would
+download (whisper.cpp b5907 and the large-v3-turbo model: 583 MB in all, sources and licences listed), and only on
+Yes fetches them into `%LOCALAPPDATA%\BadCUT\whisper` with progress, speed and Cancel in the preview area, then goes
+straight on to the captions dialog. Every file is checked against a SHA-256 pinned in the code (a changed or
+corrupted file is refused and deleted), an interrupted download resumes with an HTTP Range request, the model isn't
+kept twice, and the user agent is a generic "BadCUT-video-editor".
+
+**Tested without the internet:** a small web server inside the test serves a stand-in zip and 3 MB of "model":
+install + found by Locate afterwards, nothing re-downloaded when it's already there, a tampered file refused, and a
+download cut at 1 000 000 bytes resumed from exactly there. In the app (a test copy that can't see the dev engine)
+the question shows sizes, sources and licences; answering No downloads and creates nothing.
+
+**Numbers:** 305 tests.
