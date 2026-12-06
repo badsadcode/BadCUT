@@ -11,10 +11,11 @@ public partial class App : Application
         (System.Reflection.Assembly.GetExecutingAssembly().GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
             .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion ?? "0.0.0").Split('+')[0];
 
-    public static string LogDir { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BadCUT", "Logs");
+    public static string LogDir => BadCut.Core.AppPaths.Logs;
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        Services.StorageMove.ApplyAtStartup();                                // the data folder: chosen in Tools > Storage
         Directory.CreateDirectory(LogDir);
         DispatcherUnhandledException += OnUnhandled;
         AppDomain.CurrentDomain.UnhandledException += (_, a) => Log("FATAL", a.ExceptionObject?.ToString() ?? "unknown");

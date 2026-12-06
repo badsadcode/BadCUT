@@ -7,6 +7,13 @@ namespace BadCut.App.Services;
 public sealed class AppSettings
 {
     public List<string> RecentProjects { get; set; } = [];
+    /// <summary>
+    /// The BadCUT data folder the user asked for (working files, logs, autosaves, cache); null = the Windows defaults.
+    /// It takes effect at the next start, when <see cref="DataFolderInUse"/> catches up (see StorageMove).
+    /// </summary>
+    public string? DataFolder { get; set; }
+    /// <summary>The data folder BadCUT is actually using (what was moved there at the last start).</summary>
+    public string? DataFolderInUse { get; set; }
     public string? CacheFolder { get; set; }
     public long CacheLimitMB { get; set; } = 20_000;
     public int PreviewQuality { get; set; } = 2;  // 1 = full, 2 = half, 4 = quarter

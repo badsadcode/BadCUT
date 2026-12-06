@@ -32,6 +32,7 @@ public partial class MainWindow
         c.Add("file.import", "Import media…", "File", "Ctrl+I", ImportDialog, () => _s.Tools != null);
         c.Add("file.export", "Export / render…", "File", "Ctrl+M", ShowExportDialog, () => _s.Tools != null);
         c.Add("tools.captions", "Auto-captions (speech to text)…", "Tools", "Ctrl+Shift+T", AutoCaptions, () => _s.Tools != null);
+        c.Add("tools.storage", "Storage (where BadCUT keeps its files)…", "Tools", null, ChooseStorage);
         c.Add("tools.speechengine", "Speech engine for auto-captions (where it is)…", "Tools", null, ChooseSpeechEngine);
         c.Add("file.exportsrt", "Export captions (SRT)…", "File", null, ExportCaptions);
         c.Add("file.importsrt", "Import captions (SRT)…", "File", null, ImportCaptions);
@@ -214,6 +215,7 @@ public partial class MainWindow
 
         var tools = Top("_Tools");
         Item(tools, "tools.captions"); Item(tools, "tools.speechengine"); Sep(tools);
+        Item(tools, "tools.storage");
         foreach (var id in new[] { "tools.diagnostics", "tools.cleancache", "tools.keybindings", "tools.logs" }) Item(tools, id);
 
         var play = Top("_Playback");

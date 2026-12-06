@@ -30,8 +30,8 @@ public static class WhisperInstaller
 
     public static IReadOnlyList<Package> Packages => [Engine, Model];
 
-    /// <summary>%LOCALAPPDATA%\BadCUT\whisper: the suggestion when the user hasn't chosen a folder.</summary>
-    public static string DefaultFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BadCUT", "whisper");
+    /// <summary>%LOCALAPPDATA%\BadCUT\whisper: the suggestion when the user hasn't chosen a folder (under the BadCUT data folder when one is set).</summary>
+    public static string DefaultFolder => BadCut.Core.AppPaths.SpeechEngine;
 
     /// <summary>
     /// The folder the user chose for the engine (to install into, or one that already has it), remembered in the app's

@@ -61,7 +61,7 @@ public static class LoudnessAnalysis
         double masterGainDb = 0, double? limiterCeilingDb = null)
     {
         var prof = new ExportProfile { Name = "Loudness", Container = ContainerFormat.Wav, AudioCodec = AudioCodec.Pcm, SampleRate = SampleRate, AudioChannels = 2 };
-        string work = Path.Combine(Path.GetTempPath(), "BadCUT", "loudness_" + Guid.NewGuid().ToString("N"));
+        string work = Path.Combine(BadCut.Core.AppPaths.Temp, "loudness_" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(work);
         try
         {

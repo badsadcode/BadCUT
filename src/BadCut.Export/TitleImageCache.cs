@@ -22,7 +22,7 @@ public sealed class TitleImageCache
     public TitleImageCache(FfmpegTools tools, string? workDir = null)
     {
         _tools = tools;
-        _workDir = workDir ?? Path.Combine(Path.GetTempPath(), "BadCUT", "titles");
+        _workDir = workDir ?? BadCut.Core.AppPaths.TempFor("titles");
     }
 
     public int Count => _images.Count;

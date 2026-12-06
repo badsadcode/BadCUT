@@ -21,7 +21,7 @@ public sealed class MediaCache
     }
 
     public static string DefaultRoot =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BadCUT", "Cache");
+        BadCut.Core.AppPaths.Cache;
 
     public string Root { get; }
 

@@ -55,7 +55,7 @@ public sealed class Recovery : IDisposable
     }
 
     public static string DefaultFolder =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BadCUT", "Autosave");
+        BadCut.Core.AppPaths.Autosave;
 
     public string AutosavePathFor(Project p) => Path.Combine(Folder, $"{p.Id:N}.{SessionId}.badcut.autosave");
 

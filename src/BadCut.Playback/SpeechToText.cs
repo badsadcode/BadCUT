@@ -24,6 +24,7 @@ public sealed record WhisperEngine(string CliPath, string ModelPath)
         if (Environment.GetEnvironmentVariable("BADCUT_WHISPER_DIR") is { Length: > 0 } env) roots.Add(env);
         roots.Add(WhisperInstaller.Folder);                                // the user's choice (or the default)
         roots.Add(WhisperInstaller.DefaultFolder);
+        roots.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BadCUT", "whisper"));   // before data folders existed
         roots.Add(Path.Combine(AppContext.BaseDirectory, "whisper"));
         for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent) roots.Add(Path.Combine(d.FullName, ".whisper"));
         why = "The speech engine (whisper.cpp) isn't installed.";

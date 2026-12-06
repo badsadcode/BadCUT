@@ -19,7 +19,7 @@ public static class FrameRenderer
             Name = "Frame", Container = ContainerFormat.PngSequence, VideoCodec = VideoCodecFamily.Png, PixelFormat = "rgb24",
             AudioCodec = AudioCodec.None, Width = width, Height = height, PreferHardware = false,
         };
-        string work = Path.Combine(Path.GetTempPath(), "BadCUT", "frames");
+        string work = BadCut.Core.AppPaths.TempFor("frames");
         var plan = FilterGraphBuilder.Build(p, seq, prof, new EncoderInfo("png", VideoCodecFamily.Png, false, "CPU"), time, time + p.FrameDuration, work);
         int major = await ExportRunner.GetMajorVersionAsync(tools, ct).ConfigureAwait(false);
         string script = Path.Combine(work, $"frame_{Guid.NewGuid():N}.txt");

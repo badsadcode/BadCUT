@@ -3,6 +3,7 @@ using System.Windows;
 using Microsoft.Win32;
 using BadCut.App.Dialogs;
 using BadCut.Core.Time;
+using BadCut.Core;
 using BadCut.Playback;
 using BadCut.Timeline;
 
@@ -21,6 +22,23 @@ public partial class MainWindow
     {
         if (_captionsCts != null) return;
         await InstallSpeechEngineAsync(WhisperEngine.Locate(out _));
+    }
+
+    /// <summary>Tools › Storage: one folder for BadCUT's own files (any drive); moved at the next start.</summary>
+    private void ChooseStorage()
+    {
+        var engine = WhisperEngine.Locate(out _);
+        string? enginePath = engine != null ? Path.GetDirectoryName(Path.GetDirectoryName(engine.ModelPath)) : null;
+        if (!Dialogs.StorageDialog.Ask(this, _settings.DataFolder, enginePath, out var folder)) return;
+        if (DataFolders.Same(folder, _settings.DataFolder)) return;
+        _settings.DataFolder = folder;
+        _settings.Save();
+        App.Log("STORAGE", $"Data folder chosen: {folder ?? "the Windows default"} (moves at the next start)");
+        bool pending = !DataFolders.Same(folder, _settings.DataFolderInUse);
+        SetStatus(pending ? "BadCUT moves its files there the next time it starts" : "Storage unchanged");
+        if (pending)
+            MessageBox.Show(this, $"Saved. The next time BadCUT starts, it moves its files to:\n{folder ?? "the Windows default folders"}",
+                "Storage", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private void RememberSpeechEngineFolder(string folder)
@@ -101,7 +119,7 @@ public partial class MainWindow
         long to = dlg.SelectionOnly && seq.LoopEnd is long b ? b : seq.Duration;
         var snapshot = _preview.LiveSnapshot();
         var cts = _captionsCts = new CancellationTokenSource();
-        string work = Path.Combine(Path.GetTempPath(), "BadCUT", "captions_" + Guid.NewGuid().ToString("N")[..8]);
+        string work = Path.Combine(BadCut.Core.AppPaths.Temp, "captions_" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(work);
         var started = DateTime.Now;
         PreviewProgress.Visibility = Visibility.Visible;

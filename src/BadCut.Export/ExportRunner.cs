@@ -67,11 +67,11 @@ public static class ExportRunner
     public static async Task<ExportResult> RunAsync(FfmpegTools tools, ExportJob job, IProgress<ExportProgress>? progress, CancellationToken ct, string? logDir = null)
     {
         var sw = Stopwatch.StartNew();
-        logDir ??= Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BadCUT", "Logs");
+        logDir ??= BadCut.Core.AppPaths.Logs;
         Directory.CreateDirectory(logDir);
         string logPath = Path.Combine(logDir, $"export_{DateTime.Now:yyyyMMdd_HHmmss}_{job.Id.ToString("N")[..6]}.log");
         var log = new StringBuilder();
-        string workDir = Path.Combine(Path.GetTempPath(), "BadCUT", "export_" + job.Id.ToString("N"));
+        string workDir = Path.Combine(BadCut.Core.AppPaths.Temp, "export_" + job.Id.ToString("N"));
         Directory.CreateDirectory(workDir);
         var prof = job.Profile;
         string target = Path.ChangeExtension(job.OutputPath, prof.Extension);

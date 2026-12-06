@@ -24,6 +24,8 @@
     bottom, press **+** to add a keyframe, move the cursor, drag the frame somewhere else: that's a Ken Burns move.
 
 If something goes wrong: logs live in `%LOCALAPPDATA%\BadCUT\Logs`, autosaves in `%LOCALAPPDATA%\BadCUT\Autosave`.
+Short on space on C:? Tools › **Storage** puts BadCUT's working files, cache, autosaves and logs in one folder on any
+drive (it moves them the next time BadCUT starts); Tools › Open log folder always finds the logs.
 13. **Effects in one click:** select a clip, open **Effects & Titles**, pick Glow, Vignette, a colour look… The tiles
     show your own clip with each effect. Click one (or drag it onto a clip), then fine-tune it in the Inspector.
 14. **Grade like a colourist:** in the Inspector's **Colour wheels**, drag the Shadows puck towards teal and the

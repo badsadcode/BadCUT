@@ -612,3 +612,25 @@ that the app looks there first.
 
 **Numbers:** 306 tests.
 
+## #36 — 2026-12-06 · "Almost nothing on C:"
+
+**Asked:** the same for everything else BadCUT writes.
+
+**Built:** Tools › **Storage** lists where BadCUT keeps its own files: working files (title pictures, masks, export and
+caption scratch), the cache (thumbnails, waveforms, previews), autosaves and logs, each with its size. The speech engine
+and settings are shown too. One folder on any drive takes them all. The move happens at the next start, before
+anything is open: autosaves and logs are moved, the cache and working files are dropped and rebuilt when needed. It
+waits if another BadCUT is running. Only settings.json stays in %APPDATA%, because that's where the choice is
+remembered. All paths come from one place (`AppPaths` in Core) instead of nine.
+
+**Safety:** BadCUT only deletes folders it owns: the Windows defaults, or a data folder it marked with a
+`.badcut-data-folder` file. Picking a folder that already has other things in it uses a "BadCUT data" folder inside it
+instead.
+
+**Checked:** a test copy with its own data folder A was switched to B in the dialog and restarted. The autosave and log
+were in B, A's cache was gone, A itself was removed, and the log recorded both steps. Tests: everything follows the
+data folder; a move keeps autosaves and logs; and someone's own folder with "Cache" and "Temp" in it, without the
+marker, is left untouched.
+
+**Numbers:** 309 tests.
+
