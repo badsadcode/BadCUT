@@ -140,6 +140,7 @@ public static class FilterGraphBuilder
             foreach (var track in seq.AudioTracks)
             {
                 if (!TimelineEvaluator.IsTrackAudible(seq, track)) continue;
+                var trackLabels = new List<string>();
                 foreach (var c in track.Clips.OrderBy(c => c.Start))
                 {
                     long visStart = Math.Max(c.Start, rangeStart), visEnd = Math.Min(c.End, rangeEnd);
@@ -155,6 +156,7 @@ public static class FilterGraphBuilder
                     if (Math.Abs(c.Speed - 1) > 1e-9) a.Append(c.PreservePitch ? "," + Atempo(c.Speed) : $",asetrate={N(sr * c.Speed)},aresample={sr}");
                     if (c.Reverse) a.Append(",areverse");
                     a.Append($",apad=whole_len={durSamples},atrim=end_sample={durSamples}");
+                    a.Append(AudioEffects.FfmpegChain(c));                       // clip effects: on its own sound, before volume/fades/pan
                     double gainDb = track.VolumeDb + seq.MasterVolumeDb;
                     if (c.Params.TryGetValue(ParamIds.Volume, out var vol) && vol.IsAnimated)
                         // Keyframed gain is evaluated once per audio frame; fixed 256-sample frames (5.3 ms steps, no zipper
@@ -174,9 +176,19 @@ public static class FilterGraphBuilder
                     long delay = Flicks.ToSamplesFloor(visStart - rangeStart, sr);
                     a.Append($",atrim=start_sample={sA}:end_sample={sB},asetpts=PTS-STARTPTS,adelay=delays={delay}S:all=1[a{ai}];");
                     g.Append(a);
-                    labels.Add($"[a{ai}]");
+                    trackLabels.Add($"[a{ai}]");
                     ai++;
                 }
+                // Track effects run on the track's mix (padded to the full length, so filter tails ring out as live).
+                string trackFx = track.FxHost is { } host ? AudioEffects.FfmpegChain(host) : "";
+                if (trackFx.Length > 0 && trackLabels.Count > 0)
+                {
+                    string sum = trackLabels.Count == 1 ? $"{trackLabels[0]}anull" : $"{string.Concat(trackLabels)}amix=inputs={trackLabels.Count}:normalize=0:dropout_transition=0";
+                    g.Append($"{sum},apad=whole_len={plan.SampleCount}{trackFx}[at{ai}];");
+                    labels.Add($"[at{ai}]");
+                    ai++;
+                }
+                else labels.AddRange(trackLabels);
             }
             if (labels.Count == 0)
             {

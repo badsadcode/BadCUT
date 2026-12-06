@@ -197,6 +197,8 @@ public sealed class InspectorPanel : ScrollViewer
         if (track.Kind == TrackKind.Video && clip.Kind == ClipKind.Media) BuildWheels(id);
 
         if (track.Kind == TrackKind.Video && clip.Kind == ClipKind.Media && media?.HasVideo == true) BuildEffects(id, clip);
+        if (track.Kind == TrackKind.Audio && clip.Kind == ClipKind.Media)
+            BuildEffects(id, clip, "Audio effects", "Audio effects run on this clip's sound before its volume, fades and pan, in this order: what you hear is what you export.", audio: true);
 
         if (clip.Kind == ClipKind.Title) BuildTitle(id, clip);
 
@@ -273,7 +275,7 @@ public sealed class InspectorPanel : ScrollViewer
     }
 
     /// <summary>Effects (BadFX): add, switch on/off, reorder, remove; each setting is a normal keyframeable row.</summary>
-    private void BuildEffects(Guid id, Clip clip, string title = "Effects", string? emptyNote = null)
+    private void BuildEffects(Guid id, Clip clip, string title = "Effects", string? emptyNote = null, bool audio = false)
     {
         Section(title, clip.Effects.Count == 0 ? null : () => _s.Execute("Remove all effects", p =>
         {
@@ -284,7 +286,7 @@ public sealed class InspectorPanel : ScrollViewer
         add.Click += (_, _) =>
         {
             var menu = new ContextMenu { PlacementTarget = add };
-            foreach (var t in Effects.All)
+            foreach (var t in Effects.All.Where(t => t.Audio == audio))
             {
                 var mi = new MenuItem { Header = t.Name, ToolTip = t.Description };
                 mi.Click += (_, _) =>
@@ -571,6 +573,10 @@ public sealed class InspectorPanel : ScrollViewer
             BuildEffects(id, track.FxHost ?? new Clip(), "Track effects",
                 "Track effects run on every video clip on this track, after the clip's own effects (the same in preview and export). " +
                 "On a picture-in-picture clip they follow the clip, not the whole frame. Tip: drag an effect from the gallery onto the track's empty space.");
+        else
+            BuildEffects(id, track.FxHost ?? new Clip(), "Track effects",
+                "Track effects run on this track's mix (all its clips together, after their volume), the same live and in the export. " +
+                "Tip: drag an audio preset from the gallery onto the track's empty space.", audio: true);
     }
 
     private void BuildProject()

@@ -12,6 +12,13 @@ drag the part in) · NoorVox voice import (idea only: agree a versioned file int
 change) · ~~auto-ducking~~ ✅ (music dips under voice) · ~~offline auto-captions~~ ✅ (whisper.cpp) · ~~first Vegas-style effects~~ ✅
 (per clip: blur, sharpen, LUT, vignette, glow, shake; per-track effects still to come). Remaining M2 steps fit in between as needed.
 
+**Queue agreed with Tom (2026-12-06), in this order:** ✅ live audio meters · ✅ audio effects (EQ, compressor,
+noise gate, per clip and per track, presets) · ⬜ **video masks** (Tom's request: shapes and freehand masks with feather,
+invert and keyframes, to hide, reveal or effect just part of the picture; plus the other video tools Tom has in mind) ·
+⬜ one-click captions engine download · ⬜ voice-over recording · ⬜ hardware video decoding · ⬜ surviving a GPU driver
+reset · ⬜ plugin groundwork (licence exception + effect plugin interface) · ⬜ polish (stretch keyframes, opposite-edge
+stretch, track "fx" badge, build warnings, audio spectrum in Scopes).
+
 **Tom's wishlist batches (2026-12-03):** ✅ batch 1 (portrait thumbnails, foldable Inspector, track colours, fade
 curves, any font) · ✅ batch 2 (title renderer with gradient/shadow/glow/box, text animations incl. typewriter, saved
 title styles, on-preview move/scale/stretch/rotate handles, Vegas-style effects & generators gallery) · ✅ batch 3 (colour

@@ -37,3 +37,6 @@ If something goes wrong: logs live in `%LOCALAPPDATA%\BadCUT\Logs`, autosaves in
 18. **Watch your levels:** open the **Audio Mixer** and play. Each track and the master have meters; a red light at
     the top means something hit 0 dB (click it to reset). Under the master: live loudness in LUFS. For YouTube and
     Shorts aim near −14 LUFS; export's loudness normalization can do the last step for you.
+19. **Make a voice sound better:** in **Effects & Titles**, open **Audio › Voice** and drag **Podcast voice** onto your
+    dialogue clip (or onto the empty part of the dialogue track, for the whole track). Fine-tune it in the Inspector
+    under **Audio effects**. Play: what you hear is exactly what the export will sound like.

@@ -19,6 +19,13 @@ Release zips include an unmodified **GPL** build of FFmpeg from <https://github.
   matching commit; FFmpeg's is the exact upstream release named in `ffmpeg/FFMPEG-SOURCE.txt` plus BtbN's build scripts.
 * Codec patents (H.264/HEVC/AAC) are a separate question from copyright licences; get advice before commercial distribution.
 
+## FFmpeg audio filter algorithms (ported code, `src/BadCut.Timeline/AudioEffects.cs`)
+
+The live mixer runs BadCUT's audio effects with algorithms ported from FFmpeg's `libavfilter/af_biquads.c` (EQ),
+`af_sidechaincompress.c` (compressor) and `af_agate.c` (noise gate), plus `hermite.h`, so live playback matches the
+export sample for sample. LGPL-2.1-or-later, © the FFmpeg developers (<https://ffmpeg.org>); combined here under
+BadCUT's GPL-3.0-or-later, which the LGPL permits.
+
 ## whisper.cpp and Whisper models (auto-captions, optional `whisper/` folder)
 
 - whisper.cpp (ggml-org/whisper.cpp), MIT licence, © The ggml authors. Used as a separate program (`whisper-cli.exe`),

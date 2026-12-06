@@ -17,7 +17,11 @@ public sealed class EffectInstance
 }
 
 /// <summary>An effect kind and its settings (each one an ordinary, keyframeable clip parameter).</summary>
-public sealed record EffectType(string Id, string Name, string Description, IReadOnlyList<ParamDescriptor> Params);
+public sealed record EffectType(string Id, string Name, string Description, IReadOnlyList<ParamDescriptor> Params)
+{
+    /// <summary>An audio effect (runs in the mixer and the exporter's audio graph, on audio clips and tracks).</summary>
+    public bool Audio { get; init; }
+}
 
 /// <summary>
 /// The effects pack (BadFX). Effects run on the clip's picture after Pan/Crop and Fit/Fill, before transform and
@@ -34,6 +38,9 @@ public static class Effects
     public const string Shake = "shake";
     public const string Lut = "lut";
     public const string Glow = "glow";
+    public const string Eq = "eq";
+    public const string Compressor = "compressor";
+    public const string Gate = "gate";
 
     public static readonly IReadOnlyList<EffectType> All =
     [
@@ -67,7 +74,34 @@ public static class Effects
             new("amount", "Effects", "Amount", 10, 0, 120, "px", 0.5),
             new("speed", "Effects", "Speed", 2, 0.2, 12, "Hz", 0.1) { Animatable = false },
         ]),
+
+        // ---- audio (one value per clip: FFmpeg's filters take fixed settings; see BadCut.Timeline.AudioEffects)
+        new(Eq, "EQ", "Shape the sound: cut rumble, warm up or thin out the bass, bring a voice forward, add air.",
+        [
+            new("lowcut", "Effects", "Low cut", 0, 0, 300, "Hz", 5) { Animatable = false },
+            new("bass", "Effects", "Bass (100 Hz)", 0, -15, 15, "dB", 0.5) { Animatable = false },
+            new("mid", "Effects", "Mid", 0, -15, 15, "dB", 0.5) { Animatable = false },
+            new("midfreq", "Effects", "Mid frequency", 1500, 200, 6000, "Hz", 50) { Animatable = false },
+            new("treble", "Effects", "Treble (8 kHz)", 0, -15, 15, "dB", 0.5) { Animatable = false },
+        ]) { Audio = true },
+        new(Compressor, "Compressor", "Evens out loud and quiet parts: steadier voices, punchier music.",
+        [
+            new("threshold", "Effects", "Threshold", -18, -60, 0, "dB", 0.5) { Animatable = false },
+            new("ratio", "Effects", "Ratio", 3, 1, 20, ":1", 0.1) { Animatable = false },
+            new("attack", "Effects", "Attack", 20, 0.1, 200, "ms", 0.5) { Animatable = false },
+            new("release", "Effects", "Release", 250, 10, 2000, "ms", 5) { Animatable = false },
+            new("makeup", "Effects", "Make-up gain", 0, 0, 24, "dB", 0.5) { Animatable = false },
+        ]) { Audio = true },
+        new(Gate, "Noise gate", "Turns the sound down between words, so background hum and breathing disappear.",
+        [
+            new("threshold", "Effects", "Threshold", -45, -80, 0, "dB", 0.5) { Animatable = false },
+            new("reduction", "Effects", "Reduction", -30, -60, 0, "dB", 0.5) { Animatable = false },
+            new("attack", "Effects", "Attack", 10, 0.1, 200, "ms", 0.5) { Animatable = false },
+            new("release", "Effects", "Release", 200, 10, 2000, "ms", 5) { Animatable = false },
+        ]) { Audio = true },
     ];
+
+    public static bool IsAudio(string type) => Find(type)?.Audio == true;
 
     // ------------------------------------------------------------------ shared maths (GPU and export use these)
 
@@ -190,7 +224,10 @@ public static class Effects
     }
 
     /// <summary>Effects that change pixels (run in the effect pass chain), as opposed to Shake, which moves the picture.</summary>
-    public static IEnumerable<EffectInstance> PixelEffects(Clip clip) => Active(clip).Where(e => e.Type != Shake);
+    public static IEnumerable<EffectInstance> PixelEffects(Clip clip) => Active(clip).Where(e => e.Type != Shake && !IsAudio(e.Type));
+
+    /// <summary>A clip's (or a track holder's) audio effects that are on, in order.</summary>
+    public static IEnumerable<EffectInstance> ActiveAudio(Clip clip) => clip.Effects.Where(e => e.Enabled && IsAudio(e.Type));
 
     /// <summary>The clip's effects that do something, in order.</summary>
     public static IEnumerable<EffectInstance> Active(Clip clip) =>

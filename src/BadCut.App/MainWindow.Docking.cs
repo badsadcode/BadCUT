@@ -49,6 +49,9 @@ public partial class MainWindow
             Float(slot, new Rect(screen.X / dpi.DpiScaleX - 60, screen.Y / dpi.DpiScaleY - 16, 0, 0));
         }), handledEventsToo: true);
         AddHandler(PreviewMouseLeftButtonUpEvent, new MouseButtonEventHandler((_, _) => _dragSlot = null), handledEventsToo: true);
+        // Every new press starts clean (this runs before the tab's own handler, which may set it again): a tab press
+        // whose release never arrived must not turn a later drag elsewhere (a gallery tile…) into pulling the tab out.
+        AddHandler(PreviewMouseLeftButtonDownEvent, new MouseButtonEventHandler((_, _) => _dragSlot = null), handledEventsToo: true);
 
         // Last session's torn-off panels, once the window has its size.
         Loaded += (_, _) => Dispatcher.BeginInvoke(() =>
@@ -71,10 +74,17 @@ public partial class MainWindow
         menu.Items.Add(pop);
         // Something above the tabs marks their mouse presses handled, so listen to handled events too, and open the
         // menu ourselves.
-        tab.AddHandler(PreviewMouseLeftButtonDownEvent, new MouseButtonEventHandler((_, e) => { _dragSlot = slot; _dragStart = e.GetPosition(this); }), handledEventsToo: true);
+        // Presses inside the panel's CONTENT are routed through its tab too (logical tree): only a press on the tab
+        // header itself may start pulling the panel out, or open the tab's menu.
+        tab.AddHandler(PreviewMouseLeftButtonDownEvent, new MouseButtonEventHandler((_, e) =>
+        {
+            if (!OnHeader(tab, e.OriginalSource)) return;
+            _dragSlot = slot; _dragStart = e.GetPosition(this);
+        }), handledEventsToo: true);
         // Opened on the press (the release doesn't reliably reach the tab), a moment later so the release can't close it.
         tab.AddHandler(PreviewMouseRightButtonDownEvent, new MouseButtonEventHandler((_, e) =>
         {
+            if (!OnHeader(tab, e.OriginalSource)) return;                  // a right-click inside the panel keeps its own menus
             e.Handled = true;
             Dispatcher.BeginInvoke(() => { menu.PlacementTarget = tab; menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom; menu.IsOpen = true; },
                 System.Windows.Threading.DispatcherPriority.Input);
@@ -209,6 +219,17 @@ public partial class MainWindow
         };
         panels.Items.Add(new MenuItem());                    // so the submenu arrow shows; filled when opened
         view.Items.Add(panels);
+    }
+
+    /// <summary>True when <paramref name="source"/> is part of the tab's header (its visual tree), not the panel's content.</summary>
+    private static bool OnHeader(TabItem tab, object source)
+    {
+        for (var d = source as DependencyObject; d != null; d = d is System.Windows.Media.Visual or System.Windows.Media.Media3D.Visual3D ? System.Windows.Media.VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+        {
+            if (d == tab) return true;
+            if (d is TabControl) return false;                            // reached the panel area first: it's content
+        }
+        return false;
     }
 
     private static bool IsOnSomeScreen(Rect r) =>

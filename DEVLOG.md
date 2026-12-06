@@ -528,3 +528,28 @@ loudness and the export's normalization.
 export alike; my first test assumed full level, the meter was right.
 
 **Numbers:** 292 tests.
+
+## #32 — 2026-12-06 · "Same maths, both sides"
+
+**Built:** audio effects. EQ (low cut, bass shelf, mid bell, treble shelf), compressor and noise gate, on audio clips
+(on their own sound, before volume, fades and pan) or on whole audio tracks (on the track's mix). Nine presets in a
+new Audio section of the gallery (Clear / Warm / Podcast voice, Phone call, Gentle compression, Punchy, Leveller,
+Silence the hum, Cut the rumble), drag onto a clip or a track's empty space.
+
+**The rule held:** the live mixer had to sound like the export, so I read FFmpeg's own source for highpass /
+lowshelf / equalizer / highshelf, acompressor and agate and ported it: same coefficients, same order of float
+additions in the EQ (float rounding depends on it; the EQ is pinned to 32-bit in the export so both run the same
+arithmetic), same detector and knee in the dynamics (double). Four new mix-vs-export tests: EQ, compressor, gate and
+track effects all match to 16-bit precision (74–81 dB below the signal), and each also proves the effect really
+changes the sound, so a match can't be two silent nothings agreeing. In the export, a track with effects is mixed on
+its own bus (padded to full length, so filter tails ring out the same as live) before the master mix.
+
+**Fixed on the way:** presses inside a panel are routed through its tab, so dragging a gallery tile far enough
+"pulled the tab out" into its own window. Only presses on the tab header itself count now (the tab's right-click
+menu too). Also caught: icon glyphs written through a shell heredoc arrived as raw invisible characters again; now
+escapes, and a sweep found no others.
+
+**Queue (with Tom):** video masks are next in line after this round, then one-click captions, voice-over, hardware
+decoding (see ROADMAP).
+
+**Numbers:** 296 tests.

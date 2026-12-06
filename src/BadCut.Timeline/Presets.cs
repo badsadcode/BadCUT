@@ -26,6 +26,8 @@ public sealed record Preset(string Id, string Section, string Group, string Name
     public string? Color { get; init; }
     /// <summary>The effect this tile adds (null for looks and generators).</summary>
     public string? EffectType { get; init; }
+    /// <summary>An audio preset: goes on audio clips and audio tracks.</summary>
+    public bool IsAudio => Section == Presets.AudioSection;
 }
 
 /// <summary>
@@ -34,7 +36,7 @@ public sealed record Preset(string Id, string Section, string Group, string Name
 /// </summary>
 public static class Presets
 {
-    public const string Generators = "Generators", EffectsSection = "Effects", Looks = "Looks";
+    public const string Generators = "Generators", EffectsSection = "Effects", Looks = "Looks", AudioSection = "Audio";
 
     /// <summary>The built-in title looks (also the Inspector's preset buttons). Each changes a look, keeping the words.</summary>
     public static readonly IReadOnlyList<(string Name, string Sample, Action<TitleSettings> Apply)> TitleLooks =
@@ -87,6 +89,21 @@ public static class Presets
             },
         };
 
+    /// <summary>An audio preset: one or more audio effects with settings.</summary>
+    private static Preset Sound(string group, string name, string desc, params (string Type, (string Key, double Value)[] Values)[] effects) =>
+        new($"audio/{Slug(group)}/{Slug(name)}", AudioSection, group, name, PresetKind.ClipChange, desc)
+        {
+            EffectType = effects[0].Type,
+            Apply = c =>
+            {
+                foreach (var (type, values) in effects)
+                {
+                    var fx = Effects.Add(c, type);
+                    foreach (var (key, v) in values) c.GetOrCreateParam(fx.ParamId(key)).Value = v;
+                }
+            },
+        };
+
     public static string Slug(string s) => new string(s.ToLowerInvariant().Select(ch => char.IsLetterOrDigit(ch) ? ch : '-').ToArray()).Trim('-');
 
     public static readonly IReadOnlyList<Preset> All = Build();
@@ -127,6 +144,26 @@ public static class Presets
         list.Add(Fx(Effects.Shake, "Camera shake", "Handheld", "A light handheld wobble.", ("amount", 4), ("speed", 1.2)));
         list.Add(Fx(Effects.Shake, "Camera shake", "Action", "Energetic shake.", ("amount", 14), ("speed", 3)));
         list.Add(Fx(Effects.Shake, "Camera shake", "Earthquake", "Big, fast shaking: hits, explosions.", ("amount", 40), ("speed", 8)));
+
+        list.Add(Sound("Voice", "Clear voice", "Cuts rumble and brings speech forward.",
+            (Effects.Eq, [("lowcut", 80), ("mid", 3), ("midfreq", 3000), ("treble", 2)])));
+        list.Add(Sound("Voice", "Warm voice", "Fuller, softer: a radio-ish warmth.",
+            (Effects.Eq, [("lowcut", 60), ("bass", 3), ("mid", -1.5), ("midfreq", 800), ("treble", -2)])));
+        list.Add(Sound("Voice", "Podcast voice", "Clear and steady: EQ plus compression, ready to talk.",
+            (Effects.Eq, [("lowcut", 80), ("mid", 3), ("midfreq", 3000)]),
+            (Effects.Compressor, [("threshold", -22), ("ratio", 3.5), ("attack", 8), ("release", 150), ("makeup", 5)])));
+        list.Add(Sound("Voice", "Phone call", "Thin and boxy, like through a phone speaker.",
+            (Effects.Eq, [("lowcut", 300), ("bass", -15), ("mid", 6), ("midfreq", 1500), ("treble", -15)])));
+        list.Add(Sound("Dynamics", "Gentle compression", "Smooths out loud and quiet bits without being heard.",
+            (Effects.Compressor, [("threshold", -18), ("ratio", 2), ("attack", 20), ("release", 250), ("makeup", 2)])));
+        list.Add(Sound("Dynamics", "Punchy", "Tighter, louder music and effects.",
+            (Effects.Compressor, [("threshold", -16), ("ratio", 4), ("attack", 30), ("release", 200), ("makeup", 4)])));
+        list.Add(Sound("Dynamics", "Leveller", "Strong compression for very uneven recordings.",
+            (Effects.Compressor, [("threshold", -30), ("ratio", 8), ("attack", 5), ("release", 300), ("makeup", 10)])));
+        list.Add(Sound("Clean-up", "Silence the hum", "A noise gate: quiet background disappears between words.",
+            (Effects.Gate, [("threshold", -45), ("reduction", -30), ("attack", 10), ("release", 200)])));
+        list.Add(Sound("Clean-up", "Cut the rumble", "Removes wind, handling noise and low hum below 100 Hz.",
+            (Effects.Eq, [("lowcut", 100)])));
 
         list.Add(Look("Warm", "Golden, cosy light.", temperature: 30, saturation: 1.1));
         list.Add(Look("Cool", "Blue, crisp, wintry.", temperature: -30));

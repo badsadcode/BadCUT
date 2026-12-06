@@ -75,6 +75,74 @@ public class AudioMixerTests(MediaFixture fx)
         Assert.True(maxDiff < limit, $"{name}: live mix differs from export — {numbers}");
     }
 
+    /// <summary>The effects must really change the sound, or matching the export would prove nothing.</summary>
+    private static void AssertEffectsChangeTheSound(Project p, string name, double atLeast = 0.01)
+    {
+        const int frames = 48000 * 4;
+        var with = Mix(p, frames);
+        var hosts = p.ActiveSequence.Tracks.SelectMany(t => t.Clips).Concat(p.ActiveSequence.Tracks.Select(t => t.FxHost).OfType<Clip>()).ToList();
+        foreach (var e in hosts.SelectMany(h => h.Effects)) e.Enabled = false;
+        var without = Mix(p, frames);
+        foreach (var e in hosts.SelectMany(h => h.Effects)) e.Enabled = true;
+        double max = 0;
+        for (int i = 0; i < with.Length; i++) max = Math.Max(max, Math.Abs(with[i] - without[i]));
+        Assert.True(max > atLeast, $"{name}: the effects barely change the sound (max |Δ| {max:0.0000}), so the test proves little");
+    }
+
+    private static void Fx(Clip host, string type, params (string Key, double Value)[] values)
+    {
+        var fx = Effects.Add(host, type);
+        foreach (var (k, v) in values) host.GetOrCreateParam(fx.ParamId(k)).Value = v;
+    }
+
+    [Fact]
+    public async Task ClipEq_MatchesExport()
+    {
+        if (!Ready()) return;
+        var (p, s) = await ProjectAsync(fx.Wav);
+        var c = EditOps.PlaceMedia(p, s, p.Media[0], Sec(0.2), null, s.A1()).Single();
+        Fx(c, Effects.Eq, ("lowcut", 120), ("bass", 6), ("mid", -4), ("midfreq", 2000), ("treble", 5));
+        c.GetOrCreateParam(ParamIds.Volume).Value = -3;                       // effects come before the volume
+        AssertEffectsChangeTheSound(p, "fx_eq");
+        await AssertMixMatchesExport(p, "fx_eq");
+    }
+
+    [Fact]
+    public async Task ClipCompressor_MatchesExport()
+    {
+        if (!Ready()) return;
+        var (p, s) = await ProjectAsync(fx.Wav);
+        var c = EditOps.PlaceMedia(p, s, p.Media[0], 0, null, s.A1()).Single();
+        Fx(c, Effects.Compressor, ("threshold", -24), ("ratio", 4), ("attack", 5), ("release", 120), ("makeup", 6));
+        AssertEffectsChangeTheSound(p, "fx_compressor");
+        await AssertMixMatchesExport(p, "fx_compressor");
+    }
+
+    [Fact]
+    public async Task ClipGate_MatchesExport()
+    {
+        if (!Ready()) return;
+        var (p, s) = await ProjectAsync(fx.Sync);                             // beeps with silence between: the gate opens and closes
+        var c = EditOps.PlaceMedia(p, s, p.Media[0], 0, null, s.A1()).Single(x => x.MediaId == p.Media[0].Id && s.FindTrackOf(x)!.Kind == TrackKind.Audio);
+        Fx(c, Effects.Gate, ("threshold", -30), ("reduction", -40), ("attack", 2), ("release", 80));
+        AssertEffectsChangeTheSound(p, "fx_gate");
+        await AssertMixMatchesExport(p, "fx_gate");
+    }
+
+    [Fact]
+    public async Task TrackEffects_OnTheTracksMix_MatchExport()
+    {
+        if (!Ready()) return;
+        var (p, s) = await ProjectAsync(fx.Red, fx.Blue);                      // two clips, overlapping (a crossfade)
+        EditOps.PlaceMedia(p, s, p.Media[0], 0, null, s.A1());
+        EditOps.PlaceMedia(p, s, p.Media[1], Sec(2), null, s.A1());
+        var host = TrackEffects.Host(s.A1());
+        Fx(host, Effects.Eq, ("bass", -6), ("treble", 4));
+        Fx(host, Effects.Compressor, ("threshold", -20), ("ratio", 3), ("makeup", 3));
+        AssertEffectsChangeTheSound(p, "fx_track");
+        await AssertMixMatchesExport(p, "fx_track");
+    }
+
     [Fact]
     public async Task VolumePanFades_MatchExport()
     {

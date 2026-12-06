@@ -169,7 +169,7 @@ public class PanCropTests
                     Assert.NotNull(d);
                     Assert.InRange(v.Value, d!.Min, d.Max);                     // presets stay inside the Inspector's ranges
                 }
-                if (p.EffectType != null) Assert.Single(c.Effects);
+                if (p.EffectType != null) Assert.NotEmpty(c.Effects);                           // audio presets may stack two (EQ + compressor)
             }
         }
         var looked = new Clip { Kind = ClipKind.Media, Duration = Sec(2) };

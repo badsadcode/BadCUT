@@ -65,8 +65,8 @@ public partial class MainWindow
                 if (_gallery.Find(presetId) is not { } preset) return;
                 if (preset.Kind == PresetKind.Generator) UsePreset(preset, t, track);
                 else if (track?.Clips.FirstOrDefault(c => c.Contains(t)) is { } onto) UsePreset(preset, target: onto);
-                else if (track is { Kind: TrackKind.Video }) UsePreset(preset, track: track);          // empty space: the whole track
-                else SetStatus($"Drop '{preset.Name}' onto a video clip or a video track", warn: true);
+                else if (track != null && track.Kind == (preset.IsAudio ? TrackKind.Audio : TrackKind.Video)) UsePreset(preset, track: track);   // empty space: the whole track
+                else SetStatus($"Drop '{preset.Name}' onto {(preset.IsAudio ? "an audio" : "a video")} clip or track", warn: true);
                 return;
             }
             List<MediaAsset> assets = [];

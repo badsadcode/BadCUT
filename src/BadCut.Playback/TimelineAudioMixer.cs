@@ -30,6 +30,7 @@ public sealed class TimelineAudioMixer : IDisposable
     private readonly Dictionary<Guid, Voice> _voices = [];
     private float[] _scratch = new float[4096];
     private float[] _trackMix = new float[4096];
+    private readonly Dictionary<Guid, AudioEffects.Chain?> _trackFx = [];
 
     /// <summary>When set, every rendered block's levels (per track and master) and loudness go here (live meters).</summary>
     public MixMeters? Meters { get; set; }
@@ -73,6 +74,8 @@ public sealed class TimelineAudioMixer : IDisposable
             var trackMix = _trackMix.AsSpan(0, stereo.Length);
             trackMix.Clear();
             bool any = false;
+            if (!_trackFx.TryGetValue(track.Id, out var trackChain))
+                _trackFx[track.Id] = trackChain = track.FxHost is { } host ? AudioEffects.CreateChain(host, SampleRate) : null;
             foreach (var c in track.Clips)
             {
                 long clipStart = SampleAt(c.Start), clipLen = Flicks.ToSamplesFloor(c.Duration, SampleRate);
@@ -88,7 +91,8 @@ public sealed class TimelineAudioMixer : IDisposable
                 voice.MixInto(trackMix[(offset * 2)..], block, from - clipStart);
                 any = true;
             }
-            if (!any) continue;
+            if (!any && trackChain == null) continue;
+            trackChain?.Process(trackMix);                                     // track effects on the track's mix, every block (as FFmpeg)
             float pl = 0, pr = 0; double sl = 0, sr = 0;
             for (int i = 0; i < frames; i++)
             {
@@ -124,6 +128,7 @@ public sealed class TimelineAudioMixer : IDisposable
         private AudioDecoder? _decoder;
         private bool _broken;
         private long _nextLocal = -1;                    // clip-local sample the decoder will deliver next
+        private AudioEffects.Chain? _fx;                 // the clip's effects (fresh after a seek, as the export starts them at the clip's start)
 
         public Voice(Track track, Clip clip, MediaAsset media, Sequence seq)
         {
@@ -146,7 +151,7 @@ public sealed class TimelineAudioMixer : IDisposable
             try
             {
                 _decoder ??= AudioDecoder.Open(_media.Path, _clip.AudioStream, SampleRate, _clip.Speed);
-                if (local != _nextLocal) SeekTo(local);
+                if (local != _nextLocal) { SeekTo(local); _fx = AudioEffects.CreateChain(_clip, SampleRate); }
                 int got = 0, frames = block.Length / 2;
                 while (got < frames)
                 {
@@ -162,6 +167,7 @@ public sealed class TimelineAudioMixer : IDisposable
                     got += n;
                 }
                 _nextLocal = local + frames;
+                _fx?.Process(block);                                           // clip effects: before volume, fades and pan
                 return true;
             }
             catch (NativeDecodeException) { _broken = true; return false; }

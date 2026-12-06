@@ -65,7 +65,7 @@ public sealed class PresetGallery : Grid
         SetColumn(right, 1);
         Children.Add(right);
 
-        foreach (var f in new[] { "All", Presets.Generators, Presets.EffectsSection, Presets.Looks, FavouritesFilter })
+        foreach (var f in new[] { "All", Presets.Generators, Presets.EffectsSection, Presets.Looks, Presets.AudioSection, FavouritesFilter })
         {
             var b = new Button { Content = f == FavouritesFilter ? "★ Favourites" : f, Tag = f, Margin = new Thickness(0, 0, 4, 4), Padding = new Thickness(6, 1, 6, 1), FontSize = 11.5 };
             b.SetResourceReference(StyleProperty, "SecondaryButton");
@@ -176,6 +176,8 @@ public sealed class PresetGallery : Grid
             picture.Children.Add(new Border { Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(p.Color)) });
         else if (p.Title != null)
             image.Source = TitleThumb(p.Title);
+        else if (p.IsAudio)
+            picture.Children.Add(AudioTile(p));
         else
         {
             image.Tag = p;                                          // filled in by RenderPending
@@ -210,6 +212,24 @@ public sealed class PresetGallery : Grid
             if (click && tile.IsMouseOver) _use(p);
         };
         return tile;
+    }
+
+    /// <summary>Audio presets have no picture: a waveform-ish glyph on the group's colour.</summary>
+    private static FrameworkElement AudioTile(Preset p)
+    {
+        var (a, b) = p.Group switch
+        {
+            "Voice" => (Color.FromRgb(0x6B, 0x3F, 0xD4), Color.FromRgb(0xFF, 0x5A, 0xA0)),
+            "Dynamics" => (Color.FromRgb(0x15, 0x9A, 0x9C), Color.FromRgb(0x4C, 0xD9, 0x7B)),
+            _ => (Color.FromRgb(0x24, 0x24, 0x2C), Color.FromRgb(0xF0, 0x8A, 0x24)),
+        };
+        var glyph = new TextBlock
+        {
+            Text = p.Group switch { "Voice" => "\uE720", "Dynamics" => "\uE767", _ => "\uE74F" },        // microphone, speaker, muted speaker
+            FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 30, Foreground = Brushes.White, Opacity = 0.9,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+        };
+        return new Border { Background = new LinearGradientBrush(a, b, 35), Child = glyph };
     }
 
     /// <summary>Finds a preset by id (built-in or a saved style), for drops on the timeline.</summary>
