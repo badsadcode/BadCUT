@@ -30,8 +30,17 @@ public static class WhisperInstaller
 
     public static IReadOnlyList<Package> Packages => [Engine, Model];
 
-    /// <summary>%LOCALAPPDATA%\BadCUT\whisper: where the one-click install puts it (WhisperEngine.Locate looks here).</summary>
-    public static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BadCUT", "whisper");
+    /// <summary>%LOCALAPPDATA%\BadCUT\whisper: the suggestion when the user hasn't chosen a folder.</summary>
+    public static string DefaultFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BadCUT", "whisper");
+
+    /// <summary>
+    /// The folder the user chose for the engine (to install into, or one that already has it), remembered in the app's
+    /// settings and set at start-up. Null or empty = <see cref="DefaultFolder"/>.
+    /// </summary>
+    public static string? ChosenFolder { get; set; }
+
+    /// <summary>Where the one-click install puts it and where WhisperEngine.Locate looks first.</summary>
+    public static string Folder => ChosenFolder is { Length: > 0 } f ? f : DefaultFolder;
 
     public static long TotalBytes(IEnumerable<Package> packages) => packages.Sum(p => p.Size);
 

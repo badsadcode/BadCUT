@@ -35,6 +35,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         VersionText.Text = $"BadCUT v{App.Version}";
         _settings = AppSettings.Load();
+        BadCut.Playback.WhisperInstaller.ChosenFolder = _settings.SpeechEngineFolder;
         _s = new EditorSession(_settings);
         _assets = new AssetService(_s, Dispatcher);
         _preview = new PreviewController(_s) { QualityDivisor = _settings.PreviewQuality };

@@ -15,29 +15,48 @@ public sealed record WhisperEngine(string CliPath, string ModelPath)
     public string ModelName => Path.GetFileNameWithoutExtension(ModelPath).Replace("ggml-", "");
 
     /// <summary>
-    /// Looks in BADCUT_WHISPER_DIR, the one-click install folder (WhisperInstaller), "whisper" next to the app, then a ".whisper" development folder above it (like
-    /// FFmpeg's ".ffmpeg"). The best model found wins: large-v3-turbo, then large, medium, small, base.
+    /// Looks in BADCUT_WHISPER_DIR, the folder the user chose (WhisperInstaller.Folder), the default install folder,
+    /// "whisper" next to the app, then a ".whisper" development folder above it (like FFmpeg's ".ffmpeg").
     /// </summary>
     public static WhisperEngine? Locate(out string why)
     {
         var roots = new List<string>();
         if (Environment.GetEnvironmentVariable("BADCUT_WHISPER_DIR") is { Length: > 0 } env) roots.Add(env);
-        roots.Add(WhisperInstaller.Folder);                                // the one-click install
+        roots.Add(WhisperInstaller.Folder);                                // the user's choice (or the default)
+        roots.Add(WhisperInstaller.DefaultFolder);
         roots.Add(Path.Combine(AppContext.BaseDirectory, "whisper"));
         for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent) roots.Add(Path.Combine(d.FullName, ".whisper"));
-        foreach (var root in roots.Where(Directory.Exists))
-        {
-            string? cli = Directory.EnumerateFiles(root, "whisper-cli.exe", SearchOption.AllDirectories).FirstOrDefault();
-            if (cli == null) continue;
-            var models = Directory.EnumerateFiles(root, "ggml-*.bin", SearchOption.AllDirectories).Where(f => !f.Contains("silero")).ToList();
-            string? model = new[] { "large-v3-turbo", "large", "medium", "small", "base", "tiny" }
-                .Select(k => models.FirstOrDefault(m => Path.GetFileName(m).Contains(k))).FirstOrDefault(m => m != null);
-            if (model == null) { why = $"whisper.cpp found in {root}, but no speech model (ggml-*.bin) next to it."; return null; }
-            why = "";
-            return new WhisperEngine(cli, model);
-        }
         why = "The speech engine (whisper.cpp) isn't installed.";
+        foreach (var root in roots.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var engine = LocateIn(root, out var reason);
+            if (engine != null) { why = ""; return engine; }
+            if (reason.Length > 0) { why = reason; return null; }
+        }
         return null;
+    }
+
+    /// <summary>
+    /// The engine in one folder (searched with its sub-folders), or null: <paramref name="why"/> is empty when there is no
+    /// whisper.cpp at all, and says what's missing when there is. The best model wins: large-v3-turbo, large, medium, small, base.
+    /// </summary>
+    public static WhisperEngine? LocateIn(string root, out string why)
+    {
+        why = "";
+        if (!Directory.Exists(root)) return null;
+        string? cli;
+        List<string> models;
+        try
+        {
+            cli = Directory.EnumerateFiles(root, "whisper-cli.exe", SearchOption.AllDirectories).FirstOrDefault();
+            if (cli == null) return null;
+            models = Directory.EnumerateFiles(root, "ggml-*.bin", SearchOption.AllDirectories).Where(f => !f.Contains("silero")).ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+        string? model = new[] { "large-v3-turbo", "large", "medium", "small", "base", "tiny" }
+            .Select(k => models.FirstOrDefault(m => Path.GetFileName(m).Contains(k))).FirstOrDefault(m => m != null);
+        if (model == null) { why = $"whisper.cpp found in {root}, but no speech model (ggml-*.bin) next to it."; return null; }
+        return new WhisperEngine(cli, model);
     }
 }
 

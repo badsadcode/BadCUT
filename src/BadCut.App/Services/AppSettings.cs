@@ -24,6 +24,8 @@ public sealed class AppSettings
     /// <summary>Auto-captions: last language ("auto", "en", "pl"…) and the words to spell right.</summary>
     public string CaptionLanguage { get; set; } = "auto";
     public string CaptionPrompt { get; set; } = "";
+    /// <summary>Auto-captions: the folder the user chose for the speech engine (null = the default under %LOCALAPPDATA%).</summary>
+    public string? SpeechEngineFolder { get; set; }
     /// <summary>Inspector sections folded away (by title).</summary>
     public List<string> CollapsedInspectorSections { get; set; } = [];
     /// <summary>Title looks saved by the user (everything but the words), offered in every project.</summary>

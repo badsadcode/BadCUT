@@ -114,6 +114,30 @@ public class WhisperInstallerTests : IDisposable
         Assert.Equal(_files[model.FileName], File.ReadAllBytes(Path.Combine(_dir, "models", model.FileName)));
     }
 
+    [Fact]
+    public async Task TheChosenFolder_IsWhereItGoes_AndWhereItIsFound()
+    {
+        var (engine, model) = Fixtures();
+        var before = WhisperInstaller.ChosenFolder;
+        WhisperInstaller.ChosenFolder = _dir;                                        // e.g. a folder on D:, picked by the user
+        try
+        {
+            Assert.Equal(_dir, WhisperInstaller.Folder);
+            Assert.Null(WhisperEngine.LocateIn(_dir, out var none));
+            Assert.Equal("", none);                                                   // nothing there at all: no complaint
+            await WhisperInstaller.InstallAsync(null, default, [engine], _dir);
+            Assert.Null(WhisperEngine.LocateIn(_dir, out var why));
+            Assert.Contains("no speech model", why);                                  // the exe alone isn't enough
+            await WhisperInstaller.InstallAsync(null, default, [model], _dir);
+            var found = WhisperEngine.LocateIn(_dir, out _);
+            Assert.NotNull(found);
+            Assert.StartsWith(_dir, found!.ModelPath);
+            Assert.StartsWith(_dir, WhisperEngine.Locate(out _)!.CliPath);           // the app looks there first
+        }
+        finally { WhisperInstaller.ChosenFolder = before; }
+        Assert.Equal(WhisperInstaller.DefaultFolder, WhisperInstaller.Folder);
+    }
+
     private sealed class SyncProgress<T>(Action<T> report) : IProgress<T> { public void Report(T value) => report(value); }
 
     public void Dispose()

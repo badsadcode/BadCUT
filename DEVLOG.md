@@ -594,3 +594,21 @@ download cut at 1 000 000 bytes resumed from exactly there. In the app (a test c
 the question shows sizes, sources and licences; answering No downloads and creates nothing.
 
 **Numbers:** 305 tests.
+
+## #35 — 2026-12-06 · "Not on my C: drive"
+
+**Asked:** Tom keeps his C: SSD clean, so anything BadCUT downloads must go where he says.
+
+**Built:** the speech-engine question is now a proper dialog. It lists what would be downloaded and suggests a
+folder, which can be changed to any drive (with Browse…). Under it, a line shows the space needed and how much the
+chosen drive has free, and says when it's the Windows drive. **I already have it…** points BadCUT at a folder
+that already holds whisper.cpp and a model, with nothing downloaded; the folder is checked first. The choice is
+remembered and searched first, and Tools › **Speech engine for auto-captions** shows which engine is in use and
+changes it later. Download refuses a folder it can't write to or a drive without enough space.
+
+**Checked:** a test copy found Tom's existing engine on D: through "I already have it", saved it in the settings, and
+showed it as the engine in use when the dialog was opened again. A new test installs into a chosen folder and checks
+that the app looks there first.
+
+**Numbers:** 306 tests.
+

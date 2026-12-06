@@ -16,7 +16,8 @@
     where the good bit starts and **O** where it ends, then **A** to put just that part at the playhead (or drag the
     picture onto the timeline).
 11. **Captions:** Tools › **Auto-captions** (Ctrl+Shift+T). The first time, BadCUT offers to download the speech
-    engine (about 583 MB, once; it runs on your PC and never uploads anything). Tick the track with the speech, type names it should
+    engine (about 583 MB, once; it runs on your PC and never uploads anything) into a folder you pick, on any drive. Already
+    have it? Click **I already have it…** and point at that folder. Tools › **Speech engine** changes it later. Tick the track with the speech, type names it should
     spell right, press Make captions. They appear as title clips on a Captions track: click one to fix a word.
     File › Export captions (SRT) for YouTube.
 12. **Pan and zoom:** right-click a clip › **Pan/Crop…**. Drag the frame's corner to zoom in. In the lane at the

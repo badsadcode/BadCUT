@@ -35,7 +35,7 @@ BadCUT's GPL-3.0-or-later, which the LGPL permits.
 - Neither is in the repository; nothing is uploaded anywhere: recognition runs on the user's PC.
 - One-click install (Tools › Auto-captions, first time): BadCUT downloads exactly these two files, only after the user
   says yes, from github.com/ggml-org/whisper.cpp (release b5907) and huggingface.co/ggerganov/whisper.cpp, into
-  `%LOCALAPPDATA%\BadCUT\whisper`, and refuses any file whose SHA-256 differs from the one pinned in
+  a folder the user picks (suggested: `%LOCALAPPDATA%\BadCUT\whisper`), and refuses any file whose SHA-256 differs from the one pinned in
   `src/BadCut.Playback/WhisperInstaller.cs`.
 
 ## .NET runtime

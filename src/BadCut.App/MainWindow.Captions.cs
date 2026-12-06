@@ -14,20 +14,40 @@ public partial class MainWindow
     private CancellationTokenSource? _captionsCts;
 
     /// <summary>
-    /// The speech engine isn't here yet: say exactly what would be downloaded (from where, how big, which licence),
-    /// and only on Yes fetch it, with progress and Cancel in the preview area. Returns the engine, or null.
+    /// Tools › Speech engine: shows where the engine is, and lets the user download it into another folder (any
+    /// drive) or point BadCUT at a folder that already has it. The choice is remembered.
     /// </summary>
-    private async Task<WhisperEngine?> InstallSpeechEngineAsync()
+    private async void ChooseSpeechEngine()
+    {
+        if (_captionsCts != null) return;
+        await InstallSpeechEngineAsync(WhisperEngine.Locate(out _));
+    }
+
+    private void RememberSpeechEngineFolder(string folder)
+    {
+        WhisperInstaller.ChosenFolder = _settings.SpeechEngineFolder = folder;
+        _settings.Save();
+    }
+
+    /// <summary>
+    /// Asks where the speech engine should go (what would be downloaded, from where, how big, which licence, free space),
+    /// or which folder already has it; on Download fetches it there, with progress and Cancel in the preview area.
+    /// Returns the engine, or null.
+    /// </summary>
+    private async Task<WhisperEngine?> InstallSpeechEngineAsync(WhisperEngine? current = null)
     {
         static string Mb(long bytes) => $"{bytes / 1_000_000.0:0} MB";
-        var list = string.Join("\n", WhisperInstaller.Packages.Select(p => $"  \u2022  {p.Name}: {Mb(p.Size)}, {p.Licence} licence, from {p.Home}"));
-        var answer = MessageBox.Show(this,
-            "Auto-captions need a speech engine. It runs on this PC: your audio is never uploaded.\n\n" +
-            $"BadCUT can download it now ({Mb(WhisperInstaller.TotalBytes(WhisperInstaller.Packages))} in all):\n{list}\n\n" +
-            $"It goes into {WhisperInstaller.Folder}. Every file is checked against a known fingerprint before it is used, " +
-            "and an interrupted download continues where it stopped next time.\n\nDownload now?",
-            "Auto-captions: download the speech engine?", MessageBoxButton.YesNo, MessageBoxImage.Question);
-        if (answer != MessageBoxResult.Yes) return null;
+        var dlg = SpeechEngineDialog.Ask(this, WhisperInstaller.Folder, current);
+        if (dlg == null) return null;
+        if (dlg.Chosen == SpeechEngineDialog.Choice.UseExisting)
+        {
+            RememberSpeechEngineFolder(dlg.Folder);
+            var found = WhisperEngine.LocateIn(dlg.Folder, out _);
+            App.Log("CAPTIONS", $"Speech engine folder set to {dlg.Folder}");
+            SetStatus($"Auto-captions use the speech engine in {dlg.Folder}");
+            return found;
+        }
+        RememberSpeechEngineFolder(dlg.Folder);
 
         var cts = _captionsCts = new CancellationTokenSource();
         PreviewProgress.Visibility = Visibility.Visible;
@@ -43,10 +63,10 @@ public partial class MainWindow
         });
         try
         {
-            await Task.Run(() => WhisperInstaller.InstallAsync(progress, cts.Token), cts.Token);
-            var engine = WhisperEngine.Locate(out var why);
+            await Task.Run(() => WhisperInstaller.InstallAsync(progress, cts.Token, folder: dlg.Folder), cts.Token);
+            var engine = WhisperEngine.LocateIn(dlg.Folder, out var why);
             if (engine == null) throw new IOException("Installed, but the engine still can't be found: " + why);
-            App.Log("CAPTIONS", $"Speech engine installed in {WhisperInstaller.Folder} ({(DateTime.Now - started).TotalSeconds:0} s)");
+            App.Log("CAPTIONS", $"Speech engine installed in {dlg.Folder} ({(DateTime.Now - started).TotalSeconds:0} s)");
             SetStatus("Speech engine installed: auto-captions are ready");
             return engine;
         }
